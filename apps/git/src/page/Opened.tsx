@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef } from "react"
 
 import type { GitChanges } from "../git"
 import { Counts } from "./Bar"
-import { GitFileRow } from "./GitFileRow"
+import { GitFileRow, MoreFiles } from "./GitFileRow"
 import { useKeptPlace } from "./kept-place"
 import { type Deed, MoreMenu } from "./MoreMenu"
 import { areSmall } from "./open-files"
@@ -78,11 +78,7 @@ export function Opened(props: OpenedProps) {
             defaultOpen={path === undefined ? areSmall(changes) : file.path === path}
           />
         ))}
-        {changes && changes.total > changes.files.length && (
-          <p className="py-2 text-center text-sm text-muted-foreground">
-            And {changes.total - changes.files.length} more files
-          </p>
-        )}
+        {changes && <MoreFiles of={changes} />}
         {changes?.total === 0 && <p className="px-3 text-sm text-muted-foreground">It changed no files</p>}
       </Selectable>
     </section>

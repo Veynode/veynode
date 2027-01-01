@@ -2,18 +2,15 @@ import type { AppHost, ChatApp } from "@veynode/chat/log"
 import {
   APP_FILES_SINCE,
   type BenchTab,
-  type Method,
   type NodeMessage,
   OPEN_APPS_SINCE,
-  type Params,
-  type Results,
   serverOfKey,
   SHARED_SANDBOX,
   VIEW_STATES_SINCE,
 } from "@veynode/protocol"
 
 import { BASE, HOSTED } from "./hosted"
-import { Disconnected } from "./link"
+import { Disconnected, type Request } from "./link"
 import type { AppStorage } from "./app-storage"
 import { isOwnHost } from "./nodes"
 import { NEW_CHAT, unsent } from "./unsent"
@@ -21,8 +18,6 @@ import { windowBridge } from "./web"
 
 /** The tab with an App in it, by the App's id. */
 const appOf = (tab: BenchTab) => (tab.kind === "app" ? [tab.appId] : tab.kind === "own" ? [tab.app] : [])
-
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
 
 const keyOf = (sessionId: string, appId: string) => `${sessionId} ${appId}`
 

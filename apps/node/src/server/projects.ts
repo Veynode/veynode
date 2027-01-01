@@ -1,10 +1,12 @@
 import type { Params } from "@veynode/protocol";
 import { realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 
 import { GUARDED, repositoryOf } from "../bench/files";
-import { answerOf, find, plainPath, withSearchPath } from "../programs";
+import { askGit, linesOf } from "../bench/git";
+import { wayInto } from "../bench/on-disk";
+import { plainPath } from "../programs";
 
 /** A Git repository as another computer can know it again, and where in it a folder is. */
 export type Project = Params<"folder/same">;
@@ -20,25 +22,20 @@ async function git(
   args: string[],
   { input, ms = GIT_MS }: { input?: string; ms?: number | undefined } = {},
 ): Promise<string | undefined> {
-  const program = find("git");
-  if (!program) return undefined;
-  const env = {
-    ...withSearchPath(process.env),
-    // Set while Git runs one of its hooks. They would turn it to that repository.
-    ...{ GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined },
-    // A copy without all of its history would look on its server for a commit that it does not have.
-    ...{ GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
-  };
-  const said = await answerOf([program, "--no-optional-locks", ...args], env, ms, {
-    cwd: top,
-    ...(input !== undefined && { input }),
-  });
+  // A copy without all of its history would look on its server for a commit that it does not have.
+  const env = { GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
+  const said = await askGit(top, ["--no-optional-locks", ...args], { env, input, ms });
   return said?.code === 0 ? said.out : undefined;
 }
 
-const linesOf = (text = "") => text.split("\n").filter(Boolean);
 export const real = (path: string) => realpath(path).catch(() => undefined);
 const isFolder = async (path: string) => (await stat(path).catch(() => undefined))?.isDirectory() === true;
+
+/** The way to it from the home folder. Undefined for what is not in there. */
+export function inHome(path: string, home = homedir()): string | undefined {
+  const way = wayInto(home, path);
+  return way ? plainPath(way) : undefined;
+}
 
 /** The commits without a parent: a repository has the same ones on every computer. */
 export const rootsOf = async (top: string, ms?: number) =>
@@ -60,10 +57,10 @@ export async function projectOf(folder: string, homeFolder = homedir()): Promise
   if (!top) return null;
   const roots = await rootsOf(top);
   if (roots.length === 0) return null;
-  const isInHome = home !== undefined && top.startsWith(home + sep);
+  const fromHome = home && inHome(top, home);
   return {
     ...{ roots, within: plainPath(relative(top, at)) },
-    ...(isInHome && { fromHome: plainPath(relative(home, top)) }),
+    ...(fromHome && { fromHome }),
   };
 }
 

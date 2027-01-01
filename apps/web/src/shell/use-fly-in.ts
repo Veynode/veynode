@@ -1,3 +1,4 @@
+import { still } from "@veynode/ui"
 import { useEffect } from "react"
 
 import { unsent } from "../data/unsent"
@@ -19,7 +20,7 @@ export function useFlyIn(wide: boolean) {
     const unlisten = unsent.onAdded((chat, one, from) => {
       const phone = from && "phone" in from ? from.phone : undefined
       if (!wide && !phone) return false
-      if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return false
+      if (document.hidden || still()) return false
       const isLed = !wide && phone === "leads"
       // What is in front now: the code may still be on its way.
       const { activeElement } = document

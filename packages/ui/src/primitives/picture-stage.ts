@@ -25,6 +25,7 @@ import {
   type View,
   WHOLE,
 } from "./picture-math"
+import { still } from "../lib/still"
 
 /** Between two pictures while they move, in px. */
 const GAP = 20
@@ -175,7 +176,7 @@ export type StageOptions = {
  * itself, once in a frame, and React draws nothing while something moves. Whatever moves can be taken hold of again.
  */
 export class PictureStage {
-  readonly #still = matchMedia("(prefers-reduced-motion: reduce)").matches
+  readonly #still = still()
   /** A picture smaller than a phone fills it; on a wide screen it stays as large as it is. */
   readonly #grow = matchMedia("(pointer: coarse)").matches
   readonly #scale = new Track(1, 0.0005, this.#still)

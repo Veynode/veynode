@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
-import type { Session } from "@veynode/protocol"
+import { homely, type Session } from "@veynode/protocol"
 import { aboutChat, folded, marked, wordsIn } from "@veynode/protocol/search"
 import {
   Button,
@@ -31,7 +31,6 @@ import { type FoundFile, notesOnFiles, useFoundFiles } from "../bench/disk/found
 import { canBrowse } from "../bench/disk/queries"
 import { useOpenFiles } from "../bench/disk/use-open-files"
 import { nameOf as fileName } from "../bench/disk/where"
-import { homely } from "../../shell/homely"
 import { splitPath } from "../bench/paths"
 import { computerName, NO_FOLDER, useWhere } from "./folder-name"
 import { foundLine } from "./found-line"

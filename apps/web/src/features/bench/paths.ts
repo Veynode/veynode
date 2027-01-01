@@ -1,6 +1,4 @@
-import { isWhole, slashed } from "@veynode/protocol"
-
-import { homely } from "../../shell/homely"
+import { homely, isWhole, slashed } from "@veynode/protocol"
 
 /** A path's own name, and where that is. */
 export function splitPath(path: string): [name: string, parent: string] {

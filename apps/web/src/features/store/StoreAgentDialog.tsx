@@ -13,7 +13,7 @@ import { startWith } from "../../shell/new-chat"
 import { agentsQuery } from "../../shell/agent-sign-in"
 import { KnownAgentButton } from "./KnownAgentButton"
 import { isKnown, makerOf } from "./known-agents"
-import { Facts } from "./parts"
+import { Facts, Origin, RUNS_THERE } from "./parts"
 import { sizeQuery, storeQuery } from "./queries"
 import { useInstallAgent } from "./use-install-agent"
 
@@ -117,27 +117,12 @@ function Listed({ id, first, there }: AboutProps) {
           {/* Its place is there from the start: nothing moves. */}
           <dd>{size === undefined ? "…" : size === null ? "Not known" : inMegabytes(size)}</dd>
         </div>
-        {license && (
-          <div>
-            <dt>License</dt>
-            <dd>{license}</dd>
-          </div>
-        )}
-        {website && (
-          <div>
-            <dt>Website</dt>
-            <dd>
-              <a href={website} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
-                {new URL(website).hostname}
-              </a>
-            </dd>
-          </div>
-        )}
+        <Origin license={license} website={website} />
       </Facts>
       <p className="text-sm text-muted-foreground">
         {isElsewhere
           ? "Veynode cannot install this one. Once you have it, add it with its command: Marketplace, Add your own."
-          : "It runs on that computer with all your rights there, as any program you install."}
+          : RUNS_THERE}
       </p>
     </>
   )

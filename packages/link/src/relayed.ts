@@ -1,5 +1,5 @@
-import { sign, toBase64Url } from "@veynode/crypto";
-import { RELAY, RELAY_PROTOCOL, type RelayAsk, relayWords } from "@veynode/protocol";
+import { sign } from "@veynode/crypto";
+import { RELAY, RELAY_PROTOCOL, type RelayAsk, relayWords, toBase64Url } from "@veynode/protocol";
 
 import type { SignedIn } from "./account-client";
 import type { Wire } from "./connection";

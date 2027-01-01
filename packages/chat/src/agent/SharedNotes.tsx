@@ -1,9 +1,9 @@
 import type { AppNote } from "@veynode/protocol"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, Popover, PopoverContent, useIsMobile } from "@veynode/ui"
 import { XIcon } from "lucide-react"
-import { type MouseEvent, use, useLayoutEffect, useRef, useState } from "react"
+import { use, useLayoutEffect, useRef, useState } from "react"
 
 import { AppIconContext, useElsewhere } from "../apps/AppCard"
+import { keepWriting, Unfolded } from "../parts/Unfolded"
 import { useChatRoom } from "../room/context"
 
 export type SharedNotesProps = {
@@ -28,7 +28,6 @@ export function SharedNotes({ notes, onForget }: SharedNotesProps) {
 
 function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) | undefined }) {
   const { title, server, text } = note
-  const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
   const itself = useRef<HTMLLIElement>(null)
   const room = useChatRoom()
@@ -44,7 +43,6 @@ function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) 
   }, [room, title])
   const icon = use(AppIconContext)(server, 16)
   const where = useElsewhere()(server)
-  const heading = `${title} tells the agent`
   const line = (
     <>
       {icon}
@@ -53,7 +51,6 @@ function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) 
       <span>goes with your message</span>
     </>
   )
-  const said = <p data-slot="shared-note-text">{text}</p>
   return (
     <li ref={itself}>
       {/* A node from before does not say what it is. */}
@@ -80,38 +77,9 @@ function SharedNote({ note, onForget }: { note: AppNote; onForget: (() => void) 
       >
         <XIcon className="size-3.5" />
       </button>
-      {phone ? (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="gap-3">
-            <DialogHeader>
-              <DialogTitle>{heading}</DialogTitle>
-            </DialogHeader>
-            {said}
-          </DialogContent>
-        </Dialog>
-      ) : (
-        <Popover
-          open={open}
-          onOpenChange={(to, { event }) => {
-            // The button closes it by itself.
-            if (to || !button.current?.contains(event.target as Node | null)) setOpen(to)
-          }}
-        >
-          <PopoverContent
-            anchor={button}
-            side="top"
-            align="start"
-            aria-label={heading}
-            className="max-h-[min(20rem,var(--available-height))] w-[360px] max-w-(--available-width) overflow-y-auto"
-          >
-            <h2 className="pb-1 text-xs font-medium text-muted-foreground">{heading}</h2>
-            {said}
-          </PopoverContent>
-        </Popover>
-      )}
+      <Unfolded button={button} open={open} setOpen={setOpen} title={`${title} tells the agent`}>
+        <p data-slot="shared-note-text">{text}</p>
+      </Unfolded>
     </li>
   )
 }
-
-/** Whoever is writing goes on. */
-const keepWriting = (event: MouseEvent) => event.preventDefault()

@@ -3,10 +3,7 @@
  * <program> <win32-x64 | win32-arm64>`, by Zig. `bring-for-windows.ts` puts it beside the node, whose
  * `src/bench/unlock.ts` installs and asks it.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
-import { targetOf, zig } from "./build-store-starter";
+import { compileForWindows, WIDE } from "./compile";
 
 const SOURCE = String.raw`
 /*
@@ -415,15 +412,8 @@ int wmain(int count, WCHAR **given) {
 `;
 
 export async function buildUnlock(program: string, kind: string): Promise<void> {
-  const source = `${program}.c`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  const target = targetOf(kind === "win32-x64" ? "x64" : "arm64");
-  const how = ["-Os", "-s", "-municode", "-Wall", "-Werror"];
-  const libraries = ["-ladvapi32", "-lshell32", "-lwtsapi32", "-lws2_32"];
-  await Bun.$`${zig()} cc -target ${target} ${how} -o ${program} ${source} ${libraries}`;
-  rmSync(source);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  const libraries = ["advapi32", "shell32", "wtsapi32", "ws2_32"];
+  await compileForWindows(program, SOURCE, kind, { how: [WIDE], libraries });
 }
 
 if (import.meta.main) await buildUnlock(process.argv[2]!, process.argv[3]!);

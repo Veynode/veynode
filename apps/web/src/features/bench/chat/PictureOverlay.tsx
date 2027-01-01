@@ -4,12 +4,12 @@ import { attach, emptyTimeline, replaced, type Timeline } from "@veynode/chat/lo
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, type PictureViewerProps, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useMemo } from "react"
+import { srcOf } from "@veynode/protocol"
 
 import { pictureQuery } from "../../../data/pictures"
 import { usePlace } from "../../../data/node"
 import { chatOf, unsent, useUnsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
-import { srcOf } from "../file/FilePicture"
 import { fileQuery } from "../queries"
 import { useAll } from "../use-all"
 import { picturesInTabs } from "./tab-pictures"

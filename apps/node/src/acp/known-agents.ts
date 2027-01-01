@@ -5,7 +5,7 @@ import { devNull } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 
 import { wordsOf } from "../mcp/config";
-import { find, isWindows, withSearchPath } from "../programs";
+import { find, inQuotes, isWindows, withSearchPath } from "../programs";
 import { secretsAmong } from "../mcp/plain-target";
 import { type AddedAgent, AddedAgentStore } from "../store/added-agents";
 import { tidyAway } from "../store/held";
@@ -34,18 +34,16 @@ const SAME_MS = 5 * 60_000;
 /** Beside the agents, none of which can have this name. */
 const RUNTIME = ".bun";
 
-const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
-
 /** A file that runs this command with these variables and then ends the shell, and the line that runs it. */
 export function signInFile(env: Record<string, string | undefined>, command: string[], windows = isWindows) {
   const variables = Object.entries(env);
+  const word = (text: string) => inQuotes(text, windows);
   if (!windows)
     return {
       name: "sign-in.sh",
-      text: `exec env ${[...variables.map(([name, value = ""]) => `${name}=${value}`), ...command].map(quoted).join(" ")}\n`,
-      line: (file: string) => `sh ${quoted(file)}\r`,
+      text: `exec env ${[...variables.map(([name, value = ""]) => `${name}=${value}`), ...command].map(word).join(" ")}\n`,
+      line: (file: string) => `sh ${word(file)}\r`,
     };
-  const word = (text: string) => `'${text.replaceAll("'", "''")}'`;
   return {
     name: "sign-in.ps1",
     text: [

@@ -1,4 +1,4 @@
-import type { Folder } from "@veynode/protocol"
+import { type Folder, homely } from "@veynode/protocol"
 import { folded, wordsIn } from "@veynode/protocol/search"
 
 import { folderName } from "./folder-name"
@@ -45,7 +45,6 @@ export type EnterAction =
   | { kind: "choose"; path: string }
   | undefined
 
-const HOME_PREFIX = /^(?:[a-z]:)?[\\/](?:home|users)[\\/][^\\/]+/i
 const SEPARATOR = /[-_.\s/\\]/
 const UPPER = /^\p{Lu}$/u
 const LOWER_OR_DIGIT = /^[\p{Ll}\p{Nd}]$/u
@@ -218,15 +217,13 @@ export function filterRecent(recent: readonly string[], query: string): Filtered
     const hit = match(indexName(name), search)
     if (hit) ranks[hit.rank]!.push({ path, name, ranges: hit.ranges })
     else if (words.length >= 2) {
-      const belowHome = folded(path.replace(HOME_PREFIX, ""))
+      const belowHome = folded(homely(path).replace(/^~/, ""))
       if (words.every((word) => belowHome.includes(word)))
-        ranks[5]!.push({ path, name, ranges: [], detail: shortPath(path) })
+        ranks[5]!.push({ path, name, ranges: [], detail: homely(path) })
     }
   }
   return ranks.flat()
 }
-
-const shortPath = (path: string) => path.replace(HOME_PREFIX, "~")
 
 /** Resolves the destination when stepping up one folder (`..`, `../`, `Alt+ArrowUp`). */
 export function parentMove(folder: Folder | undefined, opening?: Opening): { to: string | undefined } | undefined {

@@ -7,6 +7,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { BARS_AWAY } from "../bleed";
 import type { Mode } from "../layout";
 import type { OverlayEntry } from "../match";
+import { reducedMotion } from "../reduced-motion";
 import { type OverlayComponent, useMode, useNavigator, useStackState } from "./context";
 import { isTextEntry } from "@veynode/keyboard";
 import type { Bleed } from "@veynode/keyboard/window";
@@ -189,7 +190,7 @@ function DefaultOverlay(props: OverlayRenderProps): ReactNode {
     if (!el || !behind) return;
     // A field in the overlay that asked for focus has it by now, and keeps it.
     if (!closing && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (reducedMotion()) {
       if (closing) onGone.current();
       return;
     }

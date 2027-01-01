@@ -8,7 +8,7 @@
  *   start` or `install desktop`, and has that version put in the place of this one. Windows ends all programs of the
  *   package for it, and then starts this one again, with that word. `failed <why>`: all goes on as it was.
  */
-import { rmSync, writeFileSync } from "node:fs";
+import { compileForWindows, NO_CONSOLE, WIDE } from "./compile";
 
 /** The interfaces are those of `winrt/windows.services.store.h` in the Windows SDK, called by the place of a method. */
 const SOURCE = String.raw`
@@ -193,24 +193,13 @@ int WINAPI wWinMain(HINSTANCE me, HINSTANCE before, LPWSTR words, int how) {
 }
 `;
 
-export function zig(): string {
-  const found = Bun.which("zig@0.15") ?? Bun.which("zig");
-  if (!found) throw new Error("This needs Zig: brew install zig@0.15");
-  return found;
-}
-
-export const targetOf = (kind: "x64" | "arm64") => `${kind === "x64" ? "x86_64" : "aarch64"}-windows-gnu`;
-
 export async function buildStarter(
   program: string,
   words: string,
   kind: "x64" | "arm64",
   source = SOURCE,
 ): Promise<void> {
-  const file = `${program}.c`;
-  writeFileSync(file, `#define WORDS L"${words}"\n${source}`);
-  const how = ["-Os", "-s", "-municode", "-Wall", "-Werror", "-Wl,--subsystem,windows"];
-  await Bun.$`${zig()} cc -target ${targetOf(kind)} ${how} -o ${program} ${file} -luser32 -lapi-ms-win-core-winrt-l1-1-0 -lapi-ms-win-core-winrt-string-l1-1-0`;
-  rmSync(file);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  const libraries = ["user32", "api-ms-win-core-winrt-l1-1-0", "api-ms-win-core-winrt-string-l1-1-0"];
+  const all = `#define WORDS L"${words}"\n${source}`;
+  await compileForWindows(program, all, kind, { how: [WIDE, NO_CONSOLE], libraries });
 }

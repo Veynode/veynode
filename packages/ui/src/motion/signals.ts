@@ -1,11 +1,10 @@
+import { still } from "../lib/still"
 import { duration, ease } from "./tokens"
 
 /*
  * For a moment and not for a state: a style that hangs on "it waits" or "it is refused" would play again each time what
  * it is on is drawn or shown again. The first two are old gestures of the Mac.
  */
-
-export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 const bezier = (curve: readonly number[]) => `cubic-bezier(${curve.join()})`
 const UP = "cubic-bezier(0.2, 0.6, 0.35, 1)"

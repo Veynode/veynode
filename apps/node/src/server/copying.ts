@@ -32,7 +32,8 @@ import {
   walkDisk,
 } from "../bench/disk";
 import { forkOf, giveExtras, kept, unlock } from "../bench/mac-extras";
-import { isWithin, refused } from "../bench/on-disk";
+import { isFolder, isWithin, refused } from "../bench/on-disk";
+import { untilAborted } from "../bench/waiting";
 import { type Gone, keepGone, trash } from "../bench/trash";
 import { isWindows, plainPath } from "../programs";
 import type { KeptCopies, KeptCopy } from "../store/kept-copies";
@@ -575,8 +576,6 @@ const partsOf = (bytes: number): { from: number; bytes: number }[] =>
 
 const newComing = (folder: string) => join(folder, COMING + crypto.randomUUID().slice(0, 8));
 
-const isFolder = async (path: string) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
-
 /** `isLeft`: some of it may be there from before. Nothing is written through a link, which it never was. */
 async function openNew(path: string, isLeft: boolean): Promise<FileHandle> {
   if (isLeft && (await lstat(path).catch(() => undefined))?.isFile()) {
@@ -648,13 +647,6 @@ async function writeAll(file: FileHandle, bytes: Uint8Array, from: number): Prom
 async function finish(path: string, { mode, changed }: DiskItem): Promise<void> {
   if (!isWindows) await chmod(path, mode);
   await utimes(path, changed / 1000, changed / 1000);
-}
-
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  const { promise, reject } = Promise.withResolvers<never>();
-  const stop = () => reject(signal.reason);
-  signal.addEventListener("abort", stop, { once: true });
-  return Promise.race([work, promise]).finally(() => signal.removeEventListener("abort", stop));
 }
 
 /** For so many at once, which are so large together. One that is larger than all gets in alone. */

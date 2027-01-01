@@ -3,10 +3,7 @@
  * Zig. `bring-for-linux.ts` puts it beside the node, whose `src/bench/file-drag.ts` starts it. It needs X11: under Wayland
  * a program can neither see what another one drags nor go on with it.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
-import { zig } from "./build-store-starter";
+import { compileWithZig } from "./compile";
 
 /** What it reads and says, in C and for the program of Windows too. */
 export const WORDS = String.raw`
@@ -611,13 +608,9 @@ const CPUS: Record<string, string> = { x64: "x86_64", arm64: "aarch64" };
 
 /** `kind`: linux-x64 or linux-arm64. */
 export async function buildFileDragForLinux(program: string, kind: string): Promise<void> {
-  const source = `${program}.c`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
   // As old a glibc as Bun itself takes.
   const target = `${CPUS[kind.split("-")[1]!]}-linux-gnu.2.17`;
-  await Bun.$`${zig()} cc -target ${target} -Os -s -Wall -Werror -o ${program} ${source} -ldl`;
-  rmSync(source);
+  await compileWithZig(program, SOURCE, target, { libraries: ["dl"] });
 }
 
 if (import.meta.main) await buildFileDragForLinux(process.argv[2]!, process.argv[3]!);

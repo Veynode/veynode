@@ -1,3 +1,5 @@
+import { beginning } from "@veynode/protocol/printed";
+
 /** What was to be written into a field. `before`: what stood there, as far as it is known. */
 export type Writing = { ref: string; text: string; replace: boolean; before: string | undefined };
 
@@ -83,7 +85,7 @@ function otherWay(
 }
 
 const shown = (text: string): string =>
-  JSON.stringify(text.length <= MOST_SHOWN ? text : `${text.slice(0, MOST_SHOWN)}…`);
+  JSON.stringify(text.length <= MOST_SHOWN ? text : `${beginning(text, MOST_SHOWN)}…`);
 const unclear = (now: string): string =>
   `The field says ${shown(now)} now. That is not just what was typed: look whether it is right, and do not type it again before`;
 const notThere = (now: string): string =>

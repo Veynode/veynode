@@ -1,8 +1,9 @@
 import { type FileContent, mediaType, type Size } from "@veynode/protocol";
 import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 
+import { wayInto } from "./on-disk";
 import { shownOf } from "./picture-copy";
 import { canEdit } from "./text-form";
 
@@ -112,8 +113,7 @@ const waiting: (() => void)[] = [];
 
 /** Whether a path leads to something in a folder, wherever the links on the way go. */
 export async function isInside(path: string, folder: string): Promise<boolean> {
-  const way = relative(await realPath(folder), await realPath(path));
-  return way !== "" && way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way);
+  return !!wayInto(await realPath(folder), await realPath(path));
 }
 
 /** Without links, also where the last part of the way is not there. */

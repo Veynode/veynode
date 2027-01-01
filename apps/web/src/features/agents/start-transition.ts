@@ -1,6 +1,6 @@
 import { type Leaving, leavingFrom } from "@veynode/chat"
 import { typesOnScreen } from "@veynode/keyboard"
-import { duration } from "@veynode/ui"
+import { duration, still } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
 /** Until a message is in its place (`lift`), and it is said that the agent thinks (`data-later`, both of @veynode/chat). */
@@ -20,7 +20,7 @@ export async function startChat(chat: string, open: (left: Leaving | undefined) 
   // Motion measures the composer right after this, or that would not glide down. No frame is painted until then.
   await Promise.resolve()
   flushSync(send)
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  if (still()) return
   await new Promise((done) => setTimeout(done, WAY_MS))
 }
 

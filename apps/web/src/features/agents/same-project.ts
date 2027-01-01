@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { type Params, SAME_PROJECT_SINCE } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
+import { within } from "../../data/within"
 import { knownAbout, speaks } from "./about-project"
 
 /** Who goes through their computers asks the first one once. */
@@ -35,10 +36,9 @@ export async function findProject(queries: QueryClient, from: Place, path: strin
     const isOnline = from.view.status === "online"
     const project = isOnline ? await queries.fetchQuery(projectQuery(from, path)) : knownAbout(from, path)
     if (!project) return undefined
-    const { roots, within, fromHome } = project
-    const cwd = await queries.fetchQuery(sameQuery(to, { roots, within, fromHome }))
+    const { roots, within: folder, fromHome } = project
+    const cwd = await queries.fetchQuery(sameQuery(to, { roots, within: folder, fromHome }))
     return cwd === null ? { is: "missing" } : { is: "there", cwd }
   }
-  const late = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), WAIT_MS))
-  return await Promise.race([ask(), late]).catch(() => undefined)
+  return await within(ask(), WAIT_MS)
 }

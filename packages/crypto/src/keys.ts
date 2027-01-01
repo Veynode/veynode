@@ -1,3 +1,5 @@
+import { fromBase64Url, toBase64Url } from "@veynode/protocol";
+
 export type Bytes = Uint8Array<ArrayBuffer>;
 
 /** A computer's own keys, or a browser's. The public one is its id. In base64url, or a key that only works where it is. */
@@ -8,18 +10,6 @@ const encoder = new TextEncoder();
 
 export const bytesOf = (text: string): Bytes => encoder.encode(text);
 export const hashOf = async (bytes: Bytes): Promise<Bytes> => new Uint8Array(await subtle.digest("SHA-256", bytes));
-
-export function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-export function fromBase64Url(text: string): Bytes {
-  if (!/^[\w-]*$/.test(text)) throw new Error("Not base64url");
-  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
-  return Uint8Array.from(binary, (letter) => letter.charCodeAt(0));
-}
 
 export function concat(...parts: Uint8Array[]): Bytes {
   const all = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));

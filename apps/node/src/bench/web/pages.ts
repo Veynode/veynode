@@ -38,6 +38,7 @@ import { isWindows } from "../../programs";
 import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
+import { inTime } from "../waiting";
 import { allowing, NotAllowed } from "./allow";
 import { type Kept, PageFiles } from "./page-files";
 import { type Dialog, Hand, type Held, QUIET_MS } from "./act";
@@ -801,7 +802,8 @@ export class WebPages {
     let state: State | undefined;
     try {
       await this.#beInWindow(tabId, url, tab);
-      const at = await inTime(this.#placeOf(tab), () =>
+      // The rest of what is asked of a page has a limit of its own.
+      const at = await inTime(this.#placeOf(tab), PLACE_MS, () =>
         this.#link === "asks" && isYours(this.#engine(tab))
           ? `${this.#nameOf(this.#engine(tab))} asks the person on this computer whether Veynode may connect. Tell them to allow it there, and try again then`
           : "The browser of this tab does not answer",
@@ -2033,13 +2035,6 @@ const sizeAgain = ({ browser, sessionId, size }: Page): void =>
  * nothing of it. That is a moment after its answer, so it is told the size once more a little later.
  */
 const pressed = (page: Page): void => void setTimeout(() => sizeAgain(page), RESIZED_MS);
-
-/** The rest of what is asked of a page has a limit of its own. `why`: it took too long. */
-async function inTime<T>(place: Promise<T>, why: () => string): Promise<T> {
-  const late = Promise.withResolvers<never>();
-  const timer = setTimeout(() => late.reject(new Error(why())), PLACE_MS);
-  return await Promise.race([place, late.promise]).finally(() => clearTimeout(timer));
-}
 
 /**
  * Goes there once more, and has the browser ask us for the name and the password that it could ask nobody for. `failed`:

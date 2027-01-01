@@ -4,7 +4,7 @@
  * the next, and goes when all are given. `build-holder.ts` puts it beside that program. It holds no permission itself, so it
  * can change with every version.
  */
-import { rmSync, writeFileSync } from "node:fs";
+import { compileForMac } from "./compile";
 
 const SOURCE = String.raw`
 /* permission-guide <the program in its app> (accessibility | screen_recording | full_disk)... */
@@ -558,10 +558,5 @@ int main(int argc, const char **argv) {
 `;
 
 export async function buildPermissionGuide(program: string, identity: string): Promise<void> {
-  const source = `${program}.m`;
-  writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework QuartzCore -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  await compileForMac(program, SOURCE, { frameworks: ["AppKit", "QuartzCore"], identity });
 }

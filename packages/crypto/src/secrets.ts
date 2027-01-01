@@ -1,18 +1,9 @@
 import { argon2idAsync } from "@noble/hashes/argon2.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { fromBase64Url, toBase64Url } from "@veynode/protocol";
 
-import {
-  agree,
-  type Bytes,
-  bytesOf,
-  concat,
-  createEphemeral,
-  createIdentity,
-  fromBase64Url,
-  hashOf,
-  toBase64Url,
-} from "./keys";
+import { agree, type Bytes, bytesOf, concat, createEphemeral, createIdentity, hashOf } from "./keys";
 
 /*
  * What a person's password, recovery code, login code and passkey do. The account has one root key, which vouches for its

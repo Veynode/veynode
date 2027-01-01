@@ -1,5 +1,5 @@
 import { PASSKEY_INPUT } from "@veynode/link"
-import { GATEWAY, type SignedInAs } from "@veynode/protocol"
+import { fromBase64Url, GATEWAY, type SignedInAs } from "@veynode/protocol"
 
 import { account } from "./account"
 import { kept } from "./kept"
@@ -23,8 +23,6 @@ const secretOf = (passkey: PublicKeyCredential): Uint8Array<ArrayBuffer> | undef
   const secret = passkey.getClientExtensionResults().prf?.results?.first
   return secret && new Uint8Array(secret as ArrayBuffer)
 }
-const bytesOf = (id: string) =>
-  Uint8Array.from(atob(id.replaceAll("-", "+").replaceAll("_", "/")), (letter) => letter.charCodeAt(0))
 const CANNOT = "This passkey cannot unlock Veynode here. Use another one, such as your phone's"
 
 /** `password`: whoever only has a browser that is signed in cannot add one. */
@@ -46,7 +44,7 @@ export async function addPasskey({ name, password }: { name: string; password: s
         // Whoever keeps one of these already would put the new one in its place.
         excludeCredentials: signedIn.directory.passkeys.map(({ credential }) => ({
           type: "public-key",
-          id: bytesOf(credential),
+          id: fromBase64Url(credential),
         })),
         authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
         extensions: SECRET,

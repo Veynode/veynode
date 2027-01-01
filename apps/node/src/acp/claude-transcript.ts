@@ -3,10 +3,11 @@
  * The file grows while it is read: only what is new is looked at again, and a line that is not whole waits.
  */
 import { lstat, open } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute } from "node:path";
 
 import {
   type ContentBlock,
+  record,
   type SessionEntry,
   type SessionEvent,
   stepPicture,
@@ -15,12 +16,13 @@ import {
   type ToolKind,
 } from "@veynode/protocol";
 
+import { wayInto } from "../bench/on-disk";
 import { firstIndex } from "./first-index";
 
 type Json = Record<string, unknown>;
 
-const record = (value: unknown): Json => (value !== null && typeof value === "object" ? (value as Json) : {});
-const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+export const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
 const count = (value: unknown): number => (typeof value === "number" ? value : 0);
 
 /** With this a subagent gives its answer: it is shown as what it says, and not as a call. */
@@ -448,8 +450,7 @@ function fenced(said: string): string {
 
 function shown(path: string, cwd: string | undefined): string {
   if (!cwd || !isAbsolute(path)) return path;
-  const from = relative(cwd, path);
-  return from && from !== ".." && !from.startsWith(`..${sep}`) ? from : path;
+  return wayInto(cwd, path) || path;
 }
 
 type Call = {

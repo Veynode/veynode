@@ -88,6 +88,9 @@ export const plainPath = (path: string, windows = isWindows): string => (windows
 /** Back again, for what only takes it as the system writes it, such as the Windows shell. */
 export const systemPath = (path: string, windows = isWindows): string => (windows ? path.replaceAll("/", "\\") : path);
 
+/** What begins with `~/`, in full. */
+export const fromHome = (path: string): string => path.replace(/^~(?=\/)/, homedir());
+
 /** Of Windows itself: Git brings others of the same name, which know no `C:`. */
 export const ofWindows = (name: string) => join(process.env.SystemRoot ?? "C:\\Windows", "System32", name);
 
@@ -138,7 +141,11 @@ export function shellRunning(command: string): string[] {
 
 /** A word for a shell, which on Windows is PowerShell. */
 export const quoted = (word: string, windows = isWindows): string =>
-  /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;
+  /^[\w./@:+-]+$/.test(word) ? word : inQuotes(word, windows);
+
+/** The same with quotes around a plain word too: PowerShell takes `-x` and `1e5` for something else. */
+export const inQuotes = (word: string, windows = isWindows): string =>
+  `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;
 
 /** What the person allows for a program: of an app the app, not the program in it. */
 export const toAllow = (program: string): string => /^.*?\.app(?=\/)/.exec(program)?.[0] ?? program;

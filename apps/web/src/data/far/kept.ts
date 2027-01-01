@@ -2,6 +2,7 @@ import type { SignedIn } from "@veynode/link"
 import { type Config, defaultConfig, type EditorConfig, type TerminalConfig } from "@veynode/protocol"
 import { createStore, get, update, type UseStore } from "idb-keyval"
 
+import { within } from "../within"
 import { KEPT_AS } from "../hosted"
 import { unread } from "../unread"
 import { unsent } from "../unsent"
@@ -108,18 +109,12 @@ const readCopy = (store: UseStore) =>
 const writeCopy = (store: UseStore, change: (before: Copy | undefined) => Copy) =>
   ask(store, "readwrite", (records) => update<Copy>(KEPT, change, async (_, does) => does(records)))
 
-/** Nothing when it fails or takes longer. */
-async function within<T>(answer: Promise<T>, ms: number): Promise<{ is: T } | undefined> {
-  let late: ReturnType<typeof setTimeout> | undefined
-  const isLate = new Promise<undefined>((resolve) => (late = setTimeout(resolve, ms, undefined)))
-  try {
-    return await Promise.race([answer.then((is) => ({ is })), isLate])
-  } catch {
-    return undefined
-  } finally {
-    clearTimeout(late)
-  }
-}
+/** A copy in time, which may be that there is none. */
+const answered = <T>(answer: Promise<T>, ms: number) =>
+  within(
+    answer.then((is) => ({ is })),
+    ms,
+  )
 
 /** The first when they are equally old. */
 const newer = (one: Copy | undefined, other: Copy | undefined) =>
@@ -131,17 +126,17 @@ type Found = { copy: Copy | undefined; silent: "main" | "spare" | undefined; isS
 /** The newer copy, or the one that answers. */
 async function readCopies(): Promise<Found> {
   const asked = readCopy(stores.main)
-  const main = await within(asked, SPARE_AFTER_MS)
+  const main = await answered(asked, SPARE_AFTER_MS)
   const askedSpare = readCopy(stores.spare)
   if (!main) {
-    const spare = await within(askedSpare, PATIENCE_MS)
+    const spare = await answered(askedSpare, PATIENCE_MS)
     if (spare?.is) {
       asked.catch(() => {})
       return { copy: spare.is, silent: "main", isSame: true }
     }
     return { copy: await asked, silent: spare ? undefined : "spare", isSame: true }
   }
-  const spare = await within(askedSpare, SPARE_AFTER_MS)
+  const spare = await answered(askedSpare, SPARE_AFTER_MS)
   return {
     copy: newer(main.is, spare?.is),
     silent: spare ? undefined : "spare",

@@ -13,8 +13,9 @@ import {
   shake,
   toast,
 } from "@veynode/ui"
-import { type ComponentProps, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
+import { AS_WRITTEN } from "../../shell/as-written"
 import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
@@ -24,12 +25,6 @@ import { usePlaceOf } from "../../shell/use-place-of"
 import { useDraft } from "../../shell/use-draft"
 import { useShake } from "../../shell/use-shake"
 import { changedPairs, keptPairs, pairsOf } from "../../shell/pairs"
-
-const field: ComponentProps<"input"> = {
-  autoCapitalize: "none",
-  autoCorrect: "off",
-  spellCheck: false,
-}
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
@@ -134,14 +129,20 @@ function ServerForm({ place, server, onDone }: ServerFormProps) {
       {!server && (
         <Labeled label="Name">
           {(id) => (
-            <Input {...field} ref={refused} id={id} value={name} onChange={(e) => change({ name: e.target.value })} />
+            <Input
+              {...AS_WRITTEN}
+              ref={refused}
+              id={id}
+              value={name}
+              onChange={(e) => change({ name: e.target.value })}
+            />
           )}
         </Labeled>
       )}
       <Labeled label="Command or address">
         {(id) => (
           <Input
-            {...field}
+            {...AS_WRITTEN}
             ref={server && refused}
             id={id}
             placeholder="npx -y some-server"
@@ -206,13 +207,19 @@ export const ServerClientDialog: OverlayComponent = ({ overlay, close }) => {
       >
         <Labeled label="Client ID">
           {(fieldId) => (
-            <Input {...field} ref={idField} id={fieldId} value={id} onChange={(e) => change({ id: e.target.value })} />
+            <Input
+              {...AS_WRITTEN}
+              ref={idField}
+              id={fieldId}
+              value={id}
+              onChange={(e) => change({ id: e.target.value })}
+            />
           )}
         </Labeled>
         <Labeled label="Client secret, if it has one">
           {(fieldId) => (
             <Input
-              {...field}
+              {...AS_WRITTEN}
               id={fieldId}
               type="password"
               autoComplete="off"

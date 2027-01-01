@@ -16,6 +16,7 @@ import { buildMacIcon } from "./build-mac-icon";
 import { buildNotices } from "./build-notices";
 import { buildVoice } from "./build-voice";
 import { buildWindowVideo } from "./build-window-video";
+import { signForMac } from "./compile";
 
 /** After all else is in `dist`, as it signs that too. */
 export async function bringForMac(dist: string): Promise<void> {
@@ -39,9 +40,7 @@ export async function bringForMac(dist: string): Promise<void> {
       .map((name) => `<key>com.apple.security.cs.${name}</key><true/>`)
       .join("")}</dict></plist>`,
   );
-  const sign = (path: string, ...more: string[]) =>
-    // Only Apple's time makes it good for notarization. A signature of nobody's cannot have it.
-    Bun.$`codesign --force --options runtime ${identity === "-" ? "--timestamp=none" : "--timestamp"} --sign ${identity} ${more} ${join(dist, path)}`.quiet();
+  const sign = (path: string, ...more: string[]) => signForMac(join(dist, path), identity, more);
   await sign("computer/agent-desktop-macos-helper");
   await sign("computer/agent-desktop");
   await sign("browser/agent-browser");

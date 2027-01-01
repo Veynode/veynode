@@ -2,11 +2,9 @@
  * Builds the program through which files are dragged out of a screen of Windows, and out of a page into the apps there, by
  * Zig. `bring-for-windows.ts` puts it beside the node, whose `src/bench/file-drag.ts` starts it.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForWindows, NO_CONSOLE, WIDE } from "./compile";
 
 import { WORDS } from "./build-file-drag-linux";
-import { targetOf, zig } from "./build-store-starter";
 
 const SOURCE = String.raw`
 /*
@@ -536,14 +534,9 @@ int wmain(int count, WCHAR **words) {
 
 /** `kind`: win32-x64 or win32-arm64. */
 export async function buildFileDragForWindows(program: string, kind: string): Promise<void> {
-  const source = `${program}.cpp`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  const how = ["-Os", "-s", "-municode", "-Wall", "-Werror", "-fno-exceptions", "-fno-rtti", "-Wl,--subsystem,windows"];
-  const target = targetOf(kind.endsWith("arm64") ? "arm64" : "x64");
-  await Bun.$`${zig()} c++ -target ${target} ${how} -o ${program} ${source} -lole32 -luuid -lshell32 -lshlwapi -luser32`;
-  rmSync(source);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  const how = [WIDE, "-fno-exceptions", "-fno-rtti", NO_CONSOLE];
+  const libraries = ["ole32", "uuid", "shell32", "shlwapi", "user32"];
+  await compileForWindows(program, SOURCE, kind, { how, libraries, isCpp: true });
 }
 
 if (import.meta.main) await buildFileDragForWindows(process.argv[2]!, process.argv[3]!);

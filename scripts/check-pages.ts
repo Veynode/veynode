@@ -2,10 +2,10 @@
  * Finds what a page must not do in the page stack: rules E1, E2 and E3 of packages/navigation/RULES.md. In a browser on a
  * computer nothing shows that they are broken, only on a phone. What is no part of a page is in `ALLOWED`.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 
-const ROOT = resolve(import.meta.dir, "..");
+import { type Allowed, isChecked, report, ROOT } from "./check-rules";
 
 type Rule = "safe-area" | "fixed" | "height";
 const INSTEAD: Record<Rule, string> = {
@@ -22,7 +22,7 @@ const CHECKED: Record<string, Rule[]> = {
 };
 
 /** How often a file may, and why it is no part of a page. Adding a line here is a decision: ask first. */
-const ALLOWED: { file: string; rule: Rule; times: number; why: string }[] = [
+const ALLOWED: Allowed<Rule>[] = [
   { file: "apps/web/src/app.css", rule: "safe-area", times: 2, why: "says how high the window and its bar are" },
   { file: "apps/web/src/app.css", rule: "height", times: 4, why: "says how high the window is, and the splash" },
   { file: "apps/web/src/app.css", rule: "fixed", times: 2, why: "the splash, and the window's bar in `vn desktop`" },
@@ -67,33 +67,10 @@ export function broken(file: string, source: string): { rule: Rule; line: number
 }
 
 if (import.meta.main) {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  let count = 0;
-  for (const [folder, rules] of Object.entries(CHECKED))
-    for (const name of readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })) {
-      if (!/\.(tsx?|css)$/.test(name) || /\.(test|gen)\.tsx?$/.test(name)) continue;
-      count++;
-      const file = join(folder, name);
-      const all = broken(file, readFileSync(join(ROOT, file), "utf8"));
-      for (const rule of rules) {
-        const here = all.filter((one) => one.rule === rule);
-        const allowed = ALLOWED.find((one) => one.file === file && one.rule === rule);
-        if (allowed) seen.add(`${file} ${rule}`);
-        if (here.length === (allowed?.times ?? 0)) continue;
-        const lines = here.map(({ line }) => line).join(", ");
-        errors.push(
-          allowed
-            ? `${file}: ${rule} ${here.length} times (line ${lines || "none"}), and ${allowed.times} are allowed: ${INSTEAD[rule]}`
-            : `${file}:${lines}: ${INSTEAD[rule]}`,
-        );
-      }
-    }
-  for (const { file, rule } of ALLOWED)
-    if (!seen.has(`${file} ${rule}`)) errors.push(`${file}: is not there any more, take it out of ALLOWED`);
-  if (errors.length > 0) {
-    console.error(errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`check-pages: ${count} files hold`);
+  const files = Object.entries(CHECKED).flatMap(([folder, rules]) =>
+    readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
+      .filter(isChecked)
+      .map((name) => ({ file: join(folder, name), rules })),
+  );
+  report("check-pages", files, broken, { instead: INSTEAD, allowed: ALLOWED });
 }

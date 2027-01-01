@@ -1,12 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { DEFAULT_EDITOR_THEME } from "@veynode/protocol"
+import { DEFAULT_EDITOR_THEME, homely } from "@veynode/protocol"
 import { Button, CodeLine, CodeThemed, tokensOf, useCopy, useHighlightedSides } from "@veynode/ui"
 import { KNOWN_THEMES } from "@veynode/ui/code-themes"
 import { CodeXmlIcon, FolderIcon } from "lucide-react"
 
 import { useNode } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
-import { homely } from "../../shell/homely"
 import { ownThemesQuery, useEditorTheme } from "../../shell/editor-theme"
 import { Choice } from "./Choice"
 import { Row, Rows } from "./Rows"

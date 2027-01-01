@@ -19,6 +19,7 @@ import { join, resolve } from "node:path";
 
 import { buildMacIcon } from "./build-mac-icon";
 import { buildPermissionGuide } from "./build-permission-guide";
+import { signForMac } from "./compile";
 
 type Holder = {
   /** What System Settings calls it. */
@@ -273,14 +274,13 @@ async function build(to: string, holder: Holder, identity: string): Promise<void
   writeFileSync(source, sourceOf(holder));
   const linked = frameworks.flatMap((one) => ["-framework", one]);
   await Bun.$`xcrun clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 ${linked} -o ${join(contents, "MacOS", name)} ${source}`;
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
   const may: string[] = [];
   if (entitlements) {
     const file = join(making, "entitlements.plist");
     writeFileSync(file, plist(entitlements.map((one) => `<key>com.apple.security.${one}</key><true/>`).join("\n")));
     may.push("--entitlements", file);
   }
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${may} ${app}`.quiet();
+  await signForMac(app, identity, may);
   rmSync(making, { recursive: true });
   writeFileSync(join(to, "revision"), `${revision}\n`);
 }

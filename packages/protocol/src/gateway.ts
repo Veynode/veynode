@@ -20,6 +20,10 @@ export const RELAY = "/api/relay";
  */
 export const RELAY_PROTOCOL = "veynode-relay";
 
+/** What a socket asks for so, in its order. */
+export const protocolsOf = (request: Request): string[] =>
+  (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
+
 /**
  * Why the relay closes a socket. Refusing one with a status would tell a browser nothing, so it takes each and closes it.
  * They only grow: a computer may be older than the relay.

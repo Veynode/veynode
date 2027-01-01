@@ -1,3 +1,4 @@
+import { takesSideways } from "@veynode/navigation"
 import { flushSync } from "react-dom"
 
 import { isInstalled } from "./install"
@@ -24,16 +25,8 @@ type Drag = {
   trail: { at: number; x: number }[]
 }
 
-/** It scrolls sideways itself, or has a use of its own for the finger. */
-function takesSideways(target: Element, frame: Element) {
-  if (target.closest('input, textarea, [contenteditable="true"], [role="slider"], [role="separator"]')) return true
-  for (let el: Element | null = target; el && el !== frame; el = el.parentElement) {
-    const { touchAction, overflowX } = getComputedStyle(el)
-    if (touchAction !== "auto" && touchAction !== "manipulation") return true
-    if (el.scrollWidth > el.clientWidth + 1 && (overflowX === "auto" || overflowX === "scroll")) return true
-  }
-  return false
-}
+/** Besides what a page that is swiped back leaves to the finger too. */
+const HAS_A_USE = 'textarea, [contenteditable="true"], [role="separator"]'
 
 type Sidebar = { isOver: boolean; isOpen: () => boolean; change: (open: boolean) => void }
 
@@ -70,7 +63,7 @@ export function followSwipe(el: HTMLElement, { isOver, isOpen, change }: Sidebar
     if (isOpen()) {
       if (!target.closest('[data-slot="sidebar-container"], [data-slot="sidebar-scrim"]')) return
     } else if (!isInstalled() && finger.clientX < EDGE_PX) return
-    if (getSelection()?.isCollapsed === false || takesSideways(target, el)) return
+    if (getSelection()?.isCollapsed === false || takesSideways(target, el, HAS_A_USE)) return
     const { clientX: x, clientY: y } = finger
     drag = { id: finger.identifier, x, y, at: e.timeStamp, reach: 1, place: 0, trail: [] }
   }

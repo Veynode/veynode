@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { usePageShown } from "@veynode/navigation/react"
-import type { BenchTab } from "@veynode/protocol"
+import { type BenchTab, srcOf } from "@veynode/protocol"
 import { GlobeIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 
@@ -35,8 +35,7 @@ export function ScreenPicture({ place }: { place: Place }) {
   // Who comes back has just done something there: what was seen before says nothing.
   const { data, error } = useQuery({ ...screenQuery(place, useIsLookedAt()), staleTime: 0 })
   const isHeld = isPlaceHeld(place)
-  if (data && !error && isHeld)
-    return <img src={`data:${data.mimeType};base64,${data.data}`} alt="" decoding="async" draggable={false} />
+  if (data && !error && isHeld) return <img src={srcOf(data)} alt="" decoding="async" draggable={false} />
   return <None icon={<ComputerIcon place={place} size={56} />} why={isHeld ? error?.message : "Not connected"} />
 }
 

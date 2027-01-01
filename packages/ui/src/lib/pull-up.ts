@@ -1,3 +1,5 @@
+import { still } from "./still"
+
 /** Slower than this, in px per ms, a sheet that is let go of rests where it is nearer to. */
 const FLICK = 0.4
 
@@ -97,7 +99,7 @@ export function pullUp(sheet: HTMLElement): () => void {
   /** `since`: when it was last drawn. */
   const letGo = (speed: number, since = performance.now(), to = restOf(held!.height, speed, held!.low, held!.high)) => {
     const target = held![to]
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return rest(to === "high")
+    if (still()) return rest(to === "high")
     // As quick as it was, but hardly more than the spring can stop.
     const way = target - held!.height
     const most = Math.abs(way) * Math.sqrt(STIFFNESS) + LEFT_OVER

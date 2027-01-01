@@ -12,7 +12,6 @@ import {
   type Setup,
 } from "@veynode/protocol";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 
 import { isBusy } from "../acp/base-session";
@@ -51,13 +50,15 @@ import {
   layBack,
   MOST_BYTES,
   pack,
-  pointersIn,
+  pointersLeft,
   repositoryOf,
   slugOf,
+  someOf,
   stateOf,
   unpack,
 } from "./moving-git";
 import { LostAnswer, type OnSent } from "./others";
+import { inHome } from "./projects";
 
 type Options = {
   sessions: Sessions;
@@ -121,9 +122,6 @@ const ENV_ASKS: Record<EnvChange["is"], (path: string, computer: string) => stri
 
 /** Of what a chat did not bring along. */
 const UNHEARD = "what was said in a terminal";
-const LFS = "which Git LFS keeps";
-/** So many are named one by one. */
-const MOST_NAMED = 20;
 
 /** It is at another computer already, and the person did not mean just that. */
 class HadArrived extends Error {}
@@ -156,12 +154,6 @@ class NotYet extends Error {
 
 /** Nearly all of it goes in base64. The person knows how large their files are, and not that. */
 const rawOf = (bytes: number): number => Math.round((bytes * 3) / 4);
-
-/** Undefined for what is not in the home folder. */
-function inHome(path: string): string | undefined {
-  const way = relative(homedir(), path);
-  return way === "" || way.startsWith("..") || way === path ? undefined : plainPath(way);
-}
 
 /**
  * Has a chat go on at another computer. The nodes do it between them, so it does not end with the page that asked for it.
@@ -854,14 +846,9 @@ export class Moving {
 
 /** Lays out the env files, and gives what did not come along. */
 async function leftOf(top: string, { env, left }: Params<"session/take">): Promise<Awaited<ReturnType<typeof putEnv>>> {
-  const pointers = someOf((await pointersIn(top)).map((path) => `${path} (${LFS})`));
+  const pointers = await pointersLeft(top);
   const put = await putEnv(top, env);
   return { left: [...put.left, ...pointers, ...left], undo: put.undo };
-}
-
-function someOf(all: string[]): string[] {
-  const more = all.length - MOST_NAMED;
-  return more > 1 ? [...all.slice(0, MOST_NAMED), `${more} more like these`] : all;
 }
 
 const notFound = (name: string, computer: string) =>

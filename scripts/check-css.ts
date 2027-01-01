@@ -3,10 +3,10 @@
  * the browser looks at elements without a mark of their own, and a place among others (`* + *`, `:nth-child()`) for which
  * it styles whole pages anew with each element that comes or goes. In stylesheets, Tailwind classes and inline styles.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 
-const ROOT = resolve(import.meta.dir, "..");
+import { type Allowed, isChecked, report, ROOT } from "./check-rules";
 
 type Rule = "transition-all" | "has" | "place";
 const INSTEAD: Record<Rule, string> = {
@@ -17,7 +17,7 @@ const INSTEAD: Record<Rule, string> = {
 };
 
 /** How often a file may, and why nothing cheaper does it. Adding a line here is a decision: ask first. */
-const ALLOWED: { file: string; rule: Rule; times: number; why: string }[] = [];
+const ALLOWED: Allowed<Rule>[] = [];
 
 /** With as many lines as before. */
 const blank = (text: string) => text.replace(/[^\n]/g, " ");
@@ -277,44 +277,18 @@ export const broken = (file: string, source: string): Found[] =>
   file.endsWith(".css") ? inStyles(source) : inCode(source);
 
 if (import.meta.main) {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  let count = 0;
+  const rules = Object.keys(INSTEAD) as Rule[];
   // `apps/mockup` is not in git.
   const folders = ["apps", "packages"].flatMap((top) =>
     readdirSync(join(ROOT, top)).flatMap((name) => (name === "mockup" ? [] : [join(top, name, "src")])),
   );
-  for (const folder of folders) {
-    let names: string[];
+  const files = folders.flatMap((folder) => {
     try {
-      names = readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" });
+      const names = readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" });
+      return names.filter(isChecked).map((name) => ({ file: join(folder, name), rules }));
     } catch {
-      continue; // A file, or a folder with no `src`.
+      return []; // A file, or a folder with no `src`.
     }
-    for (const name of names) {
-      if (!/\.(tsx?|css)$/.test(name) || /\.(test|gen)\.tsx?$/.test(name)) continue;
-      count++;
-      const file = join(folder, name);
-      const all = broken(file, readFileSync(join(ROOT, file), "utf8"));
-      for (const rule of Object.keys(INSTEAD) as Rule[]) {
-        const here = all.filter((one) => one.rule === rule);
-        const allowed = ALLOWED.find((one) => one.file === file && one.rule === rule);
-        if (allowed) seen.add(`${file} ${rule}`);
-        if (here.length === (allowed?.times ?? 0)) continue;
-        const lines = here.map(({ line }) => line).join(", ");
-        errors.push(
-          allowed
-            ? `${file}: ${rule} ${here.length} times (line ${lines || "none"}), and ${allowed.times} are allowed: ${INSTEAD[rule]}`
-            : `${file}:${lines}: ${INSTEAD[rule]}`,
-        );
-      }
-    }
-  }
-  for (const { file, rule } of ALLOWED)
-    if (!seen.has(`${file} ${rule}`)) errors.push(`${file}: is not there any more, take it out of ALLOWED`);
-  if (errors.length > 0) {
-    console.error(errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`check-css: ${count} files hold`);
+  });
+  report("check-css", files, broken, { instead: INSTEAD, allowed: ALLOWED });
 }

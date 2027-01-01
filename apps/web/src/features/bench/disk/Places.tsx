@@ -105,49 +105,27 @@ export function Places({
   const [{ places: wide }, setLayout] = useLayout(tab)
   const setWide = (places: number) => setLayout({ places })
   const stop = useOneStop("y")
+  const titleOf = ({ place, path }: Folder) => (places.length > 1 ? `${path} on ${place.name}` : path)
   const list = (
     <nav ref={nav} data-part="places" data-scrolls="" aria-label="Places" style={{ width: widthOf(wide) }} {...stop}>
       {favorites.length > 0 && <h2>Favorites</h2>}
       {favorites.map(({ place, path }) => (
-        <PlaceRow
+        <FolderRow
           key={`${placeKey(place)} ${path}`}
-          name={nameOf(path) || path}
-          detail={
-            places.length > 1 ? (
-              <span role="img" aria-label={place.name}>
-                <ComputerIcon place={place} size={16} />
-              </span>
-            ) : undefined
-          }
-          icon={<Sticker kind="folder" size={20} flat={false} />}
-          title={places.length > 1 ? `${path} on ${place.name}` : path}
+          {...{ place, path, onGo, opens }}
+          title={titleOf({ place, path })}
+          isMixed={places.length > 1}
           isCurrent={isAt(place, path)}
-          drop={{ on: placeKey(place), path }}
-          to={{ place, path }}
-          onGo={onGo}
-          opens={opens}
           onForget={() => setFavorite(place, path, false)}
         />
       ))}
       {projects.length > 0 && <h2>Projects</h2>}
       {projects.map(({ place, path }) => (
-        <PlaceRow
+        <FolderRow
           key={`${placeKey(place)} ${path}`}
-          name={nameOf(path)}
-          detail={
-            isMixed ? (
-              <span role="img" aria-label={place.name}>
-                <ComputerIcon place={place} size={16} />
-              </span>
-            ) : undefined
-          }
-          icon={<Sticker kind="folder" size={20} flat={false} />}
-          title={places.length > 1 ? `${path} on ${place.name}` : path}
+          {...{ place, path, isMixed, onGo, opens }}
+          title={titleOf({ place, path })}
           isCurrent={isAt(place, path)}
-          drop={{ on: placeKey(place), path }}
-          to={{ place, path }}
-          onGo={onGo}
-          opens={opens}
         />
       ))}
       <h2>Computers</h2>
@@ -234,19 +212,31 @@ function PlaceIcon({ name }: { name: string }) {
   return <Icon aria-hidden />
 }
 
-function PlaceRow({
-  name,
-  detail,
-  icon,
-  title,
-  isInside = false,
-  isCurrent,
-  drop,
-  to,
-  onGo,
-  opens,
-  onForget,
-}: {
+type FolderRowProps = Folder &
+  Pick<PlaceRowProps, "title" | "isCurrent" | "onGo" | "opens" | "onForget"> & {
+    /** Not all in this list are on the same computer. */
+    isMixed: boolean
+  }
+
+/** A folder in a list of its own, and not in that of its computer. */
+const FolderRow = ({ place, path, isMixed, ...row }: FolderRowProps) => (
+  <PlaceRow
+    name={nameOf(path) || path}
+    detail={
+      isMixed ? (
+        <span role="img" aria-label={place.name}>
+          <ComputerIcon place={place} size={16} />
+        </span>
+      ) : undefined
+    }
+    icon={<Sticker kind="folder" size={20} flat={false} />}
+    drop={{ on: placeKey(place), path }}
+    to={{ place, path }}
+    {...row}
+  />
+)
+
+type PlaceRowProps = {
   /** Of a favorite: takes it from them. */
   onForget?: () => void
   name: string
@@ -260,7 +250,21 @@ function PlaceRow({
   to: Folder | undefined
   onGo: Go
   opens: Opens
-}) {
+}
+
+function PlaceRow({
+  name,
+  detail,
+  icon,
+  title,
+  isInside = false,
+  isCurrent,
+  drop,
+  to,
+  onGo,
+  opens,
+  onForget,
+}: PlaceRowProps) {
   const row = (
     <button
       type="button"

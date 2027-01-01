@@ -6,7 +6,7 @@
  * The MCP Apps spec has a draft of its own, with another call: it would go beside this.
  */
 import type { Tool } from "@modelcontextprotocol/client";
-import { type AppResult, MOST_APP_FILE } from "@veynode/protocol";
+import { type AppResult, MOST_APP_FILE, record } from "@veynode/protocol";
 import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
@@ -17,9 +17,6 @@ const UI = "com.google.antigravity/ui";
 
 /** What Veynode says it can do of it. Whether a file can be saved, each App hears as it starts. */
 export const FILE_APPS = { [UI]: { entrypoints: ["file"] } };
-
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
 /** The files a tool says it opens. */
 export function filesOf({ _meta }: Tool): { title: string | undefined; extensions: string[] }[] {

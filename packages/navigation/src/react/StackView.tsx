@@ -32,7 +32,9 @@ import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from 
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
 import { browserSwipesBack, swipesFromAnywhere } from "../browser";
+import { reducedMotion } from "../reduced-motion";
 import { goesOn } from "../spring";
+import { takesSideways } from "../takes-sideways";
 import { useRunUnderBars } from "./bleed";
 import { holdParts, inertByParts, releaseParts } from "./inert-by-parts";
 import { pastWindow } from "./LonePage";
@@ -90,27 +92,12 @@ const SPEED_MS = 80;
  */
 const CORNER = "max(0px, min(env(safe-area-inset-top, 0px) - 4px, env(safe-area-inset-bottom, 0px) * 9))";
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function shouldAnimate(state: StackState, animateHistory: boolean): boolean {
   const { kind, animate, source } = state.transition;
   if (kind !== "push" && kind !== "pop") return false;
   if (animate !== undefined) return animate;
   if (source === "history" && !animateHistory) return false;
   return !reducedMotion();
-}
-
-/** Whether what is touched may want a sideways drag for itself: it scrolls that way, or says so with `touch-action`. */
-function takesSideways(target: Element, layer: Element | undefined): boolean {
-  if (target.closest('input, [draggable="true"], [role="slider"]')) return true;
-  for (let el: Element | null = target; el && el !== layer; el = el.parentElement) {
-    const { touchAction, overflowX } = getComputedStyle(el);
-    if (touchAction && touchAction !== "auto" && touchAction !== "manipulation") return true;
-    if (el.scrollWidth > el.clientWidth + 1 && (overflowX === "auto" || overflowX === "scroll")) return true;
-  }
-  return false;
 }
 
 /** How much of the tab bar's height the root page keeps clear of now, from 0 to 1. */
@@ -470,7 +457,11 @@ export function StackView(props: StackViewProps): ReactNode {
     const atEdge = e.clientX - rect.left <= EDGE;
     if (!atEdge) {
       if (!swipesFromAnywhere(window.navigator as BrowserInfo)) return;
-      if (getSelection()?.isCollapsed === false || takesSideways(target, layers.current.get(top.key))) return;
+      if (
+        getSelection()?.isCollapsed === false ||
+        takesSideways(target, layers.current.get(top.key), '[draggable="true"]')
+      )
+        return;
     }
     // It does something of its own with every touch, as a remote screen does.
     if (getComputedStyle(target).touchAction === "none") return;

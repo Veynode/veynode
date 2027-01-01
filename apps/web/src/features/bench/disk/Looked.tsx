@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { type DiskEntry, type FileContent, mediaType, type Size } from "@veynode/protocol"
+import { type DiskEntry, type FileContent, mediaType, type Size, srcOf } from "@veynode/protocol"
 import {
   CodeLine,
   fileSticker,
@@ -184,7 +184,7 @@ function Picture({
     <div data-part="looked">
       <OpenPicture place={place} path={path} name={nameOf(entry.name)}>
         <img
-          src={`data:${mimeType};base64,${data}`}
+          src={srcOf({ mimeType, data })}
           alt={entry.name}
           draggable={false}
           decoding="sync"

@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react"
 
 import { cancelFrame, duration, ease, frame, transitions } from "../motion"
+import { still } from "../lib/still"
 
 const WAY_MS = transitions.morph.duration * 1000
 const WAY = { duration: WAY_MS, easing: `cubic-bezier(${ease.morph.join()})` }
@@ -38,7 +39,7 @@ export function stopGrowing(words: HTMLTextAreaElement) {
  */
 export function grow(words: HTMLTextAreaElement, by: number, resting?: number, way = WAY): void {
   const place = words.parentElement
-  if (!place || Math.abs(by) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  if (!place || Math.abs(by) < 1 || still()) return
   const rest = resting ?? parseFloat(getComputedStyle(place).marginTop)
   const animation = place.animate(
     {
@@ -110,7 +111,7 @@ export function startOf(words: HTMLTextAreaElement): { left: number; top: number
 
 /** In its other shape the field has other room around the words. Motion moves the field: they set off from where they were. */
 export function moveStart(words: HTMLTextAreaElement, was: { left: number; top: number }): void {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  if (still()) return
   const { left, top } = startOf(words)
   const way = words.animate({ translate: [`${was.left - left}px ${was.top - top}px`, "0px 0px"] }, WAY)
   // Left to itself Safari begins it when it likes, and draws it at its end until then. Motion begins with the next frame.

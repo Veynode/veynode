@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query"
 import type { DiskEntry } from "@veynode/protocol"
 import { useStackState } from "@veynode/navigation/react"
-import { Button, useCloseRequest } from "@veynode/ui"
+import { Button, still, useCloseRequest } from "@veynode/ui"
 import { atom } from "jotai"
 import { ChevronLeftIcon, ChevronRightIcon, Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 import {
@@ -75,7 +75,7 @@ export function Look(props: LookProps) {
   const zoom = useEffectEvent((isBack: boolean) => {
     const thumb = thumbOf()?.getBoundingClientRect()
     const { x, y, width, height } = box.current!.getBoundingClientRect()
-    const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches
+    const isStill = still()
     // Of one shape all the way, so nothing in it is pulled out of shape. Where nothing stands for it, it only grows a little.
     const small = isStill
       ? "none"

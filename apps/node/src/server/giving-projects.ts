@@ -1,7 +1,7 @@
 import type { PackedProject, Params, ProjectAbout } from "@veynode/protocol";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 
 import { versionOf } from "../bench/file";
 import { plainPath } from "../programs";
@@ -9,17 +9,12 @@ import { readJson, replaceFile } from "../store/json-file";
 import { envFilesOf, envToGive, hashesOf, installOf } from "./moving-env";
 import { repositoryOf } from "./moving-git";
 import { changedIn } from "./project-state";
+import { inHome } from "./projects";
 import { nameOf, packAll, packedSize } from "./setup-git";
 
 /** So long a packed project waits for a computer that went away in the middle of it. */
 const KEPT_MS = 24 * 60 * 60_000;
 const TIDY_MS = 60 * 60_000;
-
-/** Undefined for what is not in the home folder. */
-function inHome(path: string, home: string): string | undefined {
-  const way = relative(home, path);
-  return way === "" || way.startsWith("..") || way === path ? undefined : plainPath(way);
-}
 
 /** What there is to say of the project that a folder is in, for a computer that does not have it. */
 export async function aboutProject(folder: string, home = homedir()): Promise<ProjectAbout | null> {

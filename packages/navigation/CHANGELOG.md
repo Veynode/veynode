@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `takesSideways` is exported: whether what is under a finger takes a drag to the side for itself, for a swipe of your own beside the stack's.
 - On a phone an overlay makes the pages behind `inert` once it has arrived, behind a shield until then: the browser styles all there is in a page anew for that, in the frame in which the overlay set off.
 - In an app on an iPhone's home screen the system's own edge swipe, which began wherever the stack's does not (on the root page, on a field), could go back past the app's first entry to a page loaded earlier, and started the whole app again. It is held off there.
 - Pages move as iOS's own do, measured on iOS 27: a spring that takes on the speed of the finger, the page behind darker, and in an app on an iPhone's home screen the corners of the screen on the page in front. `duration` of `StackView` is gone.

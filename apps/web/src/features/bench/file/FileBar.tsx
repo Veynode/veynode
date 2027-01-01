@@ -1,8 +1,7 @@
-import { inFolder, type Session } from "@veynode/protocol"
+import { homely, inFolder, type Session } from "@veynode/protocol"
 import { useMode } from "@veynode/navigation/react"
 import type { ReactNode } from "react"
 
-import { homely } from "../../../shell/homely"
 import { splitPath } from "../paths"
 
 export type FileProps = {

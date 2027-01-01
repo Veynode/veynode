@@ -1,4 +1,4 @@
-import { LINK_PROTOCOL } from "@veynode/protocol";
+import { LINK_PROTOCOL, protocolsOf } from "@veynode/protocol";
 import { join } from "node:path";
 
 import { version } from "../../package.json";
@@ -9,8 +9,6 @@ import { keyIn } from "./json-file";
  * anything: one of another account on this computer, or in a container. Only the person's account can read this.
  */
 export const linkKey = (home: string): string => keyIn(join(home, "link-key"), "base64url");
-
-const protocolsOf = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
 
 /** The key that somebody says: a page in the protocols of its socket, `vn` in a header. */
 export function keySaid(request: Request, { searchParams }: URL): string | undefined {

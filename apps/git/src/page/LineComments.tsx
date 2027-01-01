@@ -1,7 +1,8 @@
-import { Button, type DiffLine, type DiffUnder, enterSends, scrollAreaOf, Textarea, toast } from "@veynode/ui"
+import { Button, type DiffLine, type DiffUnder, scrollAreaOf, Textarea, toast } from "@veynode/ui"
 import { MessageSquareIcon } from "lucide-react"
 import { useEffect, useRef } from "react"
 
+import { returnSends } from "./return-sends"
 import type { GitScope } from "../git"
 import { anchorOf, type Comment, placeIn, wordsOf } from "./comments"
 import { change, read, sendComments, useView } from "./store"
@@ -125,8 +126,7 @@ function CommentField({ comment: { id, words, line }, draft }: { comment: Commen
             cancel()
             return
           }
-          const onScreen = matchMedia("(pointer: coarse)").matches && !e.metaKey && !e.ctrlKey
-          if (!enterSends(e.nativeEvent, onScreen)) return
+          if (!returnSends(e.nativeEvent)) return
           e.preventDefault()
           save()
         }}

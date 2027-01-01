@@ -3,6 +3,7 @@ import { type Allowed, type McpServerInfo, serverKey } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 import { z } from "zod";
 
+import { inTime } from "../bench/waiting";
 import { Allowances, idOfTool } from "./allowances";
 import { STOPPED } from "./computer";
 import { ANSWER_MS, type Ask, Consent, DECLINED, type Need } from "./consent";
@@ -421,13 +422,6 @@ const wish = (tool: string | undefined): string => {
   if (tool === undefined) return "see what there is in";
   return TOOL_NAME.test(tool) ? `run \`${tool}\` of` : "run a tool of";
 };
-
-/** Fails with `late` after so long. */
-async function inTime<T>(work: Promise<T>, ms: number, late: string): Promise<T> {
-  const over = Promise.withResolvers<never>();
-  const timer = setTimeout(() => over.reject(new Error(late)), ms);
-  return await Promise.race([work, over.promise]).finally(() => clearTimeout(timer));
-}
 
 /** What covers all of a server that only reads and asks nobody else. */
 const readingWith = (server: Parameters<typeof idOfTool>[0], computer: string) => ({

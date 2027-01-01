@@ -1,10 +1,10 @@
 import { open, readdir } from "node:fs/promises";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import type { Elsewhere } from "./claude-elsewhere";
+import { codexHome } from "./codex-server";
 
-const codexSessions = (): string => join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "sessions");
+const codexSessions = (): string => join(codexHome(), "sessions");
 
 const DAY_MS = 86_400_000;
 /** A turn that says nothing for so long may have been cut off: nothing tells of that. */

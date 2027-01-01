@@ -30,9 +30,19 @@ export function rooted(path: string): string {
 
 export const isThere = async (path: string) => (await lstat(path).catch(() => undefined)) !== undefined;
 
+/** Not through a link. */
+export const isFolder = async (path: string) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
+
+/** The way from a folder to something in it: empty for the folder itself, and undefined for what is not in there. */
+export function wayInto(folder: string, path: string): string | undefined {
+  const way = relative(folder, path);
+  // A name may begin with two dots, and another disk of Windows is a whole path.
+  return way === ".." || way.startsWith(`..${sep}`) || isAbsolute(way) ? undefined : way;
+}
+
 /** Whether a folder is one of these, or in one. */
 export const isWithin = (folder: string, paths: string[]): boolean =>
-  paths.some((path) => {
-    const way = relative(rooted(path), rooted(folder));
-    return way === "" || (way !== ".." && !way.startsWith(`..${sep}`) && !isAbsolute(way));
-  });
+  paths.some((path) => wayInto(rooted(path), rooted(folder)) !== undefined);
+
+/** As names are compared: a disk may keep a letter and its accent apart, or write a name in another way than who asks. */
+export const plain = (text: string): string => text.normalize("NFC").toLowerCase();

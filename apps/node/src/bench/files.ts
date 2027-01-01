@@ -4,8 +4,9 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { answerOf, find } from "../programs";
 import { isInside } from "./file";
+import { askGit } from "./git";
+import { plain } from "./on-disk";
 
 /** They are Git's and the Finder's. */
 const HIDDEN = new Set([".git", ".DS_Store"]);
@@ -128,11 +129,7 @@ export function repositoryOf(folder: string): string | undefined {
 
 /** The paths Git answers with. Undefined where it cannot say. */
 async function git(cwd: string, args: string[], input = ""): Promise<string[] | undefined> {
-  const program = find("git");
-  if (!program) return undefined;
-  // Set while Git runs one of its hooks. They would turn it to that repository.
-  const env = { ...process.env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
-  const said = await answerOf([program, "--no-optional-locks", ...args], env, 10_000, { cwd, input });
+  const said = await askGit(cwd, ["--no-optional-locks", ...args], { input, ms: 10_000 });
   // 1 is for "none of these".
   return said?.code === 0 || said?.code === 1 ? said.out.split("\0").filter(Boolean) : undefined;
 }
@@ -178,9 +175,6 @@ export async function findFiles(root: string, text: string): Promise<FoundFiles>
   }
   return { paths: shown, more: cut };
 }
-
-/** As it is compared: macOS may keep a letter and its accent apart. */
-const plain = (text: string) => text.normalize("NFC").toLowerCase();
 
 /** The files in a folder, the nearest first. `cut`: not every folder was looked at. */
 async function walk(root: string): Promise<{ paths: string[]; cut: boolean }> {

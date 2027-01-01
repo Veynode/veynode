@@ -1,4 +1,5 @@
 import { cancelFrame, duration, ease, frame, transitions } from "../motion"
+import { still } from "../lib/still"
 
 const curve = (of: readonly number[]) => `cubic-bezier(${of.join()})`
 /** As long as the composer takes to its other shape, which grows around the words meanwhile. */
@@ -14,7 +15,7 @@ export function takeOffer(field: HTMLTextAreaElement, line: HTMLElement): () => 
   const place = field.parentElement
   const box = line.parentElement
   const form = field.form
-  if (!words || !place || !box || !form || matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {}
+  if (!words || !place || !box || !form || still()) return () => {}
   // From the composer's lower edge, which stays when it grows: a keyboard may move all of it meanwhile.
   const inBox = (what: Element) => {
     const { left, bottom } = box.getBoundingClientRect()

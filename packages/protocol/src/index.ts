@@ -128,6 +128,7 @@ export * from "./account";
 export * from "./computer-look";
 export type * from "./acp";
 export * from "./apps";
+export * from "./base64url";
 export * from "./ask-card";
 export * from "./channels";
 export * from "./command";
@@ -165,6 +166,7 @@ export * from "./setup";
 export * from "./told-icons";
 export * from "./selection";
 export * from "./update";
+export * from "./values";
 export * from "./web";
 export * from "./window";
 /** Since then a plan that is asked about has a tab of its own: `bench/open` with `plan`. */

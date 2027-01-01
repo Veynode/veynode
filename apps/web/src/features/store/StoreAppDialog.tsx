@@ -21,7 +21,7 @@ import { useServerSignIn, whyNoSignIn } from "../../shell/server-sign-in"
 import { takeAway } from "../../shell/take-away"
 import { GIT, neededSystem, runsOn, serverOf, stateOf, wantsSignIn } from "./apps"
 import { StoreAppIcon, StoreAppPicture } from "./AppShelf"
-import { Facts } from "./parts"
+import { Facts, Origin, RUNS_THERE } from "./parts"
 import { appsQuery, versionQuery } from "./queries"
 import { useInstallApp } from "./use-install-app"
 
@@ -59,25 +59,10 @@ export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
             <dd>{needs}</dd>
           </div>
         )}
-        {license && (
-          <div>
-            <dt>License</dt>
-            <dd>{license}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Website</dt>
-          <dd>
-            <a href={website} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
-              {new URL(website).hostname}
-            </a>
-          </dd>
-        </div>
+        <Origin license={license} website={website} />
       </Facts>
       <p className="text-sm text-muted-foreground">
-        {isProgram
-          ? "It runs on that computer with all your rights there, as any program you install."
-          : `It runs at ${new URL(app.url).hostname}: what agents make with it is sent there.`}
+        {isProgram ? RUNS_THERE : `It runs at ${new URL(app.url).hostname}: what agents make with it is sent there.`}
       </p>
     </>
   )

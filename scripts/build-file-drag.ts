@@ -3,8 +3,7 @@
  * beside the node, whose `src/bench/file-drag.ts` starts it. It needs no permission of macOS: screen-relay's engine moves
  * the mouse, and this only has the files.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForMac } from "./compile";
 
 const SOURCE = String.raw`
 /*
@@ -335,11 +334,6 @@ int main(int count, const char **words) {
 `;
 
 export async function buildFileDrag(program: string, identity = "-"): Promise<void> {
-  const source = `${program}.m`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework UniformTypeIdentifiers -framework QuickLookThumbnailing -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  const frameworks = ["AppKit", "UniformTypeIdentifiers", "QuickLookThumbnailing"];
+  await compileForMac(program, SOURCE, { frameworks, identity });
 }

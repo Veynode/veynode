@@ -30,3 +30,9 @@ export function GitFileRow({ index, ...props }: FileProps & { index: number }) {
     </FileRow>
   )
 }
+
+/** What a long list of them leaves out. */
+export const MoreFiles = ({ of: { total, files } }: { of: { total: number; files: readonly unknown[] } }) =>
+  total > files.length && (
+    <p className="py-2 text-center text-sm text-muted-foreground">And {total - files.length} more files</p>
+  )

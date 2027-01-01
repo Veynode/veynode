@@ -1,6 +1,7 @@
-import { Button, Checkbox, enterSends, Textarea, toast } from "@veynode/ui"
+import { Button, Checkbox, Textarea, toast } from "@veynode/ui"
 import { useRef } from "react"
 
+import { returnSends } from "./return-sends"
 import type { GitStatus } from "../git"
 import { takesAll } from "./blocks"
 import { ResolveWithAgent } from "./ResolveWithAgent"
@@ -86,8 +87,7 @@ export function CommitBar({ status }: { status: GitStatus }) {
           value={message}
           onChange={(e) => change({ message: e.target.value })}
           onKeyDown={(e) => {
-            const onScreen = matchMedia("(pointer: coarse)").matches && !e.metaKey && !e.ctrlKey
-            if (!enterSends(e.nativeEvent, onScreen)) return
+            if (!returnSends(e.nativeEvent)) return
             e.preventDefault()
             form.current!.requestSubmit()
           }}

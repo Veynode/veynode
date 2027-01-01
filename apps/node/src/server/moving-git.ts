@@ -19,7 +19,9 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, sep } from "node:path";
 
 import { COMING } from "../bench/disk";
-import { answerOf, find, plainPath, withSearchPath } from "../programs";
+import { askGit, linesOf } from "../bench/git";
+import { plain } from "../bench/on-disk";
+import { find, plainPath } from "../programs";
 import { copiesOf, rootsOf } from "./projects";
 
 /** What goes along with a chat of its files, packed. More is for a remote that both computers know. */
@@ -47,14 +49,9 @@ type Asked = { env?: Record<string, string>; input?: string; ms?: number };
 export type Asking = Pick<Asked, "env" | "ms">;
 
 export async function ask(folder: string, args: string[], { env, input, ms = GIT_MS }: Asked = {}) {
-  const git = find("git");
-  if (!git) throw new Error("Git is not installed on this computer");
-  const said = await answerOf(
-    [git, "-c", "core.quotePath=false", ...args],
-    { ...withSearchPath(process.env), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
-    ms,
-    { cwd: folder, ...(input !== undefined && { input }) },
-  );
+  if (!find("git")) throw new Error("Git is not installed on this computer");
+  const how = { env: { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env }, input, ms };
+  const said = await askGit(folder, ["-c", "core.quotePath=false", ...args], how);
   if (!said) throw new Error("Git did not answer");
   return said;
 }
@@ -65,8 +62,6 @@ export async function git(folder: string, args: string[], asked?: Asked): Promis
   if (code !== 0) throw new Error(`Git: ${/^(?:error|fatal): (.+)$/m.exec(text)?.[1] ?? `${args[0]} failed`}`);
   return out.replace(/\r?\n$/, "");
 }
-
-const linesOf = (text: string) => text.split("\n").filter(Boolean);
 
 /** The repository a folder is in. */
 export type Repository = {
@@ -230,6 +225,17 @@ export async function pointersIn(top: string): Promise<string[]> {
   return [...pointers];
 }
 
+/** So many are named one by one. */
+const MOST_NAMED = 20;
+export function someOf(all: string[]): string[] {
+  const more = all.length - MOST_NAMED;
+  return more > 1 ? [...all.slice(0, MOST_NAMED), `${more} more like these`] : all;
+}
+
+/** Those of `pointersIn`, for the person. */
+export const pointersLeft = async (top: string): Promise<string[]> =>
+  someOf((await pointersIn(top)).map((path) => `${path} (which Git LFS keeps)`));
+
 function beginsWith(path: string, text: string): boolean {
   if (statOf(path)?.isFile() !== true) return false;
   const file = openSync(path, "r");
@@ -246,13 +252,11 @@ export async function mustFit(top: string, sent: string): Promise<void> {
   if ((await ask(top, ["config", "--type=bool", "core.ignorecase"])).out.trim() !== "true") return;
   const known = new Map<string, string>();
   for (const path of (await git(top, ["ls-tree", "-r", "-z", "--name-only", sent])).split("\0")) {
-    const other = known.get(sameCase(path));
+    const other = known.get(plain(path));
     if (other !== undefined) throw new Error(`${other} and ${path} would be the same file on that computer`);
-    known.set(sameCase(path), path);
+    known.set(plain(path), path);
   }
 }
-
-const sameCase = (path: string) => path.normalize("NFC").toLowerCase();
 
 export async function branchOf(top: string, how?: Asking): Promise<string> {
   const { code, out } = await ask(top, ["symbolic-ref", "--quiet", "--short", "HEAD"], how);
@@ -378,7 +382,7 @@ export async function layBack(
       const gone = await pathsIn(top, "D", was.tree, sent);
       const going = new Set(gone);
       for (const path of await pathsIn(top, "A", was.tree, sent))
-        if (gone.some((one) => sameCase(one) === sameCase(path)) && statOf(join(top, path)))
+        if (gone.some((one) => plain(one) === plain(path)) && statOf(join(top, path)))
           throw new Error(`${path} is there already, written another way`);
         else if (isInTheWay(top, path, going)) throw new Error(`${path} is there already, and Git ignores it`);
       // It takes only files that are as `was.tree` has them, and changes none when it cannot change all.

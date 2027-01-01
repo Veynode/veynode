@@ -16,10 +16,10 @@ import {
   SwitchAction,
 } from "@veynode/ui"
 import { useState } from "react"
+import { homely } from "@veynode/protocol"
 
 import { type Place, placeKey } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { homely } from "../../shell/homely"
 import { computerInWords, computerName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
 import { envInWords, type SetsUpThere } from "./use-set-up"

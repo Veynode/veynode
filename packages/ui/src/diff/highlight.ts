@@ -11,7 +11,7 @@ export { type Coloured, type Token, tokensOf }
 
 /** Syntax colour for diffs and for code in a message. Nothing that colours is in the first page. */
 
-const extensionIn = (path: string) => path.split(".").pop()?.toLowerCase() ?? ""
+export const extensionIn = (path: string) => path.split(".").pop()?.toLowerCase() ?? ""
 
 /** The language a path is coloured in, or undefined to show it plain. */
 export const languageOf = (path: string | undefined) => (path ? LANGUAGES[extensionIn(path)] : undefined)

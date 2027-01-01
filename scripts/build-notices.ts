@@ -11,6 +11,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { buildMacIcon } from "./build-mac-icon";
+import { signForMac } from "./compile";
 
 const REVISION = 1;
 
@@ -134,8 +135,7 @@ export async function buildNotices(to: string, identity = "-"): Promise<void> {
   const source = join(making, "notices.m");
   writeFileSync(source, SOURCE);
   await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework UserNotifications -o ${join(contents, "MacOS", "Veynode")} ${source}`;
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${app}`.quiet();
+  await signForMac(app, identity);
   rmSync(making, { recursive: true });
   writeFileSync(join(to, "revision"), `${REVISION}\n`);
 }

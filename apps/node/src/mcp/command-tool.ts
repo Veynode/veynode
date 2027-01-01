@@ -7,6 +7,7 @@ import { STOPPED } from "./computer";
 import { type Ask, Consent, DECLINED, left, type Need } from "./consent";
 import { copyTools, type Files } from "./copy-tool";
 import { computerCalled, type OtherComputer } from "./other-computer";
+import { fenced, fenceFor } from "./fence";
 import { define, type OwnTool, plainLine } from "./tool";
 
 export const RUN_IN_TERMINAL = "run_in_terminal";
@@ -152,7 +153,7 @@ export class CommandTools {
         const need = {
           id,
           title: `Run a command${on(there)}`,
-          text: `${place && `${place[0]!.toUpperCase()}${place.slice(1)}:\n\n`}${fenced(command)}`,
+          text: `${place && `${place[0]!.toUpperCase()}${place.slice(1)}:\n\n`}${fenced(command, "sh")}`,
           once: true,
           single: true,
           yes: "Run",
@@ -197,7 +198,7 @@ export class CommandTools {
           const need = {
             id: JSON.stringify(["type", there?.id ?? "", terminal, text ?? null, key ?? null]),
             title: `Type into its terminal${on(there)}`,
-            text: fenced(typed),
+            text: fenced(typed, "sh"),
             once: "always",
             single: true,
             yes: "Type",
@@ -271,16 +272,6 @@ export class CommandTools {
 }
 
 const on = (there: OtherComputer | undefined): string => (there ? ` on ${there.name}` : "");
-
-/** As long a fence as it takes, so that nothing in the text ends it. */
-function fenceFor(text: string, least: number): string {
-  return "`".repeat(Math.max(least - 1, ...(text.match(/`+/g) ?? []).map(({ length }) => length)) + 1);
-}
-
-function fenced(text: string): string {
-  const fence = fenceFor(text, 3);
-  return `${fence}sh\n${text}\n${fence}`;
-}
 
 function inCode(text: string): string {
   const fence = fenceFor(text, 1);

@@ -4,7 +4,6 @@ import {
   createIdentity,
   createRoot,
   createShortLogin,
-  fromBase64Url,
   halvesOfLogin,
   importWrapKey,
   keysOfPassword,
@@ -27,7 +26,7 @@ import {
   type Stream,
   type Wire,
 } from "@veynode/link";
-import { type Directory, type NodeMessage, RELAY, RELAY_PROTOCOL } from "@veynode/protocol";
+import { fromBase64Url, type Directory, type NodeMessage, RELAY, RELAY_PROTOCOL } from "@veynode/protocol";
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

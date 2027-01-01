@@ -1,5 +1,5 @@
 import type { BenchTab } from "@veynode/protocol"
-import { Button, duration, motion } from "@veynode/ui"
+import { Button, duration, motion, still } from "@veynode/ui"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import {
   type CSSProperties,
@@ -29,8 +29,6 @@ const LIFT = 300
 const SLOP = 8
 /** Pushed so far a card is closed. */
 const OUT = 80
-
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
 type Hold = { key: string; x: number; y: number; how?: "push" | "lift" | "drag"; timer: number }
 
@@ -98,7 +96,7 @@ export function TabGrid({
   const isNew = useRef(false)
   useLayoutEffect(() => {
     root.current?.focus({ preventScroll: true })
-    if (!isStill()) flight.current = begin(false)
+    if (!still()) flight.current = begin(false)
     return () => {
       flight.current?.cancel()
       letGoOfPage()
@@ -110,7 +108,7 @@ export function TabGrid({
     const gone = () => {
       if (isCurrent) latest.current.onGone()
     }
-    if (isStill()) return gone()
+    if (still()) return gone()
     // Still on its way here: then it turns round.
     const isUnderway = flight.current?.isUnderway() && flown.current === latest.current.current && !isNew.current
     if (!isUnderway) {
@@ -231,7 +229,7 @@ export function TabGrid({
     const { onClose } = latest.current
     hold.current = undefined
     const card = cardOf(key)
-    if (!card || isStill()) return onClose(key)
+    if (!card || still()) return onClose(key)
     const how = { duration: duration.popOut * 1000, easing: "ease-in", fill: "forwards" } as const
     const out = side === 0 ? { scale: 0.85, opacity: 0 } : { translate: `${side * innerWidth}px`, opacity: 0 }
     card.animate(out, how).onfinish = ({ target }) => {

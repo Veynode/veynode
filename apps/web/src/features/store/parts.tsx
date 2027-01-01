@@ -41,3 +41,27 @@ export const Facts = ({ children }: { children: ReactNode }) => (
     {children}
   </dl>
 )
+
+/** The last of the facts: who may use it how, and where it is from. */
+export const Origin = ({ license, website }: { license?: string | undefined; website?: string | undefined }) => (
+  <>
+    {license && (
+      <div>
+        <dt>License</dt>
+        <dd>{license}</dd>
+      </div>
+    )}
+    {website && (
+      <div>
+        <dt>Website</dt>
+        <dd>
+          <a href={website} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">
+            {new URL(website).hostname}
+          </a>
+        </dd>
+      </div>
+    )}
+  </>
+)
+
+export const RUNS_THERE = "It runs on that computer with all your rights there, as any program you install."

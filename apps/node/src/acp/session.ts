@@ -66,6 +66,7 @@ import { type Sees, watchFor } from "../mcp/hand-over";
 import type { OwnUser } from "../mcp/computer";
 import { Consent } from "../mcp/consent";
 import type { McpEntry } from "../mcp/entry";
+import { fenceFor } from "../mcp/fence";
 import { offer } from "../mcp/offer";
 import { modelNamed, type Office, type Outcome, type Work } from "../mcp/office";
 import type { House } from "../mcp/person-tools";
@@ -3666,8 +3667,7 @@ function titleOf(content: ContentBlock[]): string {
 
 /** In a line, not a block: that breaks, so that all of it is seen. */
 function asCode(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(({ length }) => length));
-  const ticks = "`".repeat(longest + 1);
+  const ticks = fenceFor(text, 1);
   return `${ticks} ${text} ${ticks}`;
 }
 

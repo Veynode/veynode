@@ -3,10 +3,7 @@
  * win32-arm64>`, by Zig. `bring-for-windows.ts` puts it beside the node, whose `src/server/tray.ts` starts it. So the
  * window's Electron need not run for an icon.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
-import { targetOf, zig } from "./build-store-starter";
+import { compileForWindows, NO_CONSOLE, WIDE } from "./compile";
 
 const SOURCE = String.raw`
 /*
@@ -129,14 +126,8 @@ int WINAPI wWinMain(HINSTANCE self, HINSTANCE before, LPWSTR line, int show) {
 `;
 
 export async function buildTray(program: string, kind: string): Promise<void> {
-  const source = `${program}.c`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  const target = targetOf(kind === "win32-x64" ? "x64" : "arm64");
-  const how = ["-Os", "-s", "-municode", "-Wall", "-Werror", "-Wl,--subsystem,windows"];
-  await Bun.$`${zig()} cc -target ${target} ${how} -o ${program} ${source} -luser32 -lshell32`;
-  rmSync(source);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  const libraries = ["user32", "shell32"];
+  await compileForWindows(program, SOURCE, kind, { how: [WIDE, NO_CONSOLE], libraries });
 }
 
 if (import.meta.main) await buildTray(process.argv[2]!, process.argv[3]!);

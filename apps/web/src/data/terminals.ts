@@ -1,9 +1,6 @@
-import { type Method, type Params, readOutput, type Results, type TerminalOutput } from "@veynode/protocol"
+import { readOutput, type TerminalOutput } from "@veynode/protocol"
 
-import { Disconnected } from "./link"
-
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
-type Send = (channel: number, payload: Uint8Array) => void
+import { Disconnected, type Request, type Send } from "./link"
 
 export type Grid = { cols: number; rows: number }
 /** What draws a terminal. It keeps what was printed, also while nobody looks at it. */

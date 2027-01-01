@@ -21,6 +21,7 @@ import {
 import { CircleCheckIcon, KeyRoundIcon, SquareTerminalIcon, UserIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
+import { AS_WRITTEN } from "../../shell/as-written"
 import { begunSignIn } from "../../data/begun-sign-in"
 import { Disconnected } from "../../data/link"
 import { madeId } from "../../data/node"
@@ -450,7 +451,7 @@ function CodeForm({ place: { node }, agent }: { place: Place; agent: string }) {
       <Labeled label="If the page shows a code, paste it here">
         {(id) => (
           <Input
-            {...PLAIN}
+            {...AS_WRITTEN}
             id={id}
             autoComplete="one-time-code"
             value={code}
@@ -523,7 +524,7 @@ function KeyForm({ way: { detail, variables = [] }, on, busy, onKeys }: KeyFormP
         const change = (now: string) => setValues((before) => ({ ...before, [variable]: now }))
         return isPlain ? (
           <Labeled key={variable} label={shown}>
-            {(id) => <Input {...PLAIN} id={id} value={value} onChange={(e) => change(e.target.value)} />}
+            {(id) => <Input {...AS_WRITTEN} id={id} value={value} onChange={(e) => change(e.target.value)} />}
           </Labeled>
         ) : (
           <PasswordField
@@ -540,7 +541,7 @@ function KeyForm({ way: { detail, variables = [] }, on, busy, onKeys }: KeyFormP
         <Labeled label="Key">
           {(id) => (
             <Textarea
-              {...PLAIN}
+              {...AS_WRITTEN}
               ref={field}
               id={id}
               placeholder="API_KEY=…"
@@ -556,5 +557,3 @@ function KeyForm({ way: { detail, variables = [] }, on, busy, onKeys }: KeyFormP
     </form>
   )
 }
-
-const PLAIN = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const

@@ -1,9 +1,6 @@
-import type { DesktopShown, Method, Params, Results } from "@veynode/protocol"
+import type { DesktopShown, Params } from "@veynode/protocol"
 
-import { Disconnected } from "./link"
-
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
-type Send = (channel: number, payload: Uint8Array) => void
+import { Disconnected, type Request, type Send } from "./link"
 
 /** `taken`: another page has the control now. */
 export type DesktopEnd = { taken: true } | { error: string }

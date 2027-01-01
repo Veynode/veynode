@@ -1,3 +1,5 @@
+import { isObject } from "./rpc"
+
 /** What an App wants the person to have as files (`ui/download-file`): those it hands over, and those it only names. */
 export type Download = File | { uri: string }
 
@@ -7,9 +9,6 @@ const LONGEST_NAME = 80
 /** Folders, what Windows does not take, and what is not seen or turns the letters after it around. */
 // oxlint-disable-next-line no-control-regex -- these are what a name must not have
 const NOT_IN_NAMES = /[\\/:*?"<>|\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
-
-type Json = Record<string, unknown>
-const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
 
 /** Undefined: one of them is no file, so none counts. */
 export function downloadsOf(contents: unknown): Download[] | undefined {

@@ -1,6 +1,7 @@
 import {
   type Computer,
   distinctNames,
+  inCommon,
   isFullChat,
   leftOutOf,
   type Params,
@@ -12,6 +13,7 @@ import { resolve } from "node:path";
 
 import { callIn, parentOf } from "../acp/outline";
 import { plainPath } from "../programs";
+import { isFields } from "../store/config";
 import { type Command, Failed, type Options, Usage } from "./arguments";
 import { connectNode, type Far, type NodeLink } from "./ask-node";
 import { find, type Here, notRunning } from "./background";
@@ -446,7 +448,7 @@ function requestOf(about: SessionEvent[], requestId: string, short: string): { t
     title = call.title ?? title;
     kind = call.kind ?? kind;
     const now = call.rawInput;
-    if (now !== undefined) input = isRecord(now) && isRecord(input) ? { ...input, ...now } : now;
+    if (now !== undefined) input = isFields(now) && isFields(input) ? { ...input, ...now } : now;
     for (const { path, line } of call.locations ?? []) {
       paths.add(path);
       places.add(line == null ? path : `${path}:${line}`);
@@ -462,7 +464,7 @@ function requestOf(about: SessionEvent[], requestId: string, short: string): { t
 
   let isLeftOut = false;
   const block = (name: string, text: string) => `  ${name}:\n${text.replace(/^/gm, "    ")}`;
-  const { command, ...others } = isRecord(input) ? input : {};
+  const { command, ...others } = isFields(input) ? input : {};
   const parts: string[] = [];
   if (typeof command === "string") {
     parts.push(block("Command", command));
@@ -503,7 +505,7 @@ function requestOf(about: SessionEvent[], requestId: string, short: string): { t
   const hasDiff = changed.size > 0;
   // An agent leaves out a change that is too large: its file is named, and nothing says what becomes of it.
   if (kind === "edit" && hasDiff && [...paths].some((path) => !changed.has(path))) isLeftOut = true;
-  const hasInput = isRecord(input) ? Object.keys(input).length > 0 : input !== undefined;
+  const hasInput = isFields(input) ? Object.keys(input).length > 0 : input !== undefined;
   // A title alone is not what would be run or changed.
   const isTold =
     kind === "execute"
@@ -521,9 +523,6 @@ function requestOf(about: SessionEvent[], requestId: string, short: string): { t
   return { text, ...(hidden && { hidden }) };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 /** With the line ends of Unix: a file with those of Windows has no hidden characters for it. A command keeps its own. */
 const unix = (text: string) => text.replace(/\r(?=\n|$)/g, "");
 
@@ -532,15 +531,7 @@ function diffOf(oldText: string | null | undefined, newText: string): string {
   const after = newText.split("\n");
   if (oldText == null) return after.map((line) => `+ ${line}`).join("\n");
   const before = oldText.split("\n");
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let end = 0;
-  while (
-    end < before.length - start &&
-    end < after.length - start &&
-    before[before.length - 1 - end] === after[after.length - 1 - end]
-  )
-    end++;
+  const { start, end } = inCommon(before, after);
   const marked = (mark: string, lines: string[]) => lines.map((line) => `${mark} ${line}`);
   return [
     ...marked(" ", before.slice(0, start)),

@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
-import { type BackgroundTask, type BenchTab, TASK_DETAILS_SINCE, TERMINAL_LOOKS_SINCE } from "@veynode/protocol"
+import { type BackgroundTask, type BenchTab, srcOf, TASK_DETAILS_SINCE, TERMINAL_LOOKS_SINCE } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 import type { ReactNode } from "react"
 
 import type { Place } from "../../data/nodes"
 import { LivePicture } from "./chat/LivePicture"
 import { canWatch } from "./chat/watched"
-import { srcOf } from "./file/FilePicture"
 import { type Tab, TabIcon } from "./look"
 import { fileQuery, taskDetailQuery, terminalLookQuery } from "./queries"
 

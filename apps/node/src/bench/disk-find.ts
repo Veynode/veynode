@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { plainPath } from "../programs";
+import { plain } from "./on-disk";
 
 const MOST_FOUND = 100;
 /** So many files and folders are looked at, the nearest first, and for no longer than this. */
@@ -18,9 +19,6 @@ const FIRST_MS = 300;
 const AGAIN_MS = 1000;
 /** Other work has its turn after so long. */
 const BUSY_MS = 15;
-
-/** As it is compared: macOS may keep a letter and its accent apart. */
-export const plain = (text: string) => text.normalize("NFC").toLowerCase();
 
 /** No name has it. */
 const BETWEEN = "\0";

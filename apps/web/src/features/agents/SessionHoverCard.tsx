@@ -1,18 +1,16 @@
-import { useQuery } from "@tanstack/react-query"
 import type { Pull, Session } from "@veynode/protocol"
 import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
 import { FolderIcon, GitBranchIcon } from "lucide-react"
-import { Fragment, useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { homely } from "../../shell/homely"
+import { later } from "../../shell/later"
 import { isPlaceHeld, type Place } from "../../data/nodes"
-import { TabIcon, titleOf } from "../bench/look"
-import { tabsQuery } from "../bench/list-queries"
-import { isShown } from "../bench/global-tabs"
 import { computerName } from "./folder-name"
 import { markOf } from "./folders"
+import { isOnTheWay } from "./on-the-way"
 import { PullIcon, pullWords } from "./PullIcon"
 import { hasSticker, SessionIcon } from "./SessionIcon"
 
@@ -20,8 +18,11 @@ import { hasSticker, SessionIcon } from "./SessionIcon"
 const REST_MS = 600
 /** While moving from one row to the next, skip the initial wait. */
 const WARM_MS = 180
-/** Rows for tabs: of more than these the last one counts the rest. */
-const MOST_TABS = 6
+/** So long the pointer may be beside the card or over another row on its way there. */
+const WAY_MS = 200
+
+/** It brings what reads a log and plays a page, which the list does without. */
+const CardRows = later(async () => (await import("./CardRows")).CardRows, null)
 
 export type SessionPreview = {
   session: Session
@@ -42,56 +43,110 @@ function previewIdOf(row: HTMLElement | null): string | undefined {
 
 /**
  * Floating preview card shown beside a hovered sidebar session row: full title, current status,
- * latest message or waiting prompt, its tabs, agent/terminal identity, exact timestamp and folder path.
+ * latest message or waiting prompt, what runs in the background, its tabs, agent/terminal identity, exact timestamp
+ * and folder path. The pointer can go into it, to look at a task or a tab, open it or end it.
  * One shared card serves all rows so long session lists stay light.
  */
 export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPreview | undefined }) {
   const [target, setTarget] = useState<{ row: HTMLElement; id: string }>()
   const [isOpen, setOpen] = useState(false)
 
+  const card = useRef<HTMLDivElement>(null)
+  /** Takes the card away at once. */
+  const dismiss = useRef(() => {})
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
-    let under: HTMLElement | null = null
-    let open = false
+    /** Undefined: it is in the card. */
+    let under: HTMLElement | null | undefined = null
+    /** The row whose card is open. */
+    let shown: HTMLElement | undefined
+    /** Where the pointer was last on that row. */
+    let from = { x: 0, y: 0 }
+    /** What happens unless the pointer gets to the card. */
+    let otherwise: (() => void) | undefined
     let warmUntil = 0
 
     const rowOf = ({ target: el }: Event) =>
       el instanceof Element ? el.closest<HTMLElement>("[data-preview-session]") : null
+    /** Also in the preview beside it. */
+    const isInCard = ({ target: el }: Event) => el instanceof Element && el.closest("[data-hover-card]") !== null
+
+    const stopWaiting = () => {
+      clearTimeout(timer)
+      otherwise = undefined
+    }
 
     const show = (row: HTMLElement, id: string) => {
-      open = true
+      stopWaiting()
+      shown = row
       setTarget({ row, id })
       setOpen(true)
     }
 
     const hide = (cool = false) => {
-      clearTimeout(timer)
-      if (open && !cool) warmUntil = Date.now() + WARM_MS
+      stopWaiting()
+      if (shown && !cool) warmUntil = Date.now() + WARM_MS
       if (cool) warmUntil = 0
-      open = false
+      shown = undefined
       setOpen(false)
     }
+    dismiss.current = () => hide(true)
+
+    const wait = (then: () => void) => {
+      clearTimeout(timer)
+      otherwise = then
+      timer = setTimeout(then, WAY_MS)
+    }
+
+    const isComing = (event: PointerEvent) =>
+      card.current !== null &&
+      isOnTheWay(from, { x: event.clientX, y: event.clientY }, card.current.getBoundingClientRect())
 
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch") return
+      if (shown && isInCard(event)) {
+        under = undefined
+        stopWaiting()
+        return
+      }
       const now = rowOf(event)
       if (now === under) return
       under = now
       const id = previewIdOf(now)
       if (!now || !id) {
-        hide(false)
+        if (shown) wait(() => hide())
+        else hide()
         return
       }
-      clearTimeout(timer)
-      if (open || Date.now() < warmUntil) {
+      if (shown) {
+        if (now === shown) {
+          from = { x: event.clientX, y: event.clientY }
+          stopWaiting()
+        } else if (isComing(event)) wait(() => show(now, id))
+        else show(now, id)
+        return
+      }
+      if (Date.now() < warmUntil) {
         show(now, id)
         return
       }
+      clearTimeout(timer)
       timer = setTimeout(() => {
         if (under !== now) return
         const fresh = previewIdOf(now)
         if (fresh) show(now, fresh)
       }, REST_MS)
+    }
+
+    const follow = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return
+      if (!shown || under === shown) from = { x: event.clientX, y: event.clientY }
+      else if (otherwise) {
+        if (isComing(event)) wait(otherwise)
+        // It went down the list after all.
+        else if (under) otherwise()
+      }
     }
 
     const focus = (event: FocusEvent) => {
@@ -106,10 +161,13 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
       hide(true)
     }
 
-    const press = () => hide(true)
+    const press = (event: Event) => {
+      if (!isInCard(event)) hide(true)
+    }
 
     const scroll = (event: Event) => {
-      if (under && event.target instanceof Node && event.target.contains(under)) leave()
+      const row = shown ?? under
+      if (row && event.target instanceof Node && event.target.contains(row)) leave()
     }
 
     const key = (event: KeyboardEvent) => {
@@ -117,6 +175,7 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
     }
 
     document.addEventListener("pointerover", move)
+    document.addEventListener("pointermove", follow, { passive: true })
     document.addEventListener("pointerdown", press)
     document.addEventListener("focusin", focus)
     document.addEventListener("focusout", press)
@@ -127,6 +186,7 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
     return () => {
       clearTimeout(timer)
       document.removeEventListener("pointerover", move)
+      document.removeEventListener("pointermove", follow)
       document.removeEventListener("pointerdown", press)
       document.removeEventListener("focusin", focus)
       document.removeEventListener("focusout", press)
@@ -140,25 +200,33 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
   const connected = target?.row.isConnected ? target : undefined
   const preview = connected ? lookup(connected.id) : undefined
 
+  const isShown = isOpen && preview !== undefined
+
   return (
-    <Tooltip open={isOpen && preview !== undefined} disableHoverablePopup onOpenChange={(to) => !to && setOpen(false)}>
+    // What closes it is heard above, also what Base UI would hear: a press in the preview is none beside the card.
+    <Tooltip open={isShown}>
       <TooltipContent
+        ref={card}
         data-card=""
+        data-hover-card=""
         arrow={false}
         anchor={connected?.row}
         side="right"
         align="start"
         alignOffset={-8}
         sideOffset={10}
-        className="pointer-events-none"
+        // The focus stays where the person writes.
+        onMouseDown={(event) => event.preventDefault()}
       >
-        {preview && <PreviewBody preview={preview} />}
+        {preview && <PreviewBody preview={preview} isOpen={isShown} onGo={() => dismiss.current()} />}
       </TooltipContent>
     </Tooltip>
   )
 }
 
-function PreviewBody({ preview }: { preview: SessionPreview }) {
+type BodyProps = { preview: SessionPreview; isOpen: boolean; onGo: () => void }
+
+function PreviewBody({ preview, isOpen, onGo }: BodyProps) {
   const { session, place, showComputer, started, open, pull } = preview
   const isHeld = isPlaceHeld(place)
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
@@ -251,7 +319,7 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
         </div>
       )}
 
-      <Tabs session={session} place={place} />
+      <CardRows key={session.id} {...{ session, place, isOpen, onGo }} />
 
       {(showComputer || hasFolder || session.branch) && (
         <div className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5">
@@ -289,33 +357,6 @@ function PreviewBody({ preview }: { preview: SessionPreview }) {
           )}
         </div>
       )}
-    </div>
-  )
-}
-
-/** What is beside the session, in the same two columns. */
-function Tabs({ session, place }: { session: Session; place: Place }) {
-  const { data } = useQuery(tabsQuery(place, session.id))
-  // A blank one has nothing to say.
-  const tabs = data?.filter((tab) => isShown(tab) && tab.kind !== "blank") ?? []
-  if (tabs.length === 0) return null
-  const shown = tabs.length > MOST_TABS ? tabs.slice(0, MOST_TABS - 1) : tabs
-  const more = tabs.length - shown.length
-
-  return (
-    <div
-      data-part="tabs"
-      className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5 text-popover-foreground"
-    >
-      {shown.map((tab) => (
-        <Fragment key={tab.id}>
-          <span className="grid justify-self-center">
-            <TabIcon sessionId={session.id} tab={tab} size={20} />
-          </span>
-          <span className="min-w-0 truncate">{titleOf(session.id, tab)}</span>
-        </Fragment>
-      ))}
-      {more > 0 && <span className="col-start-2 text-muted-foreground">{more} more</span>}
     </div>
   )
 }

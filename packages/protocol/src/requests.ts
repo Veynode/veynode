@@ -801,6 +801,8 @@ const requestSchemas = {
   "terminal/install": z.object({ sessionId }),
   /** Another shell, where one has ended. */
   "terminal/restart": z.object({ sessionId, tabId: z.string() }),
+  /** The last lines of a terminal in a tab, as text. It starts no shell, and the terminal stays as large as it is. */
+  "terminal/look": z.object({ sessionId, tabId: z.string() }),
   /**
    * The screen of this computer on a channel, in the messages of screen-relay (its PROTOCOL.md, "Messages"). `control`:
    * the page's mouse and keys count, and no other page's do from then on. After a stream has ended by itself the page asks

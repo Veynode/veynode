@@ -180,6 +180,15 @@ export const taskDetailQuery = (sessionId: string, id: string, agent: number | u
     gcTime: 0,
   })
 
+/** The last lines of a terminal whose tab is not open, again and again while they are shown. */
+export const terminalLookQuery = (sessionId: string, tabId: string) =>
+  queryOptions({
+    queryKey: ["terminal-look", sessionId, tabId],
+    queryFn: () => nodes.of(sessionId).node.request("terminal/look", { sessionId, tabId }),
+    refetchInterval: LOOKS_MS,
+    gcTime: 0,
+  })
+
 /**
  * What a subagent says and does, for its tab: the last part, then only what came since, again and again while it runs
  * and somebody looks, and once more when it has ended. What brought nothing gives back the same object, which draws

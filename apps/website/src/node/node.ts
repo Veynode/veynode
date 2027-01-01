@@ -949,6 +949,11 @@ const methods: Record<string, (p: Any, pc: Computer, c: Conn) => Any> = {
     shell.subs.add(send);
     send(after ? new Uint8Array() : new TextEncoder().encode(shell.text), shell.at);
   },
+  "terminal/look": ({ tabId }) => ({
+    // oxlint-disable-next-line no-control-regex -- Its colors.
+    text: shellOf(tabId).text.replaceAll(/\x1b\[[\d;]*[A-Za-z]|\r/g, ""),
+    fullScreen: false,
+  }),
   "terminal/resize": ({ channel, cols, rows }, _, c) => {
     const id = c.terminals.get(channel);
     if (id) {

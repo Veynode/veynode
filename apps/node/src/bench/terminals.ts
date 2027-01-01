@@ -37,6 +37,9 @@ const OVER_TIMES = 2;
 /** So many of the last lines say what a secret is asked for. */
 const LAST_LINES = 2;
 const LONGEST_ASK = 500;
+/** What fits in a small preview of a terminal. */
+const LOOK_LINES = 40;
+const LOOK_COLUMNS = 400;
 const RETURN = "\r";
 /** Takes away what stands behind the prompt: to its end, and from there back. PowerShell has other keys for it. */
 const CLEAR = isWindows ? "\x1b[F\x1b[1;5H" : "\x05\x15";
@@ -203,6 +206,15 @@ export class Terminals {
   /** What a terminal printed. Undefined while nobody has looked at it, so there is no shell. */
   read(tabId: string): Promise<string | undefined> {
     return this.get(tabId).read();
+  }
+
+  /** The end of what it printed, for a small preview. Null while there is no shell. */
+  async look(tabId: string): Promise<{ text: string; fullScreen: boolean } | null> {
+    const output = await this.read(tabId);
+    if (output === undefined) return null;
+    const { lines, fullScreen } = plainText(output);
+    const last = lines.slice(-LOOK_LINES).map((line) => line.slice(0, LOOK_COLUMNS));
+    return { text: last.join("\n"), fullScreen };
   }
 
   /** Whether a program runs in one of its tabs, which would end with that. */

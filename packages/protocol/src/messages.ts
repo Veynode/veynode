@@ -194,6 +194,8 @@ export type Results = {
   "terminal/resize": null;
   "terminal/install": null;
   "terminal/restart": null;
+  /** Null: its shell has not started. `fullScreen`: a program has all of it, and what that shows is not in `text`. */
+  "terminal/look": { text: string; fullScreen: boolean } | null;
   "desktop/open": DesktopShown;
   "desktop/clipboard": string;
   "desktop/carry": boolean;

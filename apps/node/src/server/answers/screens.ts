@@ -56,6 +56,7 @@ export function screenAnswers(parts: Parts): AnswersTo<"terminal" | "desktop" | 
       await sessions.get(params.sessionId).terminals.get(params.tabId).restart();
       return null;
     },
+    "terminal/look": ({ sessionId, tabId }) => sessions.get(sessionId).terminals.look(tabId),
     "desktop/open": async (params, socket) => {
       const { data } = socket;
       const { channel, control, comesBack, sound, display, agent } = params;

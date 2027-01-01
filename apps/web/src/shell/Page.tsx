@@ -150,7 +150,10 @@ export function Empty({ title, detail, sticker, state, main = false, children }:
   const failed = state === "failed"
   const hasPicture = sticker !== undefined || failed
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center text-sm text-muted-foreground">
+    <div
+      data-in-middle=""
+      className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center text-sm text-muted-foreground"
+    >
       {hasPicture && (
         <div className={`[--ground:var(--background)] ${state === "gone" ? "opacity-50 grayscale" : ""}`}>
           <div data-stick>

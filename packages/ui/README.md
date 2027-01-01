@@ -135,6 +135,10 @@ A phone's page has some 6 KB for each colored word, so thousands of lines at onc
 
 Streamdown is pinned: `code-stretches.tsx` gives it an element as the content of a token, which its types do not allow. After an update, look at a code block of more than 100 lines.
 
+## A screen folded halfway
+
+`styles/fold.css`: nothing that is pressed or read lies on the fold of an iPhone Duo. Like a book, what has two parts is divided there, and a dialog is in the right half; like a laptop, pictures are above and what is pressed below. It goes by the viewport segments, not `device-posture`, which goes back and forth while the screen is moved. Flat, and where a browser does not tell the segments (Safari 27 only with its two feature flags), none of it counts. Menus go to the half that was pressed (`InHalf`). A page centred on the screen sets `data-in-middle`, and what goes beside its picture is moved in `app.css` of the web app.
+
 ## Adding a component
 
 1. shadcn components: run `npx shadcn add` somewhere else, then copy the result into `primitives/` without the parts nobody uses, change imports to relative paths and keep `data-slot`. `styles/shadcn.css` has only the utilities in use: bring those it needs too.

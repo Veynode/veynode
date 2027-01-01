@@ -10,7 +10,10 @@ function Unlock() {
   const [address, setAddress] = useState("")
   const key = keyIn(address)
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
+    <div
+      data-in-middle=""
+      className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6"
+    >
       <Sticker kind="laptop" size={88} />
       <h2 className="text-center text-xl font-semibold">Open this page with vn</h2>
       <div className="flex w-full flex-col gap-1.5">
@@ -55,7 +58,10 @@ export function StartVeynode() {
   const [wasThere, setWasThere] = useState(hasKey)
   if (useNode().status === "locked") return <Unlock />
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6">
+    <div
+      data-in-middle=""
+      className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center justify-center gap-6 px-4 py-6"
+    >
       <Sticker kind="laptop" size={88} />
       <h2 className="text-center text-xl font-semibold">Start Veynode on {name}</h2>
       <InstallSteps onlyStart={wasThere} />

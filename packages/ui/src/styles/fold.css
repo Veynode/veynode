@@ -1,0 +1,68 @@
+/* @veynode/ui: a screen that is folded halfway, such as an iPhone Duo's. Imported by styles/index.css.
+   What is pressed or read does not lie on the fold: it goes to one half, as iOS has its own. Like a book the halves are
+   beside each other, like a laptop one over the other. Flat there are no segments, and nothing here counts.
+   By the segments and never by `device-posture`, which goes back and forth while the screen is being moved. */
+@media (horizontal-viewport-segments: 2) and (width >= theme(--breakpoint-md)) {
+  :root {
+    --fold-left: env(viewport-segment-width 0 0, 50vw);
+    --fold-right: env(viewport-segment-width 1 0, 50vw);
+  }
+  /* In the right half, where the page is, beside what the system has at that side. */
+  [data-slot="dialog-content"],
+  [data-slot="toaster"] {
+    --safe-left: calc(100vw - var(--fold-right));
+  }
+  /* These take a side as they find it, without air of their own. */
+  [data-slot="toaster"] {
+    left: calc(var(--safe-left) + 1rem);
+  }
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-pages"]) {
+    width: calc(100% - var(--safe-left) - var(--safe-right) - 1.5rem);
+  }
+  /* One with a list beside its pages has both halves, as far from either side, and the list ends at the fold. */
+  [data-slot="dialog-content"]:has(> [data-has-list]) {
+    --list-side: 16px;
+    left: 50%;
+    width: calc(100% - 2 * max(var(--list-side), var(--safe-right)));
+    max-width: none;
+    [data-dialog-list] {
+      /* Less what the dialog has before it, and half of the gap after it. */
+      width: calc(var(--fold-left) - max(var(--list-side), var(--safe-right)) - 24px);
+    }
+  }
+  /* A picture has both halves, as it is one thing. What is pressed and read over it has not. */
+  [data-slot="picture-bar"] {
+    grid-template-columns: calc(100vw - var(--fold-right)) auto 1fr;
+  }
+  [data-slot="picture-tools"] {
+    left: calc(100% - (var(--fold-right) + var(--stack-inset-right, 0px)) / 2);
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  :root {
+    --fold-above: env(viewport-segment-height 0 0, 50vh);
+    --fold-below: env(viewport-segment-height 0 1, 50vh);
+    /* How high a sheet from below may be, with the air under it. One that is pulled up goes on over the fold: its list
+       scrolls. */
+    --sheet-room: calc(var(--fold-below) - 1rem);
+  }
+  /* In the lower half, near the thumbs. The keyboard that comes there takes it up to the other one with it, a little
+     faster than itself. */
+  [data-slot="dialog-content"] {
+    top: max(
+      (var(--fold-above) + var(--stack-safe-top, env(safe-area-inset-top, 0px))) / 2,
+      100% - var(--fold-below) / 2 - 1.4 * var(--keyboard-inset, 0px)
+    );
+    max-height: calc(
+      min(var(--fold-above) - var(--stack-safe-top, env(safe-area-inset-top, 0px)), var(--fold-below)) - 2rem
+    );
+  }
+  /* A picture or a film stands in the upper half, and what is pressed lies in the lower one. */
+  [data-slot="picture-stage"],
+  [data-slot="media-stage"] {
+    bottom: var(--fold-below);
+  }
+  [data-slot="media-stage"] {
+    padding-bottom: 16px;
+  }
+}

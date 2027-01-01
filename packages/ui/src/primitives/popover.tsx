@@ -5,6 +5,7 @@ import { cn } from "cn"
 
 import { useBackCloses } from "../hooks/use-close-request"
 import { ownSlot } from "../lib/own-slot"
+import { InHalf } from "./in-half"
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} {...useBackCloses(props)} />
@@ -31,26 +32,31 @@ function PopoverContent({
   >) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner
-        side={side}
-        sideOffset={sideOffset}
-        align={align}
-        alignOffset={alignOffset}
-        anchor={anchor}
-        {...(collisionAvoidance && { collisionAvoidance })}
-        sticky={sticky}
-        // A layer of its own: on a 1x screen Chrome forgets the round corners of the sheet under it.
-        className="isolate z-50 backface-hidden"
-      >
-        <PopoverPrimitive.Popup
-          data-slot="popover-content"
-          className={cn(
-            "z-50 w-80 origin-(--transform-origin) rounded-2xl bg-popover p-4 text-sm text-popover-foreground outline-hidden",
-            className,
-          )}
-          {...props}
-        />
-      </PopoverPrimitive.Positioner>
+      <InHalf>
+        {(half) => (
+          <PopoverPrimitive.Positioner
+            {...(half && { collisionBoundary: half })}
+            side={side}
+            sideOffset={sideOffset}
+            align={align}
+            alignOffset={alignOffset}
+            anchor={anchor}
+            {...(collisionAvoidance && { collisionAvoidance })}
+            sticky={sticky}
+            // A layer of its own: on a 1x screen Chrome forgets the round corners of the sheet under it.
+            className="isolate z-50 backface-hidden"
+          >
+            <PopoverPrimitive.Popup
+              data-slot="popover-content"
+              className={cn(
+                "z-50 w-80 origin-(--transform-origin) rounded-2xl bg-popover p-4 text-sm text-popover-foreground outline-hidden",
+                className,
+              )}
+              {...props}
+            />
+          </PopoverPrimitive.Positioner>
+        )}
+      </InHalf>
     </PopoverPrimitive.Portal>
   )
 }

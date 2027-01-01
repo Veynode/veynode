@@ -694,6 +694,16 @@ html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-se
     --below: calc(100lvh - var(--stack-window));
     padding-bottom: var(--below);
   }
+  /* On a screen folded halfway in the half where a page has its middle. */
+  --before: 0px;
+  @media (horizontal-viewport-segments: 2) {
+    --before: var(--fold-left, 0px);
+    padding-left: var(--before);
+  }
+  @media (vertical-viewport-segments: 2) {
+    --below: var(--fold-below);
+    padding-bottom: var(--below);
+  }
   > svg {
     transition: opacity var(--dur-tint) var(--ease-out);
   }
@@ -703,7 +713,7 @@ html[data-keyboard] :is([data-stack-view] > div, [data-stack-page]):has([data-se
   &[data-leaves] {
     pointer-events: none;
     mask: radial-gradient(
-      farthest-corner circle at 50% calc(50% - var(--below) / 2),
+      farthest-corner circle at calc(50% + var(--before) / 2) calc(50% - var(--below) / 2),
       transparent var(--opened),
       #000 calc(var(--opened) + 1px)
     );
@@ -755,6 +765,9 @@ html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
 /* A phone on its side. By its height, and not less wide than one can be: the keyboard makes an upright one low. And by its
    screen, which has a shorter side than any tablet's: on Android the keyboard makes the page of those as low. */
 @custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)));
+
+/* A screen folded like a book, where a dialog has the right half (ui fold.css). */
+@custom-variant book (@media (horizontal-viewport-segments: 2) and (width >= theme(--breakpoint-md)));
 
 /* A tablet with its keyboard over the lower half: on its side little is left above it. The height is that of the page
    without the keyboard on an iPad, and of what is left on Android. An unfolded iPhone tells the size of its outer screen,
@@ -920,5 +933,60 @@ html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
     );
     animation: strip-goes-on 1ms linear both;
     animation-timeline: scroll(self x);
+  }
+}
+
+/* A screen folded halfway (ui fold.css, which has the dialogs). Like a book, each half has one thing: the list and the
+   page, or a chat and its bench, which the list then comes over. What is written on an element while an edge is dragged
+   does not count here, and is back once the screen is flat. */
+@media (horizontal-viewport-segments: 2) and (width >= theme(--breakpoint-md)) {
+  [data-slot="sidebar-wrapper"][data-stays] > [data-slot="sidebar"] {
+    > [data-slot="sidebar-gap"],
+    > [data-slot="sidebar-container"] {
+      --sidebar-width: calc(var(--fold-left) - var(--stack-inset-left, 0px)) !important;
+    }
+  }
+  /* It cannot be put away, and its edge is the fold. */
+  [data-slot="sidebar-wrapper"][data-stays] > [data-slot="sidebar-inset"] {
+    --title-start: 0px;
+    > [data-slot="sidebar-lead"] {
+      display: none;
+    }
+  }
+  [data-slot="sidebar-wrapper"][data-stays] [data-slot="sidebar-resizer"] {
+    display: none;
+  }
+  /* The line between them lies on the fold, and is not dragged. */
+  [data-sheet] > [data-divider] {
+    pointer-events: none;
+  }
+  [data-beside],
+  [data-beside] > div {
+    --bench: var(--fold-right) !important;
+  }
+  /* A page alone is a sheet in the right half. */
+  [data-slot="lone-page"] {
+    padding-left: calc(100vw - var(--fold-right));
+  }
+}
+/* Like a laptop: what stands in the middle of a page is in the middle of the upper half, below the line of the title. */
+@media (vertical-viewport-segments: 2) {
+  @variant max-md {
+    :is([data-page-scroll], [data-slot="bench"]) [data-in-middle] {
+      flex: 0 1 calc(var(--fold-above) - var(--stack-inset-top, 0px) - var(--title-bar));
+    }
+  }
+  /* It may be all there is, without a page around it. */
+  [data-in-middle="scene"] {
+    max-height: calc(var(--fold-above) - var(--stack-inset-top, 0px));
+  }
+  [data-slot="lone-page"] [data-in-middle="alone"] {
+    min-height: var(--fold-above);
+  }
+  /* A computer's picture with a trackpad under it ends at the fold (shell/pad/use-above-fold.ts). */
+  [data-over-pad] {
+    flex: 0 1 var(--above-fold, auto);
+    aspect-ratio: auto;
+    max-height: none;
   }
 }

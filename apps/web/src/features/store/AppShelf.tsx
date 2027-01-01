@@ -31,7 +31,7 @@ export function AppShelf({ query }: { query: string }) {
   return (
     <div className="flex flex-col gap-3">
       {pictured.length > 0 && (
-        <ul className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2 book:grid-cols-1">
           {pictured.map((app) => (
             <li key={app.id} className="relative">
               <StoreAppPicture app={app} there={there} className="aspect-[3/2] object-cover object-top" />
@@ -41,7 +41,7 @@ export function AppShelf({ query }: { query: string }) {
         </ul>
       )}
       {(others.length > 0 || showsOwn) && (
-        <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-8 md:grid-cols-2 book:grid-cols-1">
           {showsOwn && (
             <li className="relative border-b">
               <OwnLine

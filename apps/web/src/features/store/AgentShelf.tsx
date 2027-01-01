@@ -42,7 +42,7 @@ function Shelf({ place, isOnly, query }: ShelfProps) {
   const isLoading = !data && !error
   const listed = (data ?? []).filter(({ name, by }) => isFound(name, by))
   return (
-    <ul className="grid grid-cols-1 content-start gap-x-8 md:grid-cols-2">
+    <ul className="grid grid-cols-1 content-start gap-x-8 md:grid-cols-2 book:grid-cols-1">
       {/* It is also what is left when no other is found. */}
       {(query.trim() === "" || (!isLoading && known.length + listed.length === 0)) && (
         <li className="relative border-b">

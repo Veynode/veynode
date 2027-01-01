@@ -104,6 +104,23 @@ function makeStandIns({ home, bin }: Place): void {
   for (const file of [".zprofile", ".zshrc", ".bash_profile", ".bashrc", ".profile"]) write(join(home, file), first);
 }
 
+/**
+ * A browser on a Mac keeps its key in the keychain of the home folder. Where there is none the system asks the person for
+ * one, and the browser's first page waits for that, often for good.
+ */
+function makeKeychain({ home }: Place): void {
+  if (process.platform !== "darwin") return;
+  const keychain = join(home, "Library/Keychains/login.keychain-db");
+  mkdirSync(resolve(keychain, ".."), { recursive: true });
+  const security = (...args: string[]) => {
+    const { success, stderr } = Bun.spawnSync(["security", ...args, keychain], { env: { ...process.env, HOME: home } });
+    if (!success) throw new Error(`security ${args[0]}: ${stderr.toString()}`);
+  };
+  security("create-keychain", "-p", "trial");
+  // Without a time after which it locks itself.
+  security("set-keychain-settings");
+}
+
 function makeNodeHome({ folder }: Place, number: number): void {
   const data = join(folder, "veynode", `node-dev${number}`);
   const command = `'${process.execPath}' '${join(ROOT, "scripts/trial-agent.ts")}'`;
@@ -191,6 +208,7 @@ export async function run(folder: string, isEmpty: boolean, onReady: (told: Told
   const address = `http://127.0.0.1:${5330 + number}`;
   makeProjects(place);
   makeStandIns(place);
+  makeKeychain(place);
   makeNodeHome(place, number);
 
   // Without `watch.ts`, as `bun run dev` has it: each start anew would come in the middle of what somebody tries.

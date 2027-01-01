@@ -79,12 +79,14 @@ export class BrowserProcess extends BrowserLink {
     super(onEvent);
     // It would be Node.js and no browser with the first one.
     const { ELECTRON_RUN_AS_NODE: _, NODE_OPTIONS: __, ...env } = process.env;
+    const isSet = Promise.withResolvers<void>();
     const child = Bun.spawn(command, {
       env,
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
-      // On a busy computer Bun tells of a quick end while it still starts the program, before the fields below are set.
+      // On a busy computer Bun tells of a quick end while it still starts the program, before the fields below are set,
+      // and does what was queued then, too.
       onExit: () =>
-        queueMicrotask(() => {
+        void isSet.promise.then(() => {
           this.#end();
           onEnd();
         }),
@@ -98,6 +100,7 @@ export class BrowserProcess extends BrowserLink {
     const hear = (bytes: Uint8Array) => void (this.#said = (this.#said + decoder.decode(bytes)).slice(-4000));
     const errors = child.stderr as ReadableStream<Uint8Array>;
     this.#silent = errors.pipeTo(new WritableStream({ write: hear })).catch(() => {});
+    isSet.resolve();
   }
 
   get pid(): number {

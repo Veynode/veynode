@@ -64,6 +64,10 @@ const MOST_TRIES = 3
 /** `randomUUID` is only there over HTTPS. */
 export const madeId = () => crypto.getRandomValues(new Uint32Array(4)).join("-")
 
+/** What the person sent on this page, until it is loaded anew. */
+const fromHere = new Set<string>()
+export const isFromHere = (promptId: string): boolean => fromHere.has(promptId)
+
 /** The same as a UUID, for what the protocol wants one of. */
 export function madeUuid(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
@@ -323,6 +327,7 @@ export class NodeStore {
         id = tracked.id
         sessionId = tracked.sessionId
       }
+      fromHere.add(id)
       await this.request("session/prompt", { sessionId, prompt, id, first: true })
       return sessionId
     }
@@ -423,6 +428,7 @@ export class NodeStore {
   async prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
     let id = this.#idOf("now", sessionId, prompt)
     if (this.#receipts) id = (await this.#receipts.prepare("now", prompt, id, sessionId)).id
+    fromHere.add(id)
     // From an older node it would be there twice.
     const knowsAgain = this.#known.protocol >= PROMPT_IDS_SINCE
     const takeAway = (knowsAgain && this.#sessions?.expect(sessionId, id, prompt)) || (() => {})
@@ -446,6 +452,7 @@ export class NodeStore {
     restore?: string,
   ): Promise<void> {
     const id = madeId()
+    fromHere.add(id)
     await this.#surely(() => {
       // A reconnect after preview can reach an older node that ignores the restore field.
       if (restore && this.#known.protocol < RESTORE_FILES_SINCE)

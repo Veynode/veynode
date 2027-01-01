@@ -93,6 +93,8 @@ export type PromptItem = Base & {
   mentions?: Mention[] | undefined
   /** It waited under the talk before the agent read it: it does not come from the composer. */
   waited?: boolean | undefined
+  /** It waited, and the turn before was over when the agent got it. Without it, it came in the middle of one. */
+  begins?: true | undefined
   /** Another chat wrote it, or it is a command that ran: it cannot be sent once more, another way. */
   fixed?: true | undefined
   /** It is what a subagent was asked, at the beginning of its own talk: read as Markdown and folded, not as a bubble. */
@@ -691,6 +693,7 @@ function add(timeline: Growing, event: SessionEvent): void {
       }
       if (wasSummarised(all))
         return push(timeline, { ...base, kind: "notice", tone: "info", title: SUMMARISED, summary: "done" }, event.at)
+      const begins = event.waited && !timeline.running
       timeline.running = true
       const said = saidIn(event.content)
       if (putOutput(timeline, said)) return
@@ -718,6 +721,7 @@ function add(timeline: Growing, event: SessionEvent): void {
           ...said,
           files,
           ...(event.waited && { waited: true }),
+          ...(begins && { begins }),
           ...(fixed && { fixed }),
         },
         event.at,

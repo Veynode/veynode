@@ -15,7 +15,7 @@ import {
 } from "@veynode/protocol"
 
 import { picturesOf } from "./pictures"
-import { rowsOf } from "./rows"
+import { lastTurnAt, rowsOf } from "./rows"
 import {
   atRest,
   beforeMoreWords,
@@ -47,6 +47,17 @@ const prompt: SessionEntry = { type: "prompt", content: [{ type: "text", text: "
 const end: SessionEntry = { type: "turn_end", stopReason: "end_turn" }
 const read = (...entries: SessionEntry[]): Timeline => extend(emptyTimeline, log(...entries))
 const kinds = ({ items }: Timeline) => items.map(({ kind }) => kind)
+
+test("what waited begins a turn only if the one before was over, also when that ended with a step", () => {
+  const waited: SessionEntry = { ...prompt, waited: true }
+  const step = update({ sessionUpdate: "tool_call", toolCallId: "a", title: "Look", status: "completed" })
+  const began = (...entries: SessionEntry[]) => {
+    const { items } = read(...entries)
+    return items[lastTurnAt(items)]?.seq
+  }
+  expect(began(prompt, say("One"), waited)).toBe(1)
+  expect(began(prompt, step, end, waited, waited, say("Two"))).toBe(4)
+})
 
 test("a prompt has its pictures and files beside its words", () => {
   const content = [

@@ -26,7 +26,7 @@ import { useChatRoom } from "../room/context"
 import { FromWaiting } from "./FromWaiting"
 import { giveScreenful, HeldRoom } from "./HeldRoom"
 import { type Glide, holdBack, lift } from "./lift"
-import { grow, useGlide } from "./use-glide"
+import { grow, leftOf, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { completedSince, type Reply, type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
@@ -50,9 +50,11 @@ export type ListRow = {
 
 /**
  * A message that has just come. What was sent is shown wherever the reader is, and rises out of the composer. What
- * was received grows out of its speaker's corner, if the reader is there to see it.
+ * was received grows out of its speaker's corner, if the reader is there to see it. What waited, or was sent elsewhere,
+ * and now begins a turn has `begun`: for a reader at the end it goes up, and its answer has the rest of the view, as with
+ * one that is sent. Not if that takes away most of what was `said` right before it, by the row that this begins with.
  */
-export type Arrival = { id: string; how: "sent" | "received" }
+export type Arrival = { id: string; how: "sent" | "received" } | { id: string; how: "begun"; said?: string | undefined }
 
 /** Where the reader is, further up, and what there was when they left the end. */
 type ReadingPosition = VirtualListPosition & { seen: Seen | undefined }
@@ -246,11 +248,24 @@ export function MessageList<T extends ListRow, S extends Samples>({
     lastRow.current = rows.at(-1)?.id
   })
 
+  /** Its answer has the rest of the view. */
+  const topmost = useRef(defaultTopmost)
   const toEnd = () => {
     going.stop()
     // The browser's own smooth scroll takes as long as it likes. From far away only the last view of it is seen.
     const height = area.current?.clientHeight ?? 0
-    const go = () => list.current?.scrollToEnd({ onJump: (px) => glide.by(Math.min(px, height), height) })
+    const go = () => {
+      const view = area.current
+      if (!view) return
+      const give = () => roomFor(topmost.current, view, content.current, start.current, end.current) !== undefined
+      const isHere = give()
+      list.current?.scrollToEnd({ onJump: (px) => glide.by(Math.min(px, height), height) })
+      // What began a turn while they were far away has its room once its row is drawn.
+      if (!isHere)
+        requestAnimationFrame(() => {
+          if (give()) list.current?.scrollToEnd()
+        })
+    }
     if (onToEnd) void onToEnd().then(() => requestAnimationFrame(go))
     else go()
   }
@@ -280,19 +295,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const [shown] = useState(() => new Set<string>())
   const endHold = useRef<() => void>(undefined)
   useEffect(() => () => endHold.current?.(), [])
-  /** Its answer has the rest of the view. */
-  const topmost = useRef(defaultTopmost)
   const makeRoom = useEffectEvent(() => {
     const view = area.current
-    const row = topmost.current && view?.querySelector(`[data-row="${CSS.escape(topmost.current.id)}"]`)
-    if (!view || !row || !content.current) return undefined
-    return roomUnder(
-      row,
-      content.current,
-      Math.min(topmost.current!.tall, withoutKeys(view)),
-      start.current,
-      end.current,
-    )
+    return view ? roomFor(topmost.current, view, content.current, start.current, end.current) : undefined
   })
   useLayoutEffect(() => {
     const view = area.current
@@ -318,15 +323,36 @@ export function MessageList<T extends ListRow, S extends Samples>({
   }, [])
   useLayoutEffect(() => {
     const view = area.current
-    const fresh = arrivals.filter(({ id }) => !shown.has(id))
+    // What waits has come once already when it begins.
+    const fresh = arrivals.filter(({ id, how }) => !shown.has(how === "begun" ? `${id} begun` : id))
     if (!view || fresh.length === 0) return
-    for (const { id } of fresh) shown.add(id)
+    for (const { id, how } of fresh) shown.add(how === "begun" ? `${id} begun` : id)
+    const begun = fresh.find((one) => one.how === "begun")
+    if (begun) {
+      const row = rowIn(view, begun.id)
+      const reads = atEnd && row && seenOver(row, view, start.current, begun.said) > 2 * BEFORE
+      if (reads) {
+        // The list has followed it already: back to where it was. What they read is held, and not the message: the foot
+        // of the answer comes between the two.
+        const px = glide.stop()
+        list.current?.hold(rowBefore(view, row) ?? row, -px)
+      }
+      topmost.current = { id: begun.id, tall: withoutKeys(view) }
+      tellTopmost(topmost.current)
+      makeRoom()
+      if (atEnd && !reads) {
+        going.stop()
+        // FromWaiting has it begin where it was seen.
+        list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
+      }
+    }
+    const isSent = fresh.some(({ how }) => how === "sent")
     // For these only, and not for one that comes next, as a command.
-    const left = room?.leaving.current
-    if (room) room.leaving.current = undefined
+    const left = isSent ? room?.leaving.current : undefined
+    if (room && isSent) room.leaving.current = undefined
     let up: Glide | undefined
     let isAlone = false
-    if (fresh.some(({ how }) => how === "sent")) {
+    if (isSent) {
       going.stop()
       // One that waits is no row yet, and stays where it is when it becomes one: the agent is at something else.
       const alone = fresh.find(({ id, how }) => how === "sent" && last.current.rows.some((row) => row.id === id))?.id
@@ -365,7 +391,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
       })
     }
     /** Returns those that are not drawn. */
-    const show = (some: Arrival[], inFrame: boolean) => {
+    const show = (all: Arrival[], inFrame: boolean) => {
+      const some = all.filter(({ how }) => how !== "begun")
+      if (some.length === 0) return some
       const drawn = new Map([...view.querySelectorAll<HTMLElement>("[data-row]")].map((row) => [row.dataset.row, row]))
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
@@ -388,7 +416,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
     // The answer has the whole view, and not what a keyboard on the screen leaves of it. While the agent works the
     // person may have more to say. Last, as what is above measures where the composer is.
     if (isAlone && typesOnScreen()) room?.editor.current?.blur()
-  }, [arrivals, room, glide, going, shown])
+  }, [arrivals, atEnd, room, glide, going, shown])
 
   return (
     <div data-slot="transcript" className="relative flex min-h-0 w-full flex-1 flex-col overflow-hidden">
@@ -591,8 +619,36 @@ const BEFORE = 72
 /** And so much of the view a long message takes at most: of a longer one the end is seen. */
 const MOST = 0.5
 
+const rowIn = (view: Element, id: string) => view.querySelector(`[data-row="${CSS.escape(id)}"]`)
+
+function rowBefore(view: Element, row: Element): Element | undefined {
+  const drawn = [...view.querySelectorAll("[data-row]")]
+  return drawn[drawn.indexOf(row) - 1]
+}
+
+/** How much is in sight over the row of what was said before it, which begins with the row `said`. */
+function seenOver(row: Element, view: Element, start: HTMLElement | null, said: string | undefined): number {
+  if (said === undefined) return 0
+  const top = view.getBoundingClientRect().top + (start?.offsetHeight ?? 0)
+  // Without its row it begins further up.
+  const from = rowIn(view, said)?.getBoundingClientRect().top ?? top
+  return row.getBoundingClientRect().top - leftOf(row) - Math.max(top, from)
+}
+
 /** How high the view is, or will be once the keyboard is gone. */
 const withoutKeys = (view: HTMLElement) => view.clientHeight + getKeyboardState().lift
+
+/** The room under that message. Undefined: its row is not drawn. */
+function roomFor(
+  said: Topmost | undefined,
+  view: HTMLElement,
+  content: HTMLElement | null,
+  start: HTMLElement | null,
+  end: HTMLElement | null,
+) {
+  const row = said && rowIn(view, said.id)
+  return row && content ? roomUnder(row, content, Math.min(said.tall, withoutKeys(view)), start, end) : undefined
+}
 
 /**
  * As high as it takes for the row to be at the top when the talk is at its end. Returns how far down the view that is.
@@ -609,6 +665,7 @@ function roomUnder(
   const covered = start?.offsetHeight ?? 0
   const free = tall - covered - (end?.offsetHeight ?? 0)
   const top = covered + Math.min(BEFORE, BEFORE + free * MOST - said.height)
-  giveScreenful(content, said.top - content.getBoundingClientRect().top - top)
+  // One that waited may be on its way from there (`FromWaiting`).
+  giveScreenful(content, said.top - leftOf(row) - content.getBoundingClientRect().top - top)
   return top
 }

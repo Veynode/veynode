@@ -33,9 +33,6 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
     const lines = pace(GLIDE_MS)
     /** The last glide of the content. */
     let glide: { animation: Animation; from: number; ms: number; curve: Curve; was: number } | undefined
-    // "none" when it is there.
-    const leftOf = (el: Element | null) =>
-      (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0
     /** In px a ms, up. */
     const speed = () => {
       if (!glide) return 0
@@ -134,6 +131,10 @@ export function useOpening(box: RefObject<HTMLElement | null>, opens: boolean, o
     return () => opening.cancel()
   }, [box, opens])
 }
+
+/** How much lower it is drawn than where it is going. "none" when it is there. */
+export const leftOf = (el: Element | null) =>
+  (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0
 
 export const curve = (points: readonly number[]) => `cubic-bezier(${points.join(",")})`
 export const slide = (from: string, easing: string): Keyframe[] => [{ translate: from, easing }, { translate: "0 0" }]

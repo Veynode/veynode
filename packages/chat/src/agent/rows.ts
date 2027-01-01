@@ -235,6 +235,18 @@ export function isUnanswered({ running, items, cut }: Timeline): boolean {
   return !before || ((before.kind === "text" || before.kind === "notice") && before.turnEndedAt !== undefined)
 }
 
+/** Where the last turn began. What waited may have come in the middle of one. */
+export const lastTurnAt = (items: readonly TimelineItem[]): number =>
+  items.findLastIndex((item) => item.kind === "prompt" && (!item.waited || item.begins === true))
+
+/** The row that the words right before this one begin with: a long answer may be several. */
+export function wordsBefore(rows: readonly Row[], id: string): string | undefined {
+  const at = rows.findIndex((row) => row.id === id)
+  let from = at
+  while (rows[from - 1]?.item.kind === "text") from--
+  return from === at ? undefined : rows[from]?.id
+}
+
 /** It asked the person something, and does not any more: its card went, and a line or two is in its place. */
 const hasAsked = (item: TimelineItem) => {
   if (item.kind === "tool") return item.ask !== undefined && !isAsking(item)
@@ -244,13 +256,12 @@ const hasAsked = (item: TimelineItem) => {
 /**
  * What the talk keeps its height for (`holdsRoom` of `MessageList`). `by` is another id with each card that goes: that of
  * a failure after which it was asked to go on, and those that asked the person something. What comes next fills the
- * room, so the talk does not come down with each answer and go up again. A prompt that waited comes in the middle of the
- * work, and begins no `turn`.
+ * room, so the talk does not come down with each answer and go up again.
  */
 export function roomHeldFor({ items, cut }: Timeline): { turn?: string | undefined; by?: string | undefined } {
   // The end is not here: the room would be in the middle of the talk.
   if (cut) return {}
-  const at = items.findLastIndex((item) => item.kind === "prompt" && !item.waited)
+  const at = lastTurnAt(items)
   const turn = items.slice(at + 1)
   const failed = turn.findLast((item) => item.kind === "notice" && item.past)
   const asked = turn.filter(hasAsked).length

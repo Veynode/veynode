@@ -38,7 +38,7 @@ import { useAtom } from "jotai"
 import { type ComponentProps, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useAnySession, usePlace, usePlaces } from "../../../data/node"
+import { isFromHere, useAnySession, usePlace, usePlaces } from "../../../data/node"
 import { useOfSession, useSessionAtRest } from "../../../data/use-session"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
@@ -456,6 +456,7 @@ function SessionTalk({
         <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
           <Talk
             {...talk}
+            isFromHere={isFromHere}
             defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
             readable={readable && (isDrawn || !awaits)}
             timeline={shown}

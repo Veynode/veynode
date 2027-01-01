@@ -10,7 +10,17 @@ import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import { firstQuestion, isStill, isUnanswered, roomHeldFor, rowsOf, type Watched, withWatched } from "./rows"
+import {
+  firstQuestion,
+  isStill,
+  isUnanswered,
+  lastTurnAt,
+  roomHeldFor,
+  rowsOf,
+  type Watched,
+  withWatched,
+  wordsBefore,
+} from "./rows"
 import { beforeMoreWords, type Timeline, type TimelineItem } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
@@ -66,7 +76,14 @@ export type AgentTranscriptProps = ReadingPlace &
      * opens in place, and one that waits for the person always does. Keep it the same function.
      */
     onSteps?: ((line: string) => void) | undefined
+    /**
+     * Whether the person sent that message on this page. One from another device of theirs, or from another chat, takes
+     * nobody away from what they read. Without it all are. Keep it the same function.
+     */
+    isFromHere?: ((id: string) => boolean) | undefined
   }
+
+const always = () => true
 
 /**
  * An agent's session, from the first prompt to what it does now. Put it in a ChatRoom.
@@ -111,6 +128,7 @@ export function AgentTranscript({
   drawVideo,
   onMedia,
   onShown,
+  isFromHere = always,
   ...place
 }: AgentTranscriptProps) {
   const { cut } = timeline
@@ -120,9 +138,10 @@ export function AgentTranscript({
   const opened = Math.max(first, history)
   // The last answer is measured as it grows. Let it read the new words without laying out all the other rows again.
   const base = beforeMoreWords(timeline)
-  const { plain, question, still, holdsRoom, prompt } = useMemo(() => {
+  const { plain, question, still, holdsRoom, prompt, began, said } = useMemo(() => {
     const plain = rowsOf(base)
     const last = plain.at(-1)
+    const began = base.items[lastTurnAt(base.items)]
     return {
       plain,
       question: firstQuestion(plain, base.cut),
@@ -130,6 +149,8 @@ export function AgentTranscript({
       still: isStill(base, last) && last?.still === undefined,
       holdsRoom: roomHeldFor(base),
       prompt: plain.findLast(({ item }) => item.kind === "prompt")?.item,
+      began,
+      said: began && wordsBefore(plain, began.id),
     }
   }, [base])
   const density = useDensity()
@@ -158,17 +179,23 @@ export function AgentTranscript({
 
   const apps = use(AppsContext) !== null
   // One that waited has come already.
-  const risen = prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited ? prompt.id : undefined
+  const risen =
+    prompt?.kind === "prompt" && prompt.seq > opened && !prompt.waited && isFromHere(prompt.id) ? prompt.id : undefined
+  const begun =
+    began?.kind === "prompt" && began.seq > opened && (began.waited || !isFromHere(began.id)) ? began.id : undefined
   const queue = waiting?.queue
   /** Those that waited when the log was read, also when it is read again: they are history as well. */
   const [{ before, by }, setBefore] = useState(() => ({ before: new Set(queue?.map(({ id }) => id)), by: history }))
   if (by !== history) setBefore({ before: new Set([...before, ...(queue ?? []).map(({ id }) => id)]), by: history })
   const arrivals = useMemo<Arrival[]>(
-    () =>
-      [...(risen === undefined ? [] : [risen]), ...(queue ?? []).flatMap(({ id }) => (before.has(id) ? [] : [id]))].map(
-        (id) => ({ id, how: "sent" }),
-      ),
-    [risen, queue, before],
+    () => [
+      ...(begun === undefined ? [] : [{ id: begun, how: "begun" as const, said }]),
+      ...(risen === undefined ? [] : [{ id: risen, how: "sent" as const }]),
+      ...(queue ?? [])
+        .filter(({ id }) => !before.has(id))
+        .map(({ id }) => ({ id, how: isFromHere(id) ? ("sent" as const) : ("received" as const) })),
+    ],
+    [begun, said, risen, queue, before, isFromHere],
   )
 
   const known = useMemo(() => (tasks ? { all: tasks, onStop: onStopTask } : null), [tasks, onStopTask])

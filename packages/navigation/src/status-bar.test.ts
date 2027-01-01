@@ -205,3 +205,27 @@ test("a window that iOS moves as the app comes back from behind another is put b
   jest.advanceTimersByTime(2000);
   expect([ups, y]).toEqual([0, 1]);
 });
+
+test("iOS is told again where the window rests, as it may have lost that: as the app starts, and after a tap or a touch", () => {
+  stop();
+  setRoomAbove(1);
+  const puts: number[] = [];
+  window.scrollTo = ((_x: number, to: number) => void puts.push((y = to))) as typeof window.scrollTo;
+  const told = (): number[] => {
+    jest.advanceTimersByTime(3000);
+    return puts.splice(0);
+  };
+  stop = watchStatusBar();
+  expect(told()).toEqual([0, 1]);
+  finger("touchstart", 1);
+  finger("touchend", 0);
+  expect(told()).toEqual([0, 1]);
+  moved(0);
+  ended();
+  expect(told()).toEqual([1, 0, 1]);
+  expect(told()).toEqual([]); // and then it is left alone
+  document.documentElement.setAttribute("data-keyboard", "");
+  finger("touchend", 0);
+  expect(told()).toEqual([]);
+  document.documentElement.removeAttribute("data-keyboard");
+});

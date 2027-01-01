@@ -84,3 +84,14 @@ export function panWindow(px: number, force = false): void {
 export function holdWindow(): void {
   panWindow(panned);
 }
+
+/**
+ * Tells iOS once more where the window rests in an app. Put there in the moment the document gets the px for it, iOS can
+ * leave it at the top and not say so: a tap on the status bar then has nowhere to take it, and does nothing until the
+ * app starts again. To iOS the same place again is no news, so it goes by the top, which is never drawn.
+ */
+export function seatWindow(): void {
+  if (room <= 0 || bleed.top > 0 || panned !== 0 || Math.abs(windowPan()) > 0.5) return;
+  window.scrollTo(0, 0);
+  window.scrollTo(0, room);
+}

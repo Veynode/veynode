@@ -4,7 +4,7 @@
  * page. So the window rests a little way down the document, and when it goes up without a finger, that was the tap.
  */
 import { isTextEntry, scrollersOf } from "@veynode/keyboard";
-import { type BrowserInfo, holdWindow, onIos, setRoomAbove, windowPan } from "@veynode/keyboard/window";
+import { type BrowserInfo, holdWindow, onIos, seatWindow, setRoomAbove, windowPan } from "@veynode/keyboard/window";
 import { TAPS } from "./taps";
 
 /** A finger in a frame is not heard of here, and the window goes along with it once the frame is at its own top. */
@@ -93,21 +93,23 @@ export function watchStatusBar(): () => void {
     isRising = false;
     backAt = performance.now();
     holdWindow();
+    backOnceStill();
   };
   const settle = (ms: number): void => {
     settled = Math.max(settled, performance.now() + ms);
   };
+  let still: ReturnType<typeof setTimeout> | undefined;
   const putBack = (): void => {
     if (Math.abs(windowPan()) > 0.5) settle(AFTER_PUT);
     holdWindow();
   };
-  let still: ReturnType<typeof setTimeout> | undefined;
   const backOnceStill = (): void => {
     clearTimeout(still);
     still = setTimeout(() => {
       if (isRising) return;
       if (performance.now() < busy) return backOnceStill();
       putBack();
+      if (!document.documentElement.hasAttribute("data-keyboard")) seatWindow();
     }, AFTER_TOUCH);
   };
   /** Into full screen and out of it iOS moves an iPad's window too, and a `scroll` may come before the event of it. */
@@ -128,6 +130,7 @@ export function watchStatusBar(): () => void {
       // In an app it is 1px, which nobody sees. Put back under the finger, iOS would leave the window at the top and say
       // that it is in its place: from then on it had nowhere to go for a tap.
       if (isMoved && pan !== 0 && Math.abs(pan) <= 1) return backOnceStill();
+      if (isMoved && Math.abs(pan) > 0.5) backOnceStill();
       if (isMoved || pan >= -0.5) return putBack();
       isRising = true;
       if (performance.now() - backAt > AFTER_PUT) toTop();
@@ -177,9 +180,12 @@ export function watchStatusBar(): () => void {
   document.addEventListener("visibilitychange", onShown);
   for (const name of touches) document.addEventListener(name, onTouch, { capture: true, passive: true });
   for (const name of focuses) document.addEventListener(name, onFocus);
+  // As the app starts, the style that gives the document its px may come later than the window is put there.
+  const started = setTimeout(backOnceStill, AFTER_WIDTH);
   return () => {
     clearTimeout(timer);
     clearTimeout(still);
+    clearTimeout(started);
     window.removeEventListener("scroll", onScroll);
     window.removeEventListener("resize", onResize);
     document.removeEventListener("fullscreenchange", onFull);

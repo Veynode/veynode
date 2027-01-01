@@ -134,7 +134,7 @@ function TerminalPreview({ terminal }: { terminal: TerminalConfig }) {
       {...look}
       role="img"
       aria-label="Preview of the terminal"
-      className="overflow-hidden rounded-xl border px-4 py-3 break-words whitespace-pre-wrap"
+      className="overflow-hidden rounded-xl border px-4 py-3 break-words whitespace-pre-wrap not-dark:[--background:#fff]"
       style={{
         ...style,
         background: "var(--term-bg)",

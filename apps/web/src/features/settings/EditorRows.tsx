@@ -77,6 +77,7 @@ float Q_rsqrt( float number ) {
   return y;
 }`
 
+/** White in the light, also on a phone, where the page is grey: it is a card like those around it. */
 function Preview() {
   const { theme } = useEditorTheme()
   return (
@@ -84,7 +85,7 @@ function Preview() {
       theme={theme}
       role="img"
       aria-label="Preview of the editor theme"
-      className="overflow-hidden rounded-xl border bg-background py-2"
+      className="overflow-hidden rounded-xl border bg-background py-2 not-dark:[--background:#fff]"
     >
       <Sample />
     </CodeThemed>

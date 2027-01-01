@@ -757,6 +757,12 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 [data-slot="switch-track"] {
   --io: 5px;
 }
+/* A shade of what it lies on, so that the track of one that is off also shows on a row that is pressed. */
+:root:not(.dark) [data-slot="switch"][data-unchecked] {
+  @variant max-md {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  }
+}
 /* White on their track in the light, also on a phone, where the page is not. */
 :root:not(.dark)
   :is(

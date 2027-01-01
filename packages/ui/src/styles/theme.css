@@ -220,6 +220,7 @@
     --card: #fff;
     --secondary: #e4e4e7;
     --muted: #e8e8ea;
+    --muted-foreground: #64646c; /* 4.5:1 also on the greys here */
     --accent: #e4e4e7;
     --input: #e8e8ea;
     --border: #e0e0e4;

@@ -34,6 +34,7 @@ import {
 import {
   type KeyboardEvent,
   memo,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type Ref,
@@ -462,6 +463,8 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
   const first = inside[0] && placeOf(inside[0].id)
   const saysWhere = !place && (props.hasOwn || inside.some(({ id }) => placeOf(id) !== first))
   const chats = useRef<HTMLDivElement>(null)
+  // What can be seen under its name as it is pressed: it opens and closes over that, and not unseen below the screen.
+  const [room, setRoom] = useState<number>()
   const lift = useLift({
     axis: "y",
     within: props.list,
@@ -488,7 +491,14 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
         )
       }
     >
-      <Collapsible open={!closed} onOpenChange={(opens) => hands.close(folder.key, !opens)}>
+      <Collapsible
+        open={!closed}
+        onOpenChange={(opens, { event }) => {
+          const name = (event.target as Element).closest("[data-folder]")
+          if (name) setRoom(Math.max(0, Math.ceil(innerHeight - name.getBoundingClientRect().bottom)))
+          hands.close(folder.key, !opens)
+        }}
+      >
         <FolderRow
           folder={folder}
           hasOthers={props.hasOthers}
@@ -496,7 +506,10 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
           lift={lift}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
-        <CollapsibleContent className="-mx-2 -mt-px -mb-1 max-md:my-0">
+        <CollapsibleContent
+          className="-mx-2 -mt-px -mb-1 max-md:my-0"
+          style={room === undefined ? undefined : ({ "--glide-room": `${room}px` } as CSSProperties)}
+        >
           <div data-part="chats" className={FOLDER_CHATS}>
             <SidebarMenuSub
               data-chat-rows

@@ -230,8 +230,15 @@
     }
     [data-part="chats"] {
       padding-block: 0 10px;
-      /* The rows are opaque, for what a swipe uncovers, and would stand out at its round corners. */
-      clip-path: inset(0 8px round 0 0 26px 26px);
+    }
+    /* The rows are opaque, for what a swipe uncovers, and would stand out at the round corners of the card, also while it
+       opens and closes. It begins above the panel, for a low one would get smaller corners than the card has. */
+    [data-slot="collapsible-content"] {
+      clip-path: inset(-26px 8px 0 round 0 0 26px 26px);
+    }
+    /* A card goes a longer way than a line that unfolds. */
+    :is([data-slot="collapsible-content"], [data-chevron]) {
+      transition-duration: var(--dur-travel);
     }
   }
   /* A finger has 44px of it, and sees 34. */

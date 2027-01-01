@@ -110,7 +110,8 @@
 
 /* glide: a panel, when it is opened or closed. It hangs from its line: it unrolls down from there and rolls
    back up into it, and pushes what is below along. One that is open from the start has no starting style.
-   A panel longer than the screen glides over the part that can be seen: over all of it, it would be a flash. */
+   A panel longer than the screen glides over the part that can be seen: over all of it, it would be a flash. Who knows
+   how much room there is under its line says so in `--glide-room`. */
 :is(
   [data-slot="collapsible-content"],
   [data-slot="trace-collapsible-content"],
@@ -118,7 +119,7 @@
   [data-slot="reasoning-content"],
   [data-slot="file-diff-content"]
 ) {
-  height: min(var(--collapsible-panel-height), 100dvh);
+  height: min(var(--collapsible-panel-height), var(--glide-room, 100dvh));
   overflow: hidden;
   transition:
     height var(--dur-glide) var(--ease-morph),

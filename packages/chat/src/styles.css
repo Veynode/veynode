@@ -2324,7 +2324,7 @@ button[data-slot="workflow-agent"] {
     :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) *
   ) {
   @variant max-md {
-    --raised: #f2f2f3;
+    --raised: #f5f5f6;
   }
 }
 /* On the card's grey a white field needs no line, as the choices above it have none. */

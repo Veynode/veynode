@@ -10,8 +10,10 @@
   --paper-dots: #dadade;
   --sheet-edge: #fff;
   --paper: radial-gradient(var(--paper-dots) 1.1px, transparent 1.3px) 0 0 / 16px 16px var(--paper-color);
-  /* The dots are for the paper around a sheet. On a phone text lies right on it, so it is plain. */
+  /* The dots are for the paper around a sheet. On a phone text lies right on it, so it is plain, and a little lighter:
+     `--background` in theme.css. */
   @variant max-md {
+    --paper-color: #f5f5f6;
     --paper: var(--paper-color);
   }
 }

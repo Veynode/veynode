@@ -17,8 +17,8 @@ export const accentAtom = savedAtom<Accent>("accent", oneOf(accents), true)
 /** Whether paper lies around the page of a wide screen. Without it only a line parts it from the sidebar (app.css). */
 export const pageSpaceAtom = savedAtom("page-space", orElse<boolean>(true), true)
 
-/** `--paper-color` in paper.css of @veynode/ui, for what the system draws around the page of an installed app. */
-export const PAPER = { light: "#f2f2f3", dark: "#0c0c0e" }
+/** `--paper-color` of a phone in paper.css of @veynode/ui, for what the system draws around the page of an installed app. */
+export const PAPER = { light: "#f5f5f6", dark: "#0c0c0e" }
 
 /** What an agent chose for the person. Its computer may know others than this page. */
 export function setAppearance({ theme, color }: Appearance): void {

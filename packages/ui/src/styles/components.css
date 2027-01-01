@@ -793,7 +793,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   ) {
   @variant max-md {
     --background: #fff;
-    --surface: #f2f2f3;
+    --surface: #f5f5f6;
   }
 }
 /* In the dark what floats is lighter than a page, and so are the surfaces on it. The page behind goes darker. */

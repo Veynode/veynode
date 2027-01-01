@@ -216,7 +216,7 @@
 :root:not(.dark),
 [data-terminal-theme="Light"] {
   @variant max-md {
-    --background: #f2f2f3;
+    --background: #f5f5f6;
     --card: #fff;
     --secondary: #e4e4e7;
     --muted: #e8e8ea;

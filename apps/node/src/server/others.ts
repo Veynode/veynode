@@ -1,7 +1,11 @@
 import type { Stream } from "@veynode/link";
 import {
+  type Agent,
   APPS_SINCE,
+  BROWSES_SINCE,
+  COMMANDS_SINCE,
   type Computer,
+  type DiskCopy,
   distinctNames,
   isOpenToAgents,
   type McpServerInfo,
@@ -14,6 +18,7 @@ import {
   speaksWith,
 } from "@veynode/protocol";
 
+import { ANSWER_MS } from "../mcp/consent";
 import type { Offers, OtherComputer } from "../mcp/other-computer";
 
 type Options = {
@@ -124,19 +129,58 @@ export class Others {
             line.atWork.add(params.sessionId);
           }
           const call = crypto.randomUUID();
-          const stopped = Promise.withResolvers<never>();
-          const stop = () => {
-            line.ask("server/cancel", { call }).catch(() => {});
-            stopped.reject(signal?.reason);
-          };
-          signal?.addEventListener("abort", stop, { once: true });
-          return await Promise.race([line.ask("server/call", { ...params, call }), stopped.promise]).finally(() =>
-            signal?.removeEventListener("abort", stop),
-          );
+          const stop = () => void line.ask("server/cancel", { call }).catch(() => {});
+          return await untilAborted(line.ask("server/call", { ...params, call }), signal, stop);
         },
         rest: (sessionId) => {
           const line = this.#lines.get(id);
           if (line?.atWork.delete(sessionId)) line.ask("server/rest", { sessionId }).catch(() => {});
+        },
+        commands: {
+          isOpen: async () => (await this.#lineTo(id, COMMANDS_SINCE)).runsCommands,
+          open: async () => void (await this.ask(id, COMMANDS_SINCE, "config/set", { remoteCommands: true })),
+          of: (sessionId) => ({
+            start: async (command, folder, signal) => {
+              const line = await this.#lineTo(id, COMMANDS_SINCE);
+              signal?.throwIfAborted();
+              return await line.ask("command/start", { sessionId, command, ...(folder && { folder }) });
+            },
+            use: async (terminal, typing, { signal, ms = ANSWER_MS } = {}) => {
+              const line = await this.#lineTo(id, COMMANDS_SINCE);
+              const call = crypto.randomUUID();
+              // It is over once that one says so, with Ctrl+C pressed there.
+              const stop = () => void line.ask("command/cancel", { call }).catch(() => {});
+              const said = line.ask("command/use", { sessionId, terminal, ...typing, ms, call });
+              if (signal?.aborted) stop();
+              return await untilAborted(said, signal, stop);
+            },
+          }),
+          end: (sessionId, terminal) =>
+            void this.ask(id, COMMANDS_SINCE, "command/end", { sessionId, terminal }).catch(() => {}),
+        },
+        chats: {
+          agents: async () => (await this.#lineTo(id, COMMANDS_SINCE)).agents,
+          begin: async (params) => (await this.#askSurely(id, "chat/begin", params)).chat,
+          send: async (params) => (await this.#askSurely(id, "chat/send", params)).status,
+          outcome: async (params) => {
+            const line = await this.#lineTo(id, COMMANDS_SINCE);
+            try {
+              return await line.ask("chat/outcome", params);
+            } catch (error) {
+              if (error instanceof Refused) return { gone: error.message };
+              throw error;
+            }
+          },
+          stop: (params) => void this.ask(id, COMMANDS_SINCE, "chat/stop", params).catch(() => {}),
+        },
+        files: {
+          home: async () => {
+            const places = await this.ask(id, BROWSES_SINCE, "disk/places", {});
+            return places!.home;
+          },
+          get: (copy) => this.ask(id, BROWSES_SINCE, "disk/copy", copy),
+          copy: async (copy) => (await this.#lineTo(id, BROWSES_SINCE)).copies.get(copy),
+          stop: async (copy) => void (await this.ask(id, BROWSES_SINCE, "disk/stop", { id: copy })),
         },
         // With a line that has ended they were let go of already.
         letGo: (sessionId) => {
@@ -167,6 +211,21 @@ export class Others {
     params: Omit<Params<M>, "channel">,
   ): Promise<Uint8Array> {
     return await (await this.#lineTo(id, since)).askBytes(method, params);
+  }
+
+  /** Once more when the line broke before the answer: that computer knows by `call` whether it has done it. */
+  async #askSurely<M extends "chat/begin" | "chat/send">(
+    id: string,
+    method: M,
+    params: Omit<Params<M>, "call">,
+  ): Promise<Results[M]> {
+    const all = { ...params, call: crypto.randomUUID() } as unknown as Params<M>;
+    try {
+      return await this.ask(id, COMMANDS_SINCE, method, all);
+    } catch (error) {
+      if (!(error instanceof LostAnswer)) throw error;
+      return await this.ask(id, COMMANDS_SINCE, method, all);
+    }
   }
 
   async #lineTo(id: string, since: number): Promise<Line> {
@@ -219,6 +278,17 @@ export class Others {
   }
 }
 
+/** Fails at once when it is given up, and has that one told. */
+async function untilAborted<T>(answer: Promise<T>, signal: AbortSignal | undefined, tell: () => void): Promise<T> {
+  const stopped = Promise.withResolvers<never>();
+  const stop = () => {
+    tell();
+    stopped.reject(signal?.reason);
+  };
+  signal?.addEventListener("abort", stop, { once: true });
+  return await Promise.race([answer, stopped.promise]).finally(() => signal?.removeEventListener("abort", stop));
+}
+
 const GONE = "That computer went away";
 
 type Heard = { onStopped: (sessionId: string) => void; onEnd: (isLost: boolean) => void };
@@ -236,6 +306,12 @@ class Line {
   global: string | undefined;
   /** Why nothing can be asked of its MCP servers. */
   #noServers: string | undefined;
+  /** Whether the person lets agents here run commands there. */
+  runsCommands = false;
+  /** Those that are installed there, as it said last. */
+  agents: Agent[] = [];
+  /** What is copied to it, as it said last. */
+  readonly copies = new Map<string, DiskCopy>();
   /** It can say which apps it has. */
   #listsApps = false;
   /** These, as it said last. */
@@ -387,6 +463,7 @@ class Line {
       case "hello": {
         const { hasScreen, config, protocol, servers } = message;
         this.servers = servers;
+        this.agents = message.agents;
         this.#listsApps = protocol >= APPS_SINCE;
         if (!speaksWith(message) || protocol < SERVERS_ELSEWHERE_SINCE) this.#noServers = OTHER_VERSION;
         this.global = message.global?.session.id;
@@ -394,11 +471,19 @@ class Line {
         if (!speaksWith(message)) this.#never = OTHER_VERSION;
         else if (!hasScreen) this.#never = "has no apps that agents can use";
         this.#hear({ event: "config", config });
+        this.#hear({ event: "copies", copies: message.copies ?? [] });
         this.#isReady = true;
         return this.#ready.resolve();
       }
       case "config":
+        this.runsCommands = message.config.remoteCommands;
         this.#why = this.#never ?? (message.config.computerUse ? undefined : "does not let agents use its apps");
+        return;
+      case "copies":
+        for (const copy of message.copies) this.copies.set(copy.id, copy);
+        return;
+      case "agents":
+        this.agents = message.agents;
         return;
       case "servers":
         this.servers = message.servers;

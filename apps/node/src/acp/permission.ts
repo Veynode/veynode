@@ -2,6 +2,7 @@ import type { RequestPermissionRequest, RequestPermissionResponse } from "@agent
 import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { PermissionOption, ScheduledTask, SessionEvent } from "@veynode/protocol";
 
+import { RUN_IN_TERMINAL, USE_TERMINAL } from "../mcp/command-tool";
 import { REMOVE_SERVER } from "../mcp/marketplace-tools";
 import { DELETE_CHATS } from "../mcp/person-tools";
 import { STOP_RUNNING } from "../mcp/running-tools";
@@ -12,6 +13,8 @@ type Asker = {
   isSideChat: boolean;
   /** Whether the person has chosen that Veynode says yes for them. */
   isBypassed: boolean;
+  /** Whether the agent's own program decides for them now, and this is what it does not let pass by itself. */
+  isAuto?: boolean;
   /** The task it is a run of. */
   task: Pick<ScheduledTask, "changes" | "allowed"> | undefined;
   /** Where it works. */
@@ -30,7 +33,7 @@ type Decision =
 export function decide(
   { toolCall, options }: Pick<RequestPermissionRequest, "toolCall" | "options">,
   before: SessionEvent[],
-  { isSideChat, isBypassed, task, folder }: Asker,
+  { isSideChat, isBypassed, isAuto = false, task, folder }: Asker,
 ): Decision {
   // To begin with the work, after a plan: an agent may ask in spite of `ONLY_ANSWERS`.
   if (isSideChat && kindOf(toolCall, before) === "switch_mode") return { outcome: { outcome: "cancelled" } };
@@ -38,7 +41,9 @@ export function decide(
   const isOwn = (name: string) => isOwnTool(name, toolCall, before);
   // A run that may only read deletes nothing, so it does not wait for an answer to that either.
   const isNever = task?.changes === "never" && [DELETE_CHATS, REMOVE_SERVER, STOP_RUNNING].some(isOwn);
-  const asksItself = () => ASKING_TOOLS.some(isOwn) && !isNever;
+  // Veynode asks nothing about a command here then, as the program has looked at it: what that is unsure of goes on to them.
+  const isUnsure = () => isAuto && [RUN_IN_TERMINAL, USE_TERMINAL].some(isOwn);
+  const asksItself = () => ASKING_TOOLS.some(isOwn) && !isNever && !isUnsure();
   // Which of two ways of it is the person's to say. A task that they let only read, also since the run began, stays so.
   const isAllowed = isBypassed && !another && task?.changes !== "never";
   if (once && !isSideChat && (isAllowed || asksItself()))

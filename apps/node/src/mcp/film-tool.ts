@@ -10,7 +10,7 @@ import { define, type OwnTool, words } from "./tool";
 
 export const RECORD_PAGE = "record_page";
 
-export const FILM_INSTRUCTIONS = `What only shows in motion, such as an animation, show as a short video with ${RECORD_PAGE}.`;
+export const FILM_INSTRUCTIONS = `What only shows in motion, show as a short video with ${RECORD_PAGE}.`;
 
 /** What the tool needs beside a page. */
 export type Filming = {

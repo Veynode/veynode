@@ -1,6 +1,6 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import type { TerminalOutput } from "@veynode/protocol";
-import { mkdtempSync, rmdirSync } from "node:fs";
+import { existsSync, mkdtempSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -255,4 +255,93 @@ test("a terminal has no marks of the Claude Code session the node was started fr
     if (before === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
     else process.env.CLAUDE_CODE_ENTRYPOINT = before;
   }
+});
+
+/** A terminal where commands run, as an agent has it. */
+function forCommands(command: string, terminal = start()) {
+  const run = (words: string) =>
+    terminal.run({ command: ["/bin/sh", "-c", words], shown: words, cwd: tmpdir(), env: process.env });
+  const until = async (holds: () => boolean) => {
+    while (!holds()) await Bun.sleep(10);
+  };
+  run(command);
+  return { terminal, run, until, isOver: () => until(() => terminal.ran()!.isOver) };
+}
+
+test("a command says what it printed and how it ended, and the next one runs below it", async () => {
+  const { terminal, run, isOver } = forCommands("echo o''ne; printf '\\033[?25l'; exit 3");
+  expect(() => run("echo no")).toThrow("Something runs");
+  await isOver();
+  expect(terminal.ran(0)).toMatchObject({ isOver: true, code: 3, isCut: false });
+  expect(terminal.ran(0)!.output).toStartWith("one\r\n");
+  run("echo t''wo");
+  await isOver();
+  expect(terminal.ran(0)).toMatchObject({ code: 0, output: "two\r\n" });
+  // What the first one hid is there again before the second begins.
+  const all = terminal.read();
+  expect(all.indexOf("\x1b[?25h")).toBeGreaterThan(all.indexOf("\x1b[?25l"));
+  expect(all.indexOf("one")).toBeLessThan(all.indexOf("two"));
+});
+
+test("what a command leaves in the background does not keep it from being over", async () => {
+  const { terminal, isOver } = forCommands("sleep 60 & echo here");
+  await isOver();
+  expect(terminal.ran(0)).toMatchObject({ code: 0, output: "here\r\n" });
+});
+
+test("an agent can answer its command and interrupt it", async () => {
+  const { terminal, run, until, isOver } = forCommands("printf 'Go on? '; read a; echo got $a");
+  await until(() => terminal.ran(0)!.output!.includes("Go on?"));
+  expect(terminal.typeIn("y\r")).toBe("typed");
+  await isOver();
+  expect(terminal.ran(0)!.output).toContain("got y");
+  expect(terminal.typeIn("y\r")).toBe("over");
+  run("echo now; sleep 60");
+  await until(() => terminal.ran(0)!.output!.includes("now"));
+  terminal.typeIn("\x03");
+  await isOver();
+  expect(terminal.ran()!.code).not.toBe(0);
+});
+
+test("an agent types neither a secret nor anything after one was given, but can interrupt", async () => {
+  const { terminal, until, isOver } = forCommands(
+    "stty -echo; printf 'Password: '; read a; stty echo; echo in; read b",
+  );
+  await until(() => terminal.ran()!.askedAt !== undefined);
+  expect(terminal.typeIn("guess\r")).toBe("secret");
+  terminal.enter("hunter2", terminal.ran()!.askedAt!);
+  await until(() => terminal.ran(0)!.output!.includes("in"));
+  expect(terminal.typeIn("rm\r")).toBe("secret");
+  expect(terminal.typeIn("\x03")).toBe("typed");
+  await isOver();
+});
+
+test("a page that shows the terminal of an agent starts no shell in it", async () => {
+  const { terminal, isOver } = forCommands("echo o''ne");
+  await isOver();
+  const only = page(terminal);
+  await only.until(() => only.text().includes("one"));
+  terminal.restart();
+  expect(terminal.running).toBe(false);
+});
+
+test("a command does not begin before its end would be seen: until then that would stop all terminals", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "veynode-begun-"));
+  const mark = join(folder, "begun");
+  const { spawn } = Bun;
+  const hasBegun: boolean[] = [];
+  const spied = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof spawn>) => {
+    const child = spawn(...args);
+    Bun.sleepSync(100);
+    hasBegun.push(existsSync(mark));
+    return child;
+  }) as typeof spawn);
+  try {
+    const { isOver } = forCommands(`touch ${mark}`);
+    await isOver();
+  } finally {
+    spied.mockRestore();
+  }
+  expect([...hasBegun, existsSync(mark)]).toEqual([false, true]);
+  rmSync(folder, { recursive: true });
 });

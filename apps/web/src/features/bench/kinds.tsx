@@ -20,6 +20,7 @@ import { ownApps, type Tab } from "./look"
 import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
 import { BackToTerminal, PageToSignIn } from "./terminal/PageToSignIn"
+import { FarTerminalTab } from "./terminal/FarTerminalTab"
 import { TerminalTab } from "./terminal/TerminalTab"
 
 const WebTab = later(
@@ -71,6 +72,7 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
       <TerminalTab key={tab.id} session={session} tab={tab} />
     </>
   ),
+  far_terminal: (tab) => <FarTerminalTab key={tab.id} tab={tab} />,
 }
 
 export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove): ReactNode =>

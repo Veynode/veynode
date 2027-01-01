@@ -31,6 +31,7 @@ import {
   serverKey,
   serverOfKey,
 } from "@veynode/protocol";
+import { homedir } from "node:os";
 import { AccountClient, type Stream } from "@veynode/link";
 
 import { Awake, type Hold } from "./acp/awake";
@@ -51,6 +52,7 @@ import type { AgentSession } from "./acp/session";
 import { Syncing } from "./acp/syncing";
 import { Sessions } from "./acp/sessions";
 import { InstalledApps } from "./bench/apps";
+import { CommandsForOthers } from "./bench/commands-for-others";
 import type { Desk } from "./bench/desk";
 import type { Desktop } from "./bench/desktop";
 import { hasDesktop } from "./bench/displays";
@@ -69,7 +71,7 @@ import { ServersForOthers } from "./mcp/servers-for-others";
 import { FrontWindow } from "./mcp/front-window";
 import { McpServers, type OwnPrograms } from "./mcp/servers";
 import { SignInTabs } from "./mcp/sign-in-tabs";
-import { responsibleProgram, toAllow } from "./programs";
+import { plainPath, responsibleProgram, toAllow } from "./programs";
 import { agentAnswers } from "./server/answers/agents";
 import { type Answers, done } from "./server/answers/answer";
 import { FileAnswers } from "./server/answers/files";
@@ -77,7 +79,7 @@ import { screenAnswers } from "./server/answers/screens";
 import { sessionAnswers } from "./server/answers/sessions";
 import { type Browser, send, type Socket, SYSTEM } from "./server/socket";
 import { isDeed, isPageAsked } from "./server/deeds";
-import { Copying } from "./server/copying";
+import { type Copy, Copying } from "./server/copying";
 import { Devices, type DevicesOptions, thisComputer } from "./server/devices";
 import { dial } from "./server/dial";
 import { giveLocalhost, Localhosts } from "./server/localhosts";
@@ -564,6 +566,15 @@ export function serve(options: ServerOptions) {
         keeper: options.keeper,
         screens,
         others: othersNow,
+        copies: {
+          own: {
+            home: async () => plainPath(homedir()),
+            get: (copy) => copying.begin(copy as Copy),
+            copy: async (id) => copying.all.find((one) => one.id === id),
+            stop: async (id) => copying.stop(id),
+          },
+          device: () => options.account.now()?.identity.publicKey,
+        },
         entry,
         awake,
         ...{ idle: new IdleAgents(mostIdle(memoryLimit())), scheduled },
@@ -836,6 +847,14 @@ export function serve(options: ServerOptions) {
     sockets,
     toAll,
   });
+  const commandsForOthers = new CommandsForOthers<Socket>({
+    bench: sessions.global.bench,
+    terminals: sessions.global.terminals,
+    isOpen: () => config.get().remoteCommands,
+    onWork: (atWork) => awake.set("commands of others", atWork),
+  });
+  const callerOf = ({ data: { remote } }: Socket) =>
+    devices.list().find(({ id }) => id === remote?.device)?.name ?? "another computer";
   const updates =
     options.updater &&
     new Updates({
@@ -856,6 +875,7 @@ export function serve(options: ServerOptions) {
         sessions.isDueWithin(DUE_MS) ||
         scheduled.isDueWithin(DUE_MS) ||
         serversForOthers.isAtWork ||
+        commandsForOthers.isAtWork ||
         copying.isAtWork ||
         mover.isAtWork ||
         setting.isAtWork ||
@@ -873,7 +893,7 @@ export function serve(options: ServerOptions) {
   for (const agent of agents.programs()) agent.share?.(() => config.get().syncChats);
   const gitIsAutomatic = () => config.get().autoUpdate && config.get().gitAutoUpdate;
   let wasAutomatic = gitIsAutomatic();
-  let { git, syncChats, syncSince, directLines } = config.get();
+  let { git, syncChats, syncSince, directLines, remoteCommands } = config.get();
   config.onChange(() => {
     if (git && !config.get().git) {
       sessions.dropTab("git");
@@ -886,7 +906,8 @@ export function serve(options: ServerOptions) {
     // Those that run have their sessions for themselves, or not.
     if (syncChats !== config.get().syncChats) sessions.sharingChanged();
     if (syncSince !== config.get().syncSince) syncing.again();
-    ({ git, syncChats, syncSince } = config.get());
+    if (remoteCommands && !config.get().remoteCommands) commandsForOthers.endAll();
+    ({ git, syncChats, syncSince, remoteCommands } = config.get());
     awake.settle();
     watchKeys();
     lookAtTray();
@@ -1067,6 +1088,23 @@ export function serve(options: ServerOptions) {
     },
     "server/let_go": ({ sessionId }, socket) => {
       serversForOthers.letGo(socket, sessionId);
+      return null;
+    },
+    "command/start": (params, socket) => commandsForOthers.start(params, callerOf(socket)),
+    "command/use": (params, socket) => commandsForOthers.use(socket, params, callerOf(socket)),
+    "command/cancel": ({ call }, socket) => {
+      commandsForOthers.cancel(socket, call);
+      return null;
+    },
+    "command/end": ({ sessionId, terminal }) => {
+      commandsForOthers.end(sessionId, terminal);
+      return null;
+    },
+    "chat/begin": (params, socket) => ({ chat: sessions.forOthers.begin(params, callerOf(socket)) }),
+    "chat/send": (params, socket) => ({ status: sessions.forOthers.send(params, callerOf(socket)) }),
+    "chat/outcome": (params) => sessions.forOthers.outcome(params),
+    "chat/stop": (params) => {
+      sessions.forOthers.stop(params);
       return null;
     },
     "server/connect": async (params) => {
@@ -1252,6 +1290,7 @@ export function serve(options: ServerOptions) {
     for (const channel of socket.data.channels.values()) channel.leave();
     forOthers.left(socket);
     serversForOthers.left(socket);
+    commandsForOthers.left(socket);
     drafts.leave(socket.data.draft);
     if (socket.data.page) sessions.leaveApps(socket.data.page);
     socket.data.search?.abort();

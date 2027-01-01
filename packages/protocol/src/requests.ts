@@ -3,6 +3,7 @@ import { z } from "zod";
 import { accountEmail, provider } from "./account";
 import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps";
 import { LONGEST_COPY } from "./channels";
+import { commandKey } from "./command";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
 import { type Config, PREVENT_SLEEP, SYNC_SINCE } from "./config";
 import { MOST_GIVEN, SAME_NAMES } from "./disk";
@@ -187,6 +188,7 @@ export const settings = z.object({
   terminal: terminalConfig,
   editor: editorConfig,
   computerUse: z.boolean(),
+  remoteCommands: z.boolean(),
   windowShots: z.boolean(),
   taskbar: z.boolean(),
   trayIcon: z.boolean(),
@@ -442,6 +444,8 @@ const requestSchemas = {
     id: z.string().min(1).max(100),
     /** Only into a session that still waits for its first, and for nobody else's. */
     first: z.literal(true).optional(),
+    /** The tab beside the chat that the person had in front last on this device, for their agent to know which "this" is. Since 166. */
+    front: z.string().max(200).optional(),
   }),
   /** The same, but sent at that time. It waits in `SessionState.later`, and `session/unqueue` takes it back. */
   "session/send_later": z.object({
@@ -1164,6 +1168,61 @@ const requestSchemas = {
   "server/rest": z.object({ sessionId }),
   /** The agent of that session has ended. */
   "server/let_go": z.object({ sessionId }),
+  /**
+   * These four are for the agent of a chat on another computer, `sessionId`, in terminals of its own here: tabs of Global
+   * with its `chat`. Refused unless the person has `Config.remoteCommands` on. `folder`: from their home folder. All
+   * since `COMMANDS_SINCE`.
+   */
+  "command/start": z.object({
+    sessionId,
+    command: z.string().min(1).max(4000),
+    folder: z.string().max(1000).optional(),
+  }),
+  /**
+   * Waits until it is over or wants something, for `ms` at most. `text`, with Return after it, and `key` are typed first.
+   * `call`: how `command/cancel` names it.
+   */
+  "command/use": z.object({
+    sessionId,
+    terminal: z.string().min(1).max(100),
+    text: z.string().max(4000).optional(),
+    key: commandKey.optional(),
+    ms: z.number().int().min(0).max(60_000),
+    call,
+  }),
+  /** The person has stopped the agent while it waited: the command gets a Ctrl+C. */
+  "command/cancel": z.object({ call }),
+  /** The tab beside the chat was closed: the terminal goes, with what runs in it. */
+  "command/end": z.object({ sessionId, terminal: z.string().min(1).max(100) }),
+  /**
+   * These four are for the agent of a chat on another computer, `sessionId`, which gives work to a chat of its own here.
+   * The first two are refused unless the person has `Config.remoteCommands` on: an agent here can run commands. `from`:
+   * that chat in words. `agent`: an id. `folder`: from the home folder, without it none. `call`: the same when it is
+   * asked again after the line broke, and then it is not done twice. All since `COMMANDS_SINCE`.
+   */
+  "chat/begin": z.object({
+    ...{ sessionId, from: z.string().max(300), call },
+    agent: z.string().min(1).max(100),
+    folder: z.string().max(4000).optional(),
+    message: z.string().min(1).max(20_000),
+    title: z.string().min(1).max(200),
+    model: z.string().max(100).optional(),
+    changes: z.enum(["never", "ask", "allowed"]).optional(),
+  }),
+  /** Only to one that it has begun, as the two after it. */
+  "chat/send": z.object({
+    ...{ sessionId, from: z.string().max(300), call },
+    chat: z.string().min(1).max(100),
+    message: z.string().min(1).max(20_000),
+  }),
+  /** Waits until all its work is done, for `ms` at most. */
+  "chat/outcome": z.object({
+    sessionId,
+    chat: z.string().min(1).max(100),
+    ms: z.number().int().min(0).max(300_000),
+  }),
+  /** The person has stopped that agent, and so what works for it. Not once they have written in it themselves. */
+  "chat/stop": z.object({ sessionId, chat: z.string().min(1).max(100) }),
   /** The account this computer is signed in to, or null. */
   "account/read": z.object({}),
   /** Makes an account. After `verify` the person opens the link in a mail, and `account/verified` asks if they did. */

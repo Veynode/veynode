@@ -22,6 +22,7 @@ import { useAppNavigator } from "../../../navigation"
 import { signInParam } from "../../../shell/agent-sign-in"
 import { tell } from "../../../shell/tell"
 import { useOpenMedia } from "../file/FileMedia"
+import { usePoint } from "../pointed"
 import { wholeQuery } from "../queries"
 import { useOpenTab } from "../use-tabs"
 import { ComputerOf } from "./ComputerOf"
@@ -111,13 +112,17 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
   )
   const onMedia = useOpenMedia(sessionId)
   const phone = useMode() === "stack"
+  const point = usePoint()
   const onShown = useCallback(
-    ({ path, url }: ShownItem) => {
+    ({ path, url, lines }: ShownItem) => {
       if (path === undefined) openTab({ kind: "web", url })
       else if (mediaType(path) !== undefined && (phone || parentSessionId !== undefined)) onMedia(path)
-      else openTab({ kind: "file", path })
+      else {
+        openTab({ kind: "file", path })
+        if (lines) point(parentSessionId ?? sessionId, path, lines)
+      }
     },
-    [openTab, onMedia, phone, parentSessionId],
+    [openTab, point, onMedia, phone, sessionId, parentSessionId],
   )
   return {
     cwd,

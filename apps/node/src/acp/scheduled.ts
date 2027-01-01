@@ -1,7 +1,7 @@
 import { type Allowance, repeatText, type ScheduledConfig, type ScheduledTask } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
-import type { Outcome } from "../mcp/letter-tools";
+import type { Outcome } from "../mcp/office";
 import type { KeptRun, KeptTask, ScheduledStore } from "../store/scheduled-store";
 import { cut } from "./asking";
 import { plain } from "./last-words";

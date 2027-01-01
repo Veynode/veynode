@@ -11,6 +11,7 @@ import type { TerminalClient } from "./terminal-client";
 
 const PREFIX = "terminal-";
 const NAME = "Terminal";
+const AGENTS = "Agent terminal";
 const DEFAULT_TITLE = new RegExp(`^${NAME}(?: · .+)?(?: \\d+)?$`);
 
 /**
@@ -87,7 +88,7 @@ export class Terminals {
     if (main?.first !== undefined) this.#first.set(main.id, main.first);
     if (main?.onTitle) this.#client.onTitle(main.id, (title) => this.#titleMain(title));
     for (const tab of bench.all) {
-      if (tab.kind !== "terminal") continue;
+      if (tab.kind !== "terminal" || tab.runs) continue;
       if (DEFAULT_TITLE.test(tab.title)) this.#defaults.set(tab.id, tab.title);
       this.#hearTitle(tab.id);
     }
@@ -119,6 +120,22 @@ export class Terminals {
     this.#defaults.set(id, title);
     this.#hearTitle(id);
     return this.#bench.open({ id, kind: "terminal", title, ended: false, ...(cwd !== undefined && { cwd }) }, instead);
+  }
+
+  /** One of the agent's own, in which only its commands run: see `OwnCommands`. `chat`: of that one elsewhere. */
+  addOwn(name = AGENTS, chat?: string): string {
+    const taken = this.#bench.all.flatMap((tab) => (tab.kind === "terminal" ? [tab.title] : []));
+    const id = PREFIX + crypto.randomUUID();
+    const title = nextTitle(name, taken);
+    return this.#bench.open({ id, kind: "terminal", title, ended: false, runs: true, ...(chat && { chat }) });
+  }
+
+  /** Those, in their order. */
+  own(chat?: string): { id: string; title: string }[] {
+    return this.#bench.state.tabs.filter((tab) => tab.kind === "terminal" && tab.runs && tab.chat === chat) as {
+      id: string;
+      title: string;
+    }[];
   }
 
   /** Has the command of `add` started, and not only typed in, by the first page that shows its terminal. */
@@ -197,10 +214,11 @@ export class Terminals {
     if (this.#main?.id === tabId) return this.#getMain(this.#main);
     const tab = this.#bench.state.tabs.find(({ id }) => id === tabId);
     if (tab?.kind !== "terminal") throw new Error("This terminal is closed");
-    return this.#typing(
-      tabId,
-      this.#client.get(tabId, tab.cwd ?? this.#cwd, (ended) => this.#mark(tabId, ended)),
-    );
+    const isOwn = tab.runs === true;
+    const terminal = this.#client.get(tabId, tab.cwd ?? this.#cwd, (ended) => isOwn || this.#mark(tabId, ended), isOwn);
+    // There is no prompt in it: it is free once nothing runs.
+    const isFree = async () => (await terminal.ran())?.isOver ?? true;
+    return this.#typing(tabId, isOwn ? { ...terminal, isAtPrompt: isFree } : terminal);
   }
 
   /** What a terminal printed. Undefined while nobody has looked at it, so there is no shell. */

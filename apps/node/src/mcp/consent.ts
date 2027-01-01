@@ -46,6 +46,8 @@ export type Need = {
 
 /** Agents give up a call after a minute. They are told before that, so that they know how it stands. */
 export const ANSWER_MS = 45_000;
+/** So long the agent still waits for its call that began then. */
+export const left = (began: number): number => Math.max(began + ANSWER_MS - Date.now(), 0);
 export const DECLINED = "The person did not allow this. Do not ask again, go on without it";
 /** They have not seen this one. */
 const DECLINED_BEFORE =

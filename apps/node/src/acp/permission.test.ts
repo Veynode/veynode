@@ -59,6 +59,14 @@ test("a tool of Veynode's that asks the person itself is not asked for twice", (
   expect(said(own("delete_chats", "user"))).toEqual([ever, yes, no]);
 });
 
+test("a command in a terminal goes by the agent's own check while that decides", () => {
+  for (const name of ["run_in_terminal", "use_terminal"]) {
+    expect(said(own(name))).toBe("yes");
+    expect(said(own(name), { isAuto: true })).toEqual([ever, yes, no]);
+  }
+  expect(said(own("delete_chats"), { isAuto: true })).toBe("yes");
+});
+
 test("a side chat gets no yes by itself, and never begins with the work", () => {
   const isSideChat = true;
   for (const isBypassed of [false, true]) {

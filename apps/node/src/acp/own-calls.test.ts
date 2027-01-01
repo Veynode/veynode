@@ -173,3 +173,30 @@ test("a picture that the agent reads is in its step, and one of another tool is 
   expect(calls.told({ toolCallId: "a", status: "completed", content }).content).toEqual([picture] as never);
   expect(calls.told({ toolCallId: "b", status: "completed", content }).content).toEqual(content);
 });
+
+test("a command in a terminal of its own is told as a command, with what it printed and where it is", async () => {
+  const calls = new OwnCalls();
+  const shown = { terminal: "t1", title: "Terminal", state: "over", code: 2, output: "no such file", tab: "far-t1" };
+  const gave = { type: "text" as const, text: "(It has ended.)", _meta: { "veynode/command": shown } };
+  const { call } = calls.of({
+    ...own,
+    tools: [tool("run_in_terminal", "Run in a terminal")],
+    call: async () => ({ content: [gave] }),
+  });
+  const rawInput = { command: "ls /a", folder: "src", computer: "Mini" };
+  expect(calls.told({ toolCallId: "a", title: "veynode: run_in_terminal", kind: "other", rawInput })).toMatchObject({
+    ...{ title: "ls /a on Mini", kind: "execute" },
+    rawInput: { command: "ls /a", cwd: "src", computer: "Mini" },
+  });
+  // What is for the chat only does not go to the agent.
+  const { content } = await call("run_in_terminal", rawInput, { toolCallId: "a" });
+  expect(JSON.stringify(content)).not.toContain("far-t1");
+  expect(calls.told({ toolCallId: "a", status: "completed" })).toMatchObject({
+    content: [],
+    _meta: {
+      terminal_output: { data: "no such file" },
+      terminal_exit: { exit_code: 2 },
+      veynode: { terminal: "far-t1" },
+    },
+  });
+});

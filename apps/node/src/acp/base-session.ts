@@ -33,7 +33,8 @@ import type { TerminalClient } from "../bench/terminal-client";
 import { Terminals } from "../bench/terminals";
 import type { WebPages } from "../bench/web/pages";
 import { writeFile } from "../bench/write-file";
-import type { Outcome, Work } from "../mcp/letter-tools";
+import type { Outcome, Work } from "../mcp/office";
+import type { Files } from "../mcp/copy-tool";
 import type { OtherComputer } from "../mcp/other-computer";
 import type { AllRunning } from "../mcp/running-tools";
 import type { House } from "../mcp/person-tools";
@@ -129,6 +130,8 @@ export type Around = {
   screens: Screens;
   /** The person's other computers, as they are now. */
   others: () => OtherComputer[];
+  /** What agents have copied to this computer. `device`: its id, by which another one gets files from it. */
+  copies: { own: Files; device: () => string | undefined };
   web: WebPages;
   /** Whether this address of this computer is one of Veynode's own. */
   isVeynode: (url: string) => boolean;
@@ -163,6 +166,7 @@ export abstract class BaseSession {
   protected readonly atWork: AtWork;
   #hidden: Hidden | undefined;
   readonly #secrets: Around["secrets"];
+  readonly #others: Around["others"];
   /** The node is done with it: what still happens in it goes nowhere. */
   protected over = false;
   #events: Log | undefined;
@@ -182,6 +186,7 @@ export abstract class BaseSession {
     this.listener = listener;
     this.record = record;
     this.#secrets = secrets;
+    this.#others = others;
     const { id, cwd, noFolder } = record.session;
     // Archived when that did not close its tabs yet.
     if (record.session.archivedAt !== undefined && !record.putAway) {
@@ -205,6 +210,7 @@ export abstract class BaseSession {
       (tab) => {
         if (tab.kind === "chat") listener.onSideGone(tab.sessionId);
         else if (tab.kind === "web") web.gone(tab.id);
+        else if (tab.kind === "far_terminal") this.#endFar(tab);
         else this.terminals.end(tab.id);
       },
     );
@@ -355,6 +361,18 @@ export abstract class BaseSession {
     this.save();
   }
 
+  /** What its agent runs there goes on when that computer cannot be reached: then the person ends it there. */
+  #endFar({ device, terminal, chat }: Extract<BenchTab, { kind: "far_terminal" }>): void {
+    const there = this.#others().find(({ id }) => id === device);
+    there?.commands.end(chat ?? this.session.id, terminal);
+  }
+
+  /** It is deleted, and all that runs in its tabs ends. */
+  endTabs(): void {
+    this.terminals.endAll();
+    for (const tab of this.bench.all) if (tab.kind === "far_terminal") this.#endFar(tab);
+  }
+
   #bringTabsBack(): void {
     const away = this.record.putAway ?? [];
     this.record.putAway = undefined;
@@ -362,7 +380,7 @@ export abstract class BaseSession {
     for (const tab of away) {
       if (kept.has(tab.id)) this.bench.reopen(tab.id);
       // The shell of a terminal has ended by now, with all that was in it.
-      else if (tab.kind !== "terminal") this.bench.open(tab);
+      else if (tab.kind !== "terminal" && tab.kind !== "far_terminal") this.bench.open(tab);
     }
     this.save();
   }

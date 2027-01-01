@@ -10,6 +10,7 @@ import type {
   ServerVersion,
   StoreApp,
 } from "./apps";
+import type { CommandSaid } from "./command";
 import type { ComputerUse, ComputerUseStatus, DiskAccess, ScreenAnswer } from "./computer-use";
 import type { Computer, Localhost, OnlyControlled, Route } from "./computers";
 import type { Appearance, Config } from "./config";
@@ -50,6 +51,8 @@ import type {
   StoreAgent,
   SubagentTalk,
   TaskDetail,
+  ChatOutcome,
+  SessionStatus,
 } from "./session";
 import type { ScheduledTask } from "./scheduled";
 import type { PackedProject, ProjectAbout, ProjectPlace, Setup } from "./setup";
@@ -289,6 +292,14 @@ export type Results = {
   "server/cancel": null;
   "server/rest": null;
   "server/let_go": null;
+  "command/start": Pick<CommandSaid, "terminal" | "title">;
+  "command/use": CommandSaid;
+  "command/cancel": null;
+  "command/end": null;
+  "chat/begin": { chat: string };
+  "chat/send": { status: SessionStatus };
+  "chat/outcome": ChatOutcome;
+  "chat/stop": null;
   "account/read": MyAccount | null;
   "account/sign_up": SignedInAs;
   "account/sign_in": SignedInAs;

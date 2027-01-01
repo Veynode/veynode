@@ -35,6 +35,7 @@ import {
   wordsOf,
 } from "./steps"
 import { OpenSubagent } from "./subagent"
+import { OpenTerminal } from "./tab-link"
 import { ThinkingContext } from "./thinking"
 import { atRest, isWorkflow, type Timeline, type ToolItem, type WorkflowItem } from "./timeline"
 import { commandOf, editAt, outcomeOf, ToolDetails } from "./ToolStep"
@@ -304,6 +305,7 @@ function Alone({ line, editOf, ...row }: AloneProps) {
         <Subject>{file === undefined ? wordsOf(item, cwd) : shorten(file, cwd)}</Subject>
       )}
       <OpenSubagent item={item} hasSteps={nested.length > 0} named />
+      <OpenTerminal item={item} named />
       <LoneTool item={item} onPicture={row.onPicture}>
         {nested.length > 0 && <Nested nested={nested} {...row} />}
       </LoneTool>

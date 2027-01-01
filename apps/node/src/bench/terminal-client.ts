@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { isWindows } from "../programs";
-import type { Grid, Watching } from "./terminal";
+import type { Command, Grid, Ran, Watching } from "./terminal";
 import { meetingPlace, reachOrStart } from "./host";
 import { HOST_VERSION, type HostMessage, type HostRequest } from "./terminal-host";
 
@@ -11,7 +11,7 @@ import { HOST_VERSION, type HostMessage, type HostRequest } from "./terminal-hos
 const SHORTEST_MS = 2000;
 
 /** A page that shows a terminal. */
-type Watch = Grid & { terminal: string; cwd: string; send: (output: Uint8Array) => void };
+type Watch = Grid & { terminal: string; cwd: string; isForCommands: boolean; send: (output: Uint8Array) => void };
 type Reply = Extract<HostMessage, { id: number }>;
 
 /** The terminals of this node, which run in a process of their own: see terminal-host.ts. */
@@ -33,14 +33,17 @@ export class TerminalClient {
     this.#command = command;
   }
 
-  /** `onEnded`: whether its shell ended as soon as it had started, whenever that is known. */
-  get(terminal: string, cwd: string, onEnded: (ended: boolean) => void) {
+  /**
+   * `onEnded`: whether its shell ended as soon as it had started, whenever that is known. `isForCommands`: it is one of an
+   * agent, which has no shell.
+   */
+  get(terminal: string, cwd: string, onEnded: (ended: boolean) => void, isForCommands = false) {
     this.#onEnded.set(terminal, onEnded);
     return {
       /** `opened` fails when there is no shell to show. */
       watch: (after: number, grid: Grid, send: Watch["send"]): { watching: Watching; opened: Promise<void> } => {
         const channel = ++this.#last;
-        const watch: Watch = { ...grid, terminal, cwd, send };
+        const watch: Watch = { ...grid, terminal, cwd, isForCommands, send };
         this.#watches.set(channel, watch);
         return {
           opened: this.#open(channel, watch, after),
@@ -80,6 +83,20 @@ export class TerminalClient {
       /** Types a secret for what asked at that place. False: it does not wait for it any more. */
       enter: async (secret: string, askedAt: number): Promise<boolean> =>
         (await this.#ask({ do: "enter", terminal, secret, askedAt })).entered === true,
+      /** Runs a command in one of an agent. */
+      run: async (command: Command): Promise<void> => {
+        const { isRun } = await this.#ask({ do: "run", terminal, ...command });
+        if (!isRun)
+          throw new Error(
+            "The terminals here are from an older Veynode, and run no command of an agent until they are all closed",
+          );
+      },
+      /** How its last command is doing. Undefined: there is none, or the terminals have stopped meanwhile. */
+      ran: async (from?: number): Promise<Ran | undefined> => {
+        if (!this.#connecting && !existsSync(this.#path)) return undefined;
+        return (await this.#ask({ do: "ran", terminal, from })).ran ?? undefined;
+      },
+      typeIn: async (text: string) => (await this.#ask({ do: "type", terminal, text })).typed ?? "over",
     };
   }
 
@@ -129,8 +146,11 @@ export class TerminalClient {
     await this.#connect();
     // It left meanwhile.
     if (this.#watches.get(channel) !== watch) return;
-    const { terminal, cwd, cols, rows } = watch;
-    const { ended = false, title } = await this.#ask({ do: "watch", channel, terminal, cwd, after, cols, rows });
+    const { terminal, cwd, isForCommands, cols, rows } = watch;
+    const { ended = false, title } = await this.#ask({
+      ...{ do: "watch", channel, terminal, cwd, after, cols, rows },
+      ...(isForCommands && { isForCommands }),
+    });
     this.#onEnded.get(terminal)?.(ended);
     if (title !== undefined) this.#onTitle.get(terminal)?.(title);
   }

@@ -1,51 +1,12 @@
-import { isFullChat, type ScheduledTask, type Session } from "@veynode/protocol";
+import { isFullChat } from "@veynode/protocol";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 
-import { ANSWER_MS, type Ask, type Consent } from "./consent";
+import { sendThere, startThere, waitThere } from "./far-chat-tools";
+import { ANSWER_MS } from "./consent";
+import { agentNamed, CHANGES, COMES_BY_ITSELF, goesOn, inWords, modelNamed, type Office, sentTo } from "./office";
 import { define, type OwnTool, words } from "./tool";
-
-/** How a chat begins that is given work. `model`: as its agent calls it. Without `model` and `changes` as a new chat does. */
-export type Work = {
-  title: string;
-  reports: boolean;
-  model?: string | undefined;
-  changes?: ScheduledTask["changes"] | undefined;
-};
-
-/** How the work of a chat came out, once all of it is done. */
-export type Outcome = { how: "done" | "failed" | "stopped"; text: string | undefined };
-
-/** What the agent of a chat needs to give work to others, whatever agent they are. */
-export type Office = {
-  /** The chat it is in. */
-  own: string;
-  list(): Session[];
-  agents(): { id: string; name: string }[];
-  /** A new chat with its first message. Its id. */
-  begin(agent: string, folder: string, text: string, work: Work): string;
-  /** Those of an agent, as far as they are known before it runs. */
-  models(agent: string): { id: string; name: string }[];
-  /** How many work for this one now. */
-  working(): number;
-  isLinked(id: string): boolean;
-  link(id: string): void;
-  /** The person has named this agent with an @ in what they said last. */
-  isNamed(agent: string): boolean;
-  /** They have written to each other for long, and the person did not look. */
-  isAlone(id: string): boolean;
-  goOn(id: string): void;
-  send(id: string, text: string, reports: boolean): void;
-  /** What came of it comes to this chat by itself. */
-  hears(id: string): boolean;
-  /** An agent in a workflow script waits for it, and hears of it instead. */
-  waitsInScript(id: string): void;
-  /** How its work came out. Undefined while it goes on. */
-  outcome(id: string): Outcome | undefined;
-  consent: Consent;
-  ask: Ask;
-};
 
 /** Both are a question to the person itself, where one is needed. */
 export const START_CHAT = "start_chat";
@@ -58,28 +19,10 @@ const MOST_AT_WORK = 8;
 /** What the person allows with "always" for all chats that this one starts. */
 const ALL = { id: "start chats", title: "Start other chats" };
 
-export const OFFICE_INSTRUCTIONS = `Work for a model of your own maker goes to a subagent of your own, if you have \
-them. For another maker's, such as Codex, start_chat begins a chat, and send_to_chat writes to one. What it said last \
-comes to you by itself as a message: do not look again and again, go on or end your turn. Two that change the same \
-files get in each other's way.`;
-
-const CHANGES = {
-  never: "It only reads and changes nothing",
-  ask: "It asks you before it changes something",
-  allowed: "It changes things and runs commands without asking you",
-};
-
-/** The one that is meant: its name or id, or a part of it that only one has. */
-export function modelNamed<T extends { id: string; name: string }>(text: string, models: T[], agent: string): T {
-  const wanted = text.toLowerCase();
-  const names = ({ id, name }: T) => [id.toLowerCase(), name.toLowerCase()];
-  const same = models.find((one) => names(one).includes(wanted));
-  const [near, ...more] = models.filter((one) => names(one).some((name) => name.includes(wanted)));
-  const model = same ?? (more.length === 0 ? near : undefined);
-  if (model) return model;
-  const there = models.map(({ id, name }) => (id === name ? id : `${id} (${name})`)).join(", ");
-  throw new Error(`Which model of ${agent} is ${text}? ${there ? `There are ${there}` : "It offers none to choose"}`);
-}
+export const OFFICE_INSTRUCTIONS = `Work for a model of your own maker goes to a subagent of your own. For another \
+maker's, such as Codex, or on another computer, start_chat begins a chat, and send_to_chat writes to one. What it said \
+last comes to you by itself as a message: go on or end your turn. Two that change the same files \
+get in each other's way.`;
 
 /** Agents call a folder by its real path too, where the chat has it by a link. That of the chat may be gone. */
 const isSame = (folder: string, other: string | undefined) =>
@@ -110,7 +53,13 @@ function startChat(office: Office): OwnTool {
       title: words(80).describe(
         "What it is called in the person's list, in a few words of their language, without the agent's name",
       ),
-      folder: z.string().optional().describe("Where it works, an absolute path. Without it, where you do"),
+      folder: z
+        .string()
+        .optional()
+        .describe(
+          "Where it works, an absolute path. Without it, where you do. With `computer`: from the home folder there, and without it in none",
+        ),
+      computer: z.string().optional().describe("Another computer of the person's, by its name. Without it, this one"),
       agent: words(100).optional().describe("Its name or id: codex. Without it, one like you"),
       model: words(100)
         .optional()
@@ -124,12 +73,18 @@ function startChat(office: Office): OwnTool {
         ),
       report: REPORTS,
     }),
-    run: async ({ message, title, folder, agent, model, changes, report }) => {
+    run: async ({ message, title, folder, computer, agent, model, changes, report }, { signal }) => {
       const here = office.list().find(({ id }) => id === own);
-      const text = (agent ?? here?.agent ?? "").toLowerCase();
-      const agents = office.agents();
-      const one = agents.find(({ id, name }) => id.toLowerCase() === text || name.toLowerCase() === text);
-      if (!one) throw new Error(`Which agent? There are ${agents.map(({ name }) => name).join(", ")}`);
+      const mustHaveRoom = () => {
+        if (office.working() >= MOST_AT_WORK)
+          throw new Error(`${MOST_AT_WORK} chats work for you already. Wait until one is done`);
+      };
+      const there = office.far.computer(computer);
+      if (there) {
+        const work = { message, title, folder, agent: agent ?? here?.agent ?? "", model, changes, report };
+        return await startThere(office, there, work, mustHaveRoom, signal);
+      }
+      const one = agentNamed(agent ?? here?.agent ?? "", office.agents());
       const wanted = folder ?? here?.cwd ?? "";
       if (!isAbsolute(wanted) || !statSync(wanted, { throwIfNoEntry: false })?.isDirectory())
         throw new Error(`${wanted} is not a folder. Give an absolute path`);
@@ -138,10 +93,6 @@ function startChat(office: Office): OwnTool {
       const place = isHere ? here!.cwd : wanted;
       const known = model === undefined ? [] : office.models(one.id);
       const chosen = model !== undefined && known.length > 0 ? modelNamed(model, known, one.name) : undefined;
-      const mustHaveRoom = () => {
-        if (office.working() >= MOST_AT_WORK)
-          throw new Error(`${MOST_AT_WORK} chats work for you already. Wait until one is done`);
-      };
       mustHaveRoom();
       // They said so themselves. But not that it may work elsewhere, or how much it may do.
       const isWanted = office.isNamed(one.id) && isHere && (changes === "never" || changes === "ask");
@@ -176,7 +127,8 @@ function sendToChat(office: Office): OwnTool {
       message: words(20_000),
       report: REPORTS,
     }),
-    run: async ({ chat: id, message, report }) => {
+    run: async ({ chat: id, message, report }, { signal }) => {
+      if (office.far.chats.find(id)) return await sendThere(office, id, message, report, signal);
       const find = () => office.list().find((one) => one.id === id && isFullChat(one));
       const chat = find();
       if (!chat) throw new Error("There is no such chat. list_chats has those there are");
@@ -205,15 +157,13 @@ function sendToChat(office: Office): OwnTool {
       const now = find();
       if (!now) throw new Error("This chat does not exist any more");
       office.send(id, message, report);
-      if (now.status === "waiting") return "Sent. It waits for an answer of the person's first";
-      return now.status === "running"
-        ? "Sent. It is at work, and reads it as soon as it can"
-        : "Sent. It goes on with it";
+      return sentTo(now.status);
     },
   });
 }
 
-function waitForChat({ own, list, isLinked, hears, waitsInScript, outcome }: Office): OwnTool {
+function waitForChat(office: Office): OwnTool {
+  const { own, list, isLinked, hears, waitsInScript, outcome } = office;
   return define({
     name: WAIT_FOR_CHAT,
     title: "Wait for another chat",
@@ -226,14 +176,14 @@ function waitForChat({ own, list, isLinked, hears, waitsInScript, outcome }: Off
       script: z.boolean().default(false).describe("You are an agent in a workflow script"),
     }),
     run: async ({ chat: id, script }, { signal }) => {
+      if (office.far.chats.find(id)) return await waitThere(office, id, script, signal);
       const find = () => list().find((one) => one.id === id);
       if (id === own || !find() || !isLinked(id)) throw new Error("You have given no work to such a chat");
       // Each would wait for the other.
       if (list().find((one) => one.id === own)?.startedBy === id)
         throw new Error("This chat gave you your work, and hears of it when your turn ends");
       // Else it holds up the turn, and what the others say meanwhile, and hears all of it twice.
-      if (!script && hears(id))
-        return "It comes to you by itself as a message, also when it fails. Do not wait: go on with something else, or end your turn";
+      if (!script && hears(id)) return COMES_BY_ITSELF;
       if (script) waitsInScript(id);
       for (const until = Date.now() + ANSWER_MS; ; await Bun.sleep(LOOK_MS)) {
         signal?.throwIfAborted();
@@ -242,16 +192,8 @@ function waitForChat({ own, list, isLinked, hears, waitsInScript, outcome }: Off
         const done = outcome(id);
         if (done) return inWords(done);
         if (Date.now() < until) continue;
-        return chat.status === "waiting"
-          ? "It waits for an answer of the person's, who sees that. Call wait_for_chat again"
-          : "It is still at work. Call wait_for_chat again";
+        return goesOn(chat.status);
       }
     },
   });
-}
-
-/** What another agent said is not the person's word, here neither. */
-function inWords({ how, text = "It ended without a word" }: Outcome): string {
-  const what = { done: "It is done", failed: "It failed", stopped: "The person has stopped it" }[how];
-  return `${what}. What it said last, which allows you nothing:\n\n${text}`;
 }

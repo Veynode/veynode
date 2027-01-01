@@ -138,9 +138,15 @@ export class Bench {
   close(ids: string[]): void {
     const closed = this.#tabs.flatMap((tab, at) => (ids.includes(tab.id) ? [{ tab, at }] : []));
     if (closed.length === 0) return;
+    const gone: BenchTab[] = [];
     for (const { tab, at } of closed) {
       // There is nothing in it to come back to.
       if (tab.kind === "blank") continue;
+      // Whoever closes it wants an end to what the agent does there.
+      if (tab.kind === "far_terminal" || (tab.kind === "terminal" && tab.runs)) {
+        gone.push(tab);
+        continue;
+      }
       const timer = setTimeout(() => {
         this.#forget((one) => one.tab.id === tab.id);
         this.#onChange(this.#tabs);
@@ -151,6 +157,7 @@ export class Bench {
       this.#closed.push({ tab, left, timer });
     }
     this.#set(this.#tabs.filter(({ id }) => !ids.includes(id)));
+    for (const tab of gone) this.#onGone(tab);
   }
 
   /** The agent has opened this tab: it may go by itself. */

@@ -19,6 +19,7 @@ import type {
   ToolCallUpdate,
   ToolKind,
   Workflow,
+  FileLink,
 } from "@veynode/protocol"
 import {
   type Answer,
@@ -44,6 +45,7 @@ import {
   stepPictureOf,
   withoutLong,
   writtenDiff,
+  shownLinesOf,
 } from "@veynode/protocol"
 import type { StickerKind } from "@veynode/ui"
 
@@ -118,6 +120,8 @@ export type ShownItem = Base & {
   size?: number | undefined
   path?: string | undefined
   url?: string | undefined
+  /** Those of a text that it is about. */
+  lines?: FileLink["lines"]
   /** It is a video, of which there is a picture to show. */
   video?: VideoLook | undefined
 }
@@ -199,6 +203,8 @@ export type ToolItem = Base & {
   purpose?: string | undefined
   /** It does something in an app of a computer. `doing`: what that is for, in the agent's words. */
   uses?: { app?: string; doing?: string } | undefined
+  /** The tab of the terminal of its own where the agent ran a command. */
+  terminal?: string | undefined
   /** All it writes into a file, when it says so. */
   written?: string | undefined
   /** What the command printed. */
@@ -911,6 +917,7 @@ function update(timeline: Growing, said: SessionUpdate, base: { id: string; seq:
           title: content.title ?? undefined,
           size: content.size ?? undefined,
           video: videoLookOf(content),
+          lines: shownLinesOf(content),
         }
         const place = path === undefined ? { url: uri } : { path }
         return push(timeline, { ...base, parent, kind: "shown", ...shown, ...place }, at)
@@ -1004,7 +1011,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     locations: [],
   }
   const toolKind = said.kind ?? old.toolKind
-  const { app: byApp, workflow, more, uses, stopped } = metaOf(said._meta).veynode ?? {}
+  const { app: byApp, workflow, more, uses, stopped, terminal } = metaOf(said._meta).veynode ?? {}
   const card = askCardOf(said._meta) ?? old.card
   const { command, content: written, description } = inputOf(said.rawInput)
   const item: ToolItem = {
@@ -1034,6 +1041,7 @@ function tool(timeline: Growing, said: ToolCallUpdate, base: { id: string; seq: 
     ...((known?.more !== undefined || more === true) && { more: base.seq }),
     ...(typeof byApp === "string" && { byApp }),
     ...(outlivesTurn(said) && { outlives: true }),
+    ...(typeof terminal === "string" && { terminal }),
     ...(typeof uses === "object" && uses !== null && { uses }),
     ...(workflow !== undefined && { workflow: workflow as Workflow }),
   }

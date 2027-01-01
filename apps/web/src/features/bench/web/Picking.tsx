@@ -6,6 +6,7 @@ import { Button, enterSends, Textarea, Toggle, useCloseRequest, useMediaQuery } 
 import { ArrowUpIcon, ImageIcon, MaximizeIcon, MinimizeIcon, PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
+import { lastFrontOf } from "../front-tab"
 import { usePlace } from "../../../data/node"
 import { keepSent } from "../../../data/pictures"
 import { unsent } from "../../../data/unsent"
@@ -281,7 +282,7 @@ function CommentCard({
         // Alone: what is in the composer is not finished yet.
         const prompt = promptOf({ text: "", attached })
         keepSent(queries, sessionId, prompt)
-        await node.prompt(sessionId, prompt)
+        await node.prompt(sessionId, prompt, lastFrontOf(sessionId))
       }
       written.delete(sessionId)
       if (how === "add") onAdded()

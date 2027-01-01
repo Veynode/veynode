@@ -27,6 +27,12 @@ export type Agent = {
  */
 export type NamedAgent = Pick<Agent, "id" | "name"> & { models: { id: string; name: string }[]; signedOut?: true };
 
+/** How a chat that was given work is doing. `outcome`: how that came out, with what its agent said last. */
+export type ChatOutcome = {
+  status: SessionStatus;
+  outcome?: { how: "done" | "failed" | "stopped"; text?: string | undefined } | undefined;
+};
+
 /** How an agent is on this computer. What it does not say is left out. */
 export type AgentInfo = Agent & {
   installed: boolean;
@@ -163,7 +169,7 @@ export type Session = {
    * its tab is closed. Since `MORE_CHATS_SINCE`.
    */
   full?: true | undefined;
-  /** The agent of that chat began it, to give it work. That one may be gone. */
+  /** The agent of that chat began it, to give it work. That one may be gone, or on another computer. */
   startedBy?: string | undefined;
   /** A run of that scheduled task: it is in no list either, until the person goes on with it. */
   run?: { task: string } | undefined;
@@ -494,6 +500,21 @@ type AnyTab =
    */
   | { id: string; kind: "screen"; of: string; name: string }
   /**
+   * A terminal of its agent's own on another computer, which only the page connects to. `of` and `name`: as above.
+   * `device`: the id of that computer. `terminal`: the tab there, in its Global. What runs in it ends with this tab, which
+   * does not come back. `chat`: as below.
+   */
+  | {
+      id: string;
+      kind: "far_terminal";
+      of: string;
+      device: string;
+      name: string;
+      terminal: string;
+      title: string;
+      chat?: string;
+    }
+  /**
    * `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. `preview`:
    * the next file that is only looked at takes its place.
    */
@@ -520,9 +541,19 @@ type AnyTab =
   | { id: string; kind: "chat"; title: string; sessionId: string }
   /**
    * `ended`: its shell ended as soon as it had started. Another starts when the person asks for it. `cwd`: its folder,
-   * if that is not the one of the session.
+   * if that is not the one of the session. `runs`: it is the agent's own. It has no shell: what the agent runs there ends
+   * when it does, or with the tab, which does not come back. `chat`: that agent is the one of this chat on another
+   * computer.
    */
-  | { id: string; kind: "terminal"; title: string; ended: boolean; cwd?: string | undefined };
+  | {
+      id: string;
+      kind: "terminal";
+      title: string;
+      ended: boolean;
+      cwd?: string | undefined;
+      runs?: true | undefined;
+      chat?: string | undefined;
+    };
 
 /** Whether it can go to another session, or to Global. The other kinds are about the session they are beside. */
 export const canMove = ({ kind }: BenchTab): boolean =>
@@ -534,9 +565,15 @@ export const canMove = ({ kind }: BenchTab): boolean =>
   kind === "desktop" ||
   kind === "screen";
 
-/** Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session. */
+/**
+ * Whether it can go there now. A sign-in stays where no agent is, which would have the tab beside its session, and the
+ * terminal of an agent with that one.
+ */
 export const canSend = (tab: BenchTab): boolean =>
-  canMove(tab) && !(tab.kind === "web" && tab.signIn) && !(tab.kind === "app" && tab.chat !== undefined);
+  canMove(tab) &&
+  !(tab.kind === "web" && tab.signIn) &&
+  !(tab.kind === "app" && tab.chat !== undefined) &&
+  !(tab.kind === "terminal" && tab.runs);
 
 /** `over`: it came to nothing, or another one took its place. There is no page any more then, nor once it is done. */
 export type TabSignIn = { server: string; is: "going" | "done" | "over" };

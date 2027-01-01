@@ -95,7 +95,7 @@ const INSTALL_MS = 50_000;
 
 export const HOUSE_INSTRUCTIONS = `When the person asks for it, look after Veynode itself instead of saying \
 where to click: chats (list_chats), settings (change_settings), its Marketplace (install_app, install_agent), what runs \
-and the page Tabs (list_running, move_tab), what comes later (send_later) or again and again (schedule_task).`;
+(list_running), what comes later (send_later) or again and again (schedule_task).`;
 
 const ONLY_THEIRS =
   "Only the person: the account, its devices and " +

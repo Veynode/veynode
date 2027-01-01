@@ -425,7 +425,8 @@ export class NodeStore {
     this.#sessions?.keep()
   }
 
-  async prompt(sessionId: string, prompt: PromptContent[]): Promise<void> {
+  /** `front`: the tab beside it that the person looked at last. */
+  async prompt(sessionId: string, prompt: PromptContent[], front?: string): Promise<void> {
     let id = this.#idOf("now", sessionId, prompt)
     if (this.#receipts) id = (await this.#receipts.prepare("now", prompt, id, sessionId)).id
     fromHere.add(id)
@@ -434,7 +435,10 @@ export class NodeStore {
     const takeAway = (knowsAgain && this.#sessions?.expect(sessionId, id, prompt)) || (() => {})
     const send = () =>
       this.#orLost(
-        this.#surely(() => this.request("session/prompt", { sessionId, prompt, id }), AWAY_MS),
+        this.#surely(
+          () => this.request("session/prompt", { sessionId, prompt, id, ...(front !== undefined && { front }) }),
+          AWAY_MS,
+        ),
         () => ({ way: "now", sessionId, id, prompt }),
       ).catch((error: unknown) => {
         takeAway()

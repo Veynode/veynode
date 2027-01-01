@@ -23,7 +23,12 @@ test("a picture is shown as it is, a video has a card, and what nobody could see
     ...{ name: "a b.mp4", title: "The tour", size: 5 },
   });
   expect((await show({ url: "http://localhost:5173/a" })).content[0]).toMatchObject({ name: "localhost:5173" });
+  writeFileSync(join(folder, "a.ts"), "one\ntwo\nthree");
+  expect((await show({ file: "a.ts", lines: "3-2" })).content[0]).toMatchObject({
+    _meta: { veynode: { lines: [2, 3] } },
+  });
   for (const args of [
+    { file: "a b.mp4", lines: "2" },
     { file: "a.html" },
     { file: "a.zip" },
     { file: "gone.mp4" },

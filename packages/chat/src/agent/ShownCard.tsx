@@ -12,7 +12,7 @@ export const OpenShownContext = createContext<((shown: ShownItem) => void) | nul
 
 /** Something that the agent made for the person to see, such as a video or a page. A press opens it. */
 export function ShownCard({ item }: { item: ShownItem }) {
-  const { name, title, size, path, url, video } = item
+  const { name, title, size, path, url, lines, video } = item
   const open = use(OpenShownContext)
   if (video)
     return (
@@ -39,7 +39,11 @@ export function ShownCard({ item }: { item: ShownItem }) {
         name={title ?? name}
         size={size}
         sticker={url === undefined ? fileSticker(name) : "globe"}
-        detail={url !== undefined ? hostOf(url) : title === undefined ? undefined : name}
+        detail={
+          url !== undefined
+            ? hostOf(url)
+            : [title && name, lines && inWords(lines)].filter(Boolean).join(" · ") || undefined
+        }
         className="py-2 pl-2.5"
       />
       <Icon className="size-4 flex-none text-muted-foreground" />
@@ -47,4 +51,6 @@ export function ShownCard({ item }: { item: ShownItem }) {
   )
 }
 
+const inWords = ([first, last]: readonly [number, number]) =>
+  first === last ? `Line ${first}` : `Lines ${first}–${last}`
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : url)

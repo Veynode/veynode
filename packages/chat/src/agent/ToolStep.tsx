@@ -25,6 +25,7 @@ import { LongText } from "../parts/LongText"
 import { FileChange } from "./FileChange"
 import { PermissionCard } from "./PermissionCard"
 import { OpenSubagent } from "./subagent"
+import { OpenTerminal } from "./tab-link"
 import { pictureId } from "./pictures"
 import { MadePictures, type OnPicture } from "./PictureTiles"
 import { fileId, isAsking } from "./rows"
@@ -154,6 +155,7 @@ export function ToolStep(props: ToolStepProps) {
                 )}
                 {/* Where the line leads to a dialog, the button is in that. */}
                 {!onDialog && <OpenSubagent item={item} hasSteps={Boolean(children)} />}
+                {!onDialog && <OpenTerminal item={item} />}
               </div>
               <TraceCollapsibleContent className="flex flex-col gap-2">
                 <ToolDetails item={calls[0] ?? item} onPicture={onPicture} error={error}>
@@ -167,6 +169,7 @@ export function ToolStep(props: ToolStepProps) {
             <div data-slot="step-line">
               {line}
               <OpenSubagent item={item} hasSteps={Boolean(children)} />
+              <OpenTerminal item={item} />
             </div>
           )}
         </Trace>

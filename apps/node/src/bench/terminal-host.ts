@@ -3,7 +3,7 @@ import type { ServerWebSocket } from "bun";
 
 import { hearCtrlC } from "../programs";
 import { serveAt } from "./host";
-import { type Grid, Terminal, type Watching } from "./terminal";
+import { type Command, type Grid, type Ran, Terminal, type Watching } from "./terminal";
 
 /**
  * A node ends a host of another version, and the shells in it, and starts its own. So raise it when one would take what
@@ -14,7 +14,7 @@ export const HOST_VERSION = 1;
 
 /** With an `id` it is answered. What is typed comes as a frame, with the channel of the `watch`. */
 export type HostRequest = { id?: number } & (
-  | ({ do: "watch"; channel: number; terminal: string; cwd: string; after: number } & Grid)
+  | ({ do: "watch"; channel: number; terminal: string; cwd: string; after: number; isForCommands?: boolean } & Grid)
   | ({ do: "resize"; channel: number } & Grid)
   | { do: "ack"; channel: number; bytes: number }
   | { do: "leave"; channel: number }
@@ -24,6 +24,10 @@ export type HostRequest = { id?: number } & (
   | { do: "reader"; terminal: string }
   | { do: "busy" }
   | { do: "enter"; terminal: string; secret: string; askedAt: number }
+  /** The next three are for a terminal of an agent. */
+  | ({ do: "run"; terminal: string } & Command)
+  | { do: "ran"; terminal: string; from?: number | undefined }
+  | { do: "type"; terminal: string; text: string }
   | { do: "end"; terminal: string }
   /** Ends every other. */
   | { do: "keep"; terminals: string[] }
@@ -31,7 +35,8 @@ export type HostRequest = { id?: number } & (
 );
 /**
  * `output`: null when no page has shown the terminal yet, so there is no shell. `askedAt`: null when nothing in it waits
- * for what it does not show. `reader`: the shell, null when it is surely not at its prompt.
+ * for what it does not show. `reader`: the shell, null when it is surely not at its prompt. `ran`: null when no command
+ * ran there, or the host that ran it is gone.
  */
 type HostAnswer = {
   ended?: boolean;
@@ -42,6 +47,9 @@ type HostAnswer = {
   reader?: number | null;
   entered?: boolean;
   busy?: string[];
+  isRun?: true;
+  ran?: Ran | null;
+  typed?: ReturnType<Terminal["typeIn"]>;
 };
 /** What is printed comes as a frame. `ended` in an answer: how the terminal is, elsewhere: which one it is. */
 export type HostMessage =
@@ -87,6 +95,7 @@ export function hostTerminals(path: string): void {
       case "watch": {
         const { channel, terminal, cwd, after, cols, rows } = request;
         const one = terminalOf(terminal, cwd);
+        if (request.isForCommands) one.isForCommands = true;
         const watching = one.watch(
           after,
           { cols, rows },
@@ -118,6 +127,13 @@ export function hostTerminals(path: string): void {
         return { busy: [...terminals].flatMap(([id, { isBusy }]) => (isBusy ? [id] : [])) };
       case "enter":
         return { entered: terminals.get(request.terminal)?.enter(request.secret, request.askedAt) ?? false };
+      case "run":
+        terminalOf(request.terminal, request.cwd).run(request);
+        return { isRun: true };
+      case "ran":
+        return { ran: terminals.get(request.terminal)?.ran(request.from) ?? null };
+      case "type":
+        return { typed: terminals.get(request.terminal)?.typeIn(request.text) ?? "over" };
       case "end":
         end(request.terminal);
         return {};

@@ -18,6 +18,8 @@ export type Grid = { cols: number; rows: number };
 const OTHER_SCREEN = [47, 1047, 1049];
 /** Holds the picture until it is switched off again: not something to start with. */
 const SYNCHRONIZED = 2026;
+/** Lines that wrap, and the cursor: on in a terminal that nobody has changed. All others are off. */
+const USUALLY_ON = [7, 25];
 
 /**
  * The end of what a terminal printed. Of what is dropped it remembers which modes were switched on (the other screen,
@@ -82,6 +84,13 @@ export class Tail {
   /** What brings an emulator to where the kept part starts, whatever it showed before. */
   get opening(): string {
     return `\x1bc${[...this.#dropped].map(([mode, on]) => `\x1b[?${mode}${on ? "h" : "l"}`).join("")}`;
+  }
+
+  /** What undoes the modes and the color that a program has left behind, without clearing what is there. */
+  get calming(): string {
+    const now = modesIn(this.#buffer.subarray(0, this.#length), new Map(this.#dropped));
+    const changed = [...now].filter(([mode, on]) => on !== USUALLY_ON.includes(mode));
+    return `${changed.map(([mode, on]) => `\x1b[?${mode}${on ? "l" : "h"}`).join("")}\x1b[0m`;
   }
 
   /** A full-screen program is running, and the start of its picture is gone. */

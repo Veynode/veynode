@@ -2739,7 +2739,7 @@ html[data-keyboard-tight] [data-slot="transcript-viewport"] {
 }
 
 /* The way to a subagent's own tab: beside its line, and no higher than that, with more room to press. */
-[data-slot="open-subagent"] {
+[data-slot="tab-link"] {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -2764,7 +2764,7 @@ html[data-keyboard-tight] [data-slot="transcript-viewport"] {
   min-width: 0;
   align-items: center;
   gap: 6px;
-  > :not([data-slot="open-subagent"]) {
+  > :not([data-slot="tab-link"]) {
     width: auto;
     min-width: 0;
   }
@@ -2776,7 +2776,7 @@ html[data-keyboard-tight] [data-slot="transcript-viewport"] {
   padding: 12px 16px;
 }
 /* In the dialog of a step it stands alone, and says what it does. */
-[data-slot="open-subagent"][data-named] {
+[data-slot="tab-link"][data-named] {
   display: inline-flex;
   align-self: flex-start;
   gap: 6px;

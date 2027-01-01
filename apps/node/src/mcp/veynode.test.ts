@@ -6,7 +6,7 @@ import { Bench } from "../bench";
 import { Hidden } from "../bench/hidden";
 import type { WebPages } from "../bench/web/pages";
 import { Consent } from "./consent";
-import type { Office } from "./letter-tools";
+import type { Office } from "./office";
 import type { House } from "./person-tools";
 import type { Market } from "./marketplace-tools";
 import type { AllRunning } from "./running-tools";
@@ -93,6 +93,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       remote: new RemoteTools({ others: () => [{}] } as unknown as ConstructorParameters<
         typeof RemoteTools
       >[0]).tools(),
+      commands: [define({ name: "b", title: "B", description: "", reads: true, input: z.object({}), run: () => "" })],
       computer: [define({ name: "a", title: "A", description: "", reads: true, input: z.object({}), run: () => "" })],
     }),
   });

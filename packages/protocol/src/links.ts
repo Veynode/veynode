@@ -1,3 +1,4 @@
+import type { ContentBlock } from "./acp";
 import { isWhole } from "./paths";
 
 /**
@@ -40,6 +41,17 @@ export function fileLink(address: string): FileLink | undefined {
   // There is no line 0.
   return from > 0 && to > 0 ? { path, lines: from > to ? [to, from] : [from, to] } : { path };
 }
+
+/** The lines that the agent points at in a file it shows. */
+export function shownLinesOf({ _meta }: ContentBlock): FileLink["lines"] {
+  const lines = (_meta?.veynode as { lines?: unknown } | null | undefined)?.lines;
+  if (!Array.isArray(lines) || lines.length !== 2) return undefined;
+  const [first, last] = lines as unknown[];
+  const isLine = (one: unknown): one is number => Number.isInteger(one) && (one as number) > 0;
+  return isLine(first) && isLine(last) && first <= last ? [first, last] : undefined;
+}
+
+export const withShownLines = (lines: readonly [first: number, last: number]) => ({ _meta: { veynode: { lines } } });
 
 function decoded(text: string): string {
   try {

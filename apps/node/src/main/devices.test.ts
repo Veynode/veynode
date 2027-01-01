@@ -1224,3 +1224,93 @@ test("a computer gets files from another one by itself, and a tab reads only wha
   await far.ask("bench/open", { sessionId, kind: "file", path, chosen: true });
   expect(await far.ask("file/read", { sessionId, path })).toMatchObject({ kind: "text" });
 });
+
+test("an agent runs a command on another computer, copies a file there and gives work to a chat there, each after a yes", async () => {
+  const [home, own, from, to] = [folder(), folder(), realpathSync(folder()), realpathSync(folder())];
+  // Words that are no calls are another agent's, and it answers them.
+  const told = `JSON.parse((prompt.find(({ text }) => text.startsWith("[")) ?? { text: '[["step",{}]]' }).text)`;
+  const answers = AGENT.replace("JSON.parse(prompt.at(-1).text)", told).replace(
+    "return { stopReason };",
+    `if (!prompt[0].text.startsWith("[")) await client.notify(methods.client.session.update, { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Answer to: " + prompt[0].text } } });
+    return { stopReason };`,
+  );
+  writeFileSync(join(home, "agent.ts"), answers);
+  writeFileSync(join(from, "notes.txt"), "tide");
+  // A shell that a test before this one has put there takes no command.
+  const { SHELL } = process.env;
+  process.env.SHELL = "/bin/sh";
+  ends.push(() => (SHELL === undefined ? delete process.env.SHELL : (process.env.SHELL = SHELL)));
+  const command = () => [process.execPath, join(home, "agent.ts")];
+  const agents = () => new KnownAgents([{ id: "fake", name: "Fake", command, signIn: "" }], folder());
+  const terminals = new TerminalClient(own, [process.execPath, join(import.meta.dir, "../main.ts"), "terminals"]);
+  ends.push(async () => {
+    await terminals.keep([]);
+    terminals.close();
+  });
+  const mac = computer({ agents: agents() });
+  const mini = computer({ agents: agents(), terminals });
+  const [atMac, atMini] = [page(mac), page(mini)];
+  await Promise.all([atMac.hello(), atMini.hello()]);
+  await atMini.ask("config/set", { name: "Mini" });
+  await atMac.ask("config/set", { name: "Mac" });
+  await atMac.ask("account/sign_up", { email: "joy@example.com", password: "correct horse battery" });
+  await atMini.ask("account/join", await atMac.ask("account/login_code", {}));
+  await atMac.others(([one]) => one?.name === "Mini" && one.online);
+
+  const { id: sessionId } = await atMac.ask("session/create", { agent: "fake", cwd: from, config: {} });
+  await atMac.ask("session/open", { sessionId, after: 0 });
+  /** Says yes to each question until something has this. */
+  const asked: string[] = [];
+  const answered = new Set<string>();
+  const until = async (words: string) => {
+    for (;;) {
+      const one = await atMac.heard((message) => {
+        if (!("event" in message) || message.event !== "log") return undefined;
+        for (const entry of message.entries) {
+          if (entry.type === "permission" && !answered.has(entry.requestId)) return entry;
+          if (entry.type !== "permission" && JSON.stringify(entry).includes(words)) return true;
+        }
+        return undefined;
+      });
+      if (one === true) return;
+      answered.add(one.requestId);
+      asked.push(one.toolCall.title ?? "");
+      await atMac.ask("session/answer", {
+        ...{ sessionId, requestId: one.requestId },
+        answer: { kind: "option", optionId: "once" },
+      });
+    }
+  };
+  const tell = async (...calls: unknown[]) => {
+    atMac.forget();
+    const prompt = [{ type: "text" as const, text: JSON.stringify(calls) }];
+    await atMac.ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt });
+  };
+
+  await tell(["run_in_terminal", { computer: "Mini", folder: to, command: "pwd; exit 3" }]);
+  await until("exit code 3");
+  await tell(["copy_files", { paths: ["notes.txt"], to: "Mini", folder: to }]);
+  await until("turn_end");
+  expect(await Bun.file(join(to, "notes.txt")).text()).toBe("tide");
+  await tell(["start_chat", { computer: "Mini", folder: to, title: "Far", message: "Look at the notes" }]);
+  // By itself, when it is done there.
+  await until("Answer to: Look at the notes");
+  expect(asked).toEqual([
+    "Let agents run commands on Mini",
+    "Run a command on Mini",
+    expect.stringContaining("Mini") as string,
+    "Start a chat with Fake on Mini",
+  ]);
+  const { sessions } = (await page(mini).hello()) as Extract<NodeMessage, { event: "hello" }>;
+  expect(sessions.find(({ title }) => title === "Far")).toMatchObject({ cwd: to, startedBy: sessionId });
+
+  // Closed again, nothing more is done there, and the chat hears why.
+  await atMini.ask("config/set", { remoteCommands: false });
+  await tell(["run_in_terminal", { computer: "Mini", command: "pwd" }]);
+  const { requestId } = await atMac.heard((one) =>
+    "event" in one && one.event === "log" ? one.entries.find((entry) => entry.type === "permission") : undefined,
+  );
+  answered.add(requestId);
+  await atMac.ask("session/answer", { sessionId, requestId, answer: { kind: "option", optionId: "no" } });
+  await until("did not allow");
+});

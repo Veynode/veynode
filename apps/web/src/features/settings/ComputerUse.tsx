@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import type { ComputerPermission, ComputerUseStatus } from "@veynode/protocol"
+import { COMMANDS_SINCE, type ComputerPermission, type ComputerUseStatus } from "@veynode/protocol"
 import { Button, Switch, SwitchAction } from "@veynode/ui"
 import { AccessibilityIcon, MonitorIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -26,6 +26,7 @@ export function ComputerUse({ place }: { place: Place }) {
     <>
       <Rows>
         <UseApps place={place} />
+        {place.view.protocol >= COMMANDS_SINCE && <RunCommands place={place} />}
         {place.isHere && <WindowShots place={place} />}
       </Rows>
       {place.isHere && <Upgrade place={place} />}
@@ -61,6 +62,19 @@ function WindowShots({ place: { node, view } }: { place: Place }) {
       detail={`Press both ${key} keys in any app`}
       checked={view.config.windowShots}
       onChange={(windowShots) => set.mutate({ windowShots })}
+    />
+  )
+}
+
+/** For agents of chats on the other computers. Those on this one have a shell anyway. */
+function RunCommands({ place: { node, view } }: { place: Place }) {
+  const set = useMutation(nodeMutation("config/set", node))
+  return (
+    <SwitchAction
+      name="Commands from other computers"
+      detail="Agents there can run them here, and give work to chats"
+      checked={view.config.remoteCommands}
+      onChange={(remoteCommands) => set.mutate({ remoteCommands })}
     />
   )
 }

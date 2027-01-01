@@ -18,6 +18,7 @@ import {
   openModels,
   PlanContext,
   SubagentContext,
+  TerminalsContext,
 } from "@veynode/chat"
 import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
 import { usePage, usePageCovered, useStackState } from "@veynode/navigation/react"
@@ -56,9 +57,17 @@ import { startLike } from "../../../shell/new-chat"
 import { NotConnected } from "../../../shell/NotConnected"
 import { newsOf } from "../../../shell/reach"
 import { tell } from "../../../shell/tell"
+import { lastFrontOf } from "../front-tab"
 import { useOpenFile } from "../use-open-file"
 import { useBringTab, useShowFolder } from "../use-tabs"
-import { shownItemAtom, useOpenSubagent, useOpenTask, useTaskActions, useTaskChats } from "../use-tasks"
+import {
+  shownItemAtom,
+  useAgentTerminals,
+  useOpenSubagent,
+  useOpenTask,
+  useTaskActions,
+  useTaskChats,
+} from "../use-tasks"
 import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
@@ -259,7 +268,9 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       running={works}
                       onSend={(prompt) => {
                         keepSent(queries, sessionId, prompt)
-                        return editing === undefined ? there.prompt(sessionId, prompt) : edit.onSend(editing, prompt)
+                        return editing === undefined
+                          ? there.prompt(sessionId, prompt, lastFrontOf(sessionId))
+                          : edit.onSend(editing, prompt)
                       }}
                       onAside={isInTab || editing !== undefined ? undefined : askAside}
                       onAfresh={editing === undefined ? startAfresh : undefined}
@@ -445,27 +456,30 @@ function SessionTalk({
   const { open, front: beside } = useBenchTabs(sessionId)
   const plan = { open: () => open({ kind: "plan" }), isShown: beside?.kind === "plan" }
   const openSubagent = useOpenSubagent(sessionId)
+  const terminals = useAgentTerminals(sessionId)
   return (
     <AppInTalkContext value={inTalk}>
-      <SubagentContext value={openSubagent}>
-        <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
-          <Talk
-            {...talk}
-            isFromHere={isFromHere}
-            defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
-            readable={readable && (isDrawn || !awaits)}
-            timeline={shown}
-            tasks={loaded && !gone ? tasks : undefined}
-            history={loaded ? history : Number.POSITIVE_INFINITY}
-            onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
-            onLater={(around) => void node.readLater(sessionId, around)}
-            onToEnd={() => node.toEnd(sessionId)}
-            onReadAt={(seq) => node.readAt(sessionId, seq)}
-            earlierComes={view.status === "online"}
-            inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
-          />
-        </PlanContext>
-      </SubagentContext>
+      <TerminalsContext value={terminals}>
+        <SubagentContext value={openSubagent}>
+          <PlanContext value={view.protocol >= PLAN_TABS_SINCE ? plan : undefined}>
+            <Talk
+              {...talk}
+              isFromHere={isFromHere}
+              defaultPosition={opensAtNews(sessionId, timeline, wasUnseen && current)}
+              readable={readable && (isDrawn || !awaits)}
+              timeline={shown}
+              tasks={loaded && !gone ? tasks : undefined}
+              history={loaded ? history : Number.POSITIVE_INFINITY}
+              onEarlier={(around, isClose) => void node.readEarlier(sessionId, around, isClose)}
+              onLater={(around) => void node.readLater(sessionId, around)}
+              onToEnd={() => node.toEnd(sessionId)}
+              onReadAt={(seq) => node.readAt(sessionId, seq)}
+              earlierComes={view.status === "online"}
+              inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
+            />
+          </PlanContext>
+        </SubagentContext>
+      </TerminalsContext>
       <FloatingWindow sessionId={sessionId} timeline={loaded ? timeline : undefined} />
     </AppInTalkContext>
   )

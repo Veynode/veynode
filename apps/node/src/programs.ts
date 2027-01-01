@@ -129,6 +129,13 @@ export function shellCommand(): string[] {
   return program ? [program, "-NoLogo"] : [process.env.ComSpec ?? ofWindows("cmd.exe")];
 }
 
+/** What runs one command in that shell, and ends with it. */
+export function shellRunning(command: string): string[] {
+  const [program, ...rest] = shellCommand() as [string, ...string[]];
+  if (!isWindows) return [program, ...rest, "-c", command];
+  return rest.length > 0 ? [program, ...rest, "-Command", command] : [program, "/d", "/c", command];
+}
+
 /** A word for a shell, which on Windows is PowerShell. */
 export const quoted = (word: string, windows = isWindows): string =>
   /^[\w./@:+-]+$/.test(word) ? word : `'${word.replaceAll("'", windows ? "''" : "'\\''")}'`;

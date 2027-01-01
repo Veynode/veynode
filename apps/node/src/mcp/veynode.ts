@@ -18,7 +18,9 @@ import type { Hidden } from "../bench/hidden";
 import { plainText } from "../bench/plain-text";
 import type { Terminals } from "../bench/terminals";
 import { BROWSER_INSTRUCTIONS } from "./browser-tool";
+import { COMMAND_INSTRUCTIONS, RUN_IN_TERMINAL, USE_TERMINAL } from "./command-tool";
 import { COMPUTER_INSTRUCTIONS, COMPUTER_RULES } from "./computer-tools";
+import { COPY_FILES, WAIT_FOR_COPY } from "./copy-tool";
 import { LIST_COMPUTERS } from "./screens";
 import { USE_OPEN_APP } from "./open-app-tool";
 import { LIST_REMOTE_TOOLS, REMOTE_INSTRUCTIONS, USE_REMOTE_TOOL } from "./remote-tools";
@@ -26,7 +28,8 @@ import { arrives, type HandOver, isAt, linked } from "./hand-over";
 import { madeBy, type PageUser, siteOf } from "./page-gate";
 import { plainError, plainTarget } from "./plain-target";
 import { LOOK_INSTRUCTIONS, PAGE_INSTRUCTIONS, pageTools, reloadPage } from "./page-tools";
-import { type Office, OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT, WAIT_FOR_CHAT } from "./letter-tools";
+import type { Office } from "./office";
+import { OFFICE_INSTRUCTIONS, officeTools, SEND_TO_CHAT, START_CHAT, WAIT_FOR_CHAT } from "./letter-tools";
 import {
   DELETE_CHATS,
   type House,
@@ -61,6 +64,8 @@ type Beside = {
   servers: Pick<McpServers, "mustHaveOwn" | "all" | "mustBeFree" | "restart">;
   pages: PageUser;
   onlyReads: boolean;
+  /** The tab that the person had in front last when they wrote last. Undefined: nobody knows. */
+  front?: () => string | undefined;
   /** The secrets that were given in the session. No answer has one in it. */
   hidden: Hidden;
   /** What was said in another chat, by its id. An error says why the agent may not know. */
@@ -87,6 +92,8 @@ type Beside = {
   computer?: OwnTool[];
   /** Those for the MCP servers of the person's other computers, when there are any. */
   remote?: OwnTool[];
+  /** For commands in terminals of its own, here and on those. */
+  commands?: OwnTool[];
   /** For the Apps that the person has open. */
   openApp?: OwnTool;
 };
@@ -119,6 +126,10 @@ export const ASKING_TOOLS = [
   LIST_REMOTE_TOOLS,
   USE_REMOTE_TOOL,
   USE_OPEN_APP,
+  RUN_IN_TERMINAL,
+  USE_TERMINAL,
+  COPY_FILES,
+  WAIT_FOR_COPY,
 ];
 
 /** `web` was one before there was open_page, and an agent may remember it. */
@@ -143,23 +154,35 @@ a card that you do not see.`;
 
 const TABS = `Beside the conversation are tabs, the same on all the person's devices: terminals, web pages, Git, the \
 details of the session, side chats and Apps. Read a terminal of theirs when they speak of what it shows, such as an \
-error of their dev server. Your own commands do not run in these.`;
-const OPENING = "Open or close one only when the person asks or it clearly helps them.";
+error. Your own shell does not run in these.`;
+const OPENING = "Open or close one only when the person asks or it helps them.";
 
 const HANDING_OVER = `What only the person can do, such as a sign-in on a page, a passkey or a captcha, is \
 for hand_over, and one to an MCP server for sign_in_server. A command that they want to run themselves, or that goes \
-on in a terminal of theirs, such as their dev server, is for offer_command. Run all others yourself.`;
+on in a terminal of theirs, such as their dev server, is for offer_command. Run others yourself.`;
 
 const ADDING = `When the person wants an App or a tool of their own, write an MCP server, try it, and call \
 add_server. For a coding agent that is not in Settings, write a bridge that speaks ACP, and call add_agent.`;
 
 /** Veynode's own server, by which an agent knows where it works and has the tabs beside its session. */
 export function veynodeServer(beside: Beside): OwnServer {
-  const { bench, terminals, servers, pages, onlyReads, hidden, readChat, nameOf, computer = [], remote = [] } = beside;
+  const {
+    bench,
+    terminals,
+    servers,
+    pages,
+    onlyReads,
+    hidden,
+    readChat,
+    nameOf,
+    computer = [],
+    remote = [],
+    commands = [],
+  } = beside;
   const { handOver, askSecret, offerServer, offerAgent, house, office, suggesting, openApp } = beside;
   const hasScreen = hasDesktop();
   /** A tab as the agent gets to know it, by the names `open_tab` has. */
-  const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string } => {
+  const told = (tab: BenchTab): { id: string; kind: string; title?: string; computer?: string; yours?: true } => {
     const { id } = tab;
     if (tab.kind === "own") return { id, kind: tab.app };
     if (tab.kind === "file") return { id, kind: tab.kind, title: tab.path };
@@ -174,16 +197,22 @@ export function veynodeServer(beside: Beside): OwnServer {
     const of = tab.kind === "app" ? serverOfKey(tab.server).of : undefined;
     if (tab.kind === "app" && of !== undefined)
       return { id, kind: tab.kind, title: tab.title, computer: nameOf(of) ?? "one that is gone" };
+    if (tab.kind === "far_terminal") return { id, kind: "terminal", title: tab.title, computer: tab.name, yours: true };
+    if (tab.kind === "terminal" && tab.runs) return { id, kind: tab.kind, title: tab.title, yours: true };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };
   const own = [
     define({
       name: "list_tabs",
       title: "List tabs",
-      description: "The tabs beside this conversation, in their order. Which one is in front is not known.",
+      description:
+        'The tabs beside this conversation, in their order. `in_front`: the one the person looked at last when they wrote to you, and may mean by "this".',
       reads: true,
       input: z.object({}),
-      run: () => JSON.stringify(bench.state.tabs.map(told)),
+      run: () =>
+        JSON.stringify(
+          bench.state.tabs.map((tab) => ({ ...told(tab), ...(tab.id === beside.front?.() && { in_front: true }) })),
+        ),
     }),
     define({
       name: "read_terminal",
@@ -196,7 +225,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       }),
       run: async ({ tab, lines }) => {
         const output = await terminals.read(tab);
-        if (output === undefined) return "Nothing yet: its shell starts when the person looks at the tab.";
+        if (output === undefined) return "Nothing yet: nothing has run in it, or nobody has looked at it.";
         const { lines: all, fullScreen } = plainText(output);
         const shown = all.slice(-lines);
         return [
@@ -274,7 +303,7 @@ export function veynodeServer(beside: Beside): OwnServer {
       name: "close_tab",
       title: "Close a tab",
       description:
-        "Closes a tab. The person can bring it back for a minute; after that what runs in a terminal is ended. A " +
+        "Closes a tab. The person can bring it back for a minute; after that what runs in a terminal is ended, in one of yours at once. A " +
         "chat is the person's to close.",
       reads: false,
       destroys: true,
@@ -328,6 +357,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(office ? officeTools(office) : []),
     ...computer,
     ...remote,
+    ...commands,
     ...(openApp ? [openApp] : []),
   ];
   // Claude Code cuts them off after 4,096 characters: what no tool sees to comes first.
@@ -345,6 +375,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     ...(handOver ? [HANDING_OVER] : []),
     ...(computer.length > 0 ? [COMPUTER_INSTRUCTIONS] : []),
     ...(remote.length > 0 ? [REMOTE_INSTRUCTIONS] : []),
+    ...(commands.length > 0 ? [COMMAND_INSTRUCTIONS] : []),
     ...(office ? [OFFICE_INSTRUCTIONS] : []),
     ...(house ? [HOUSE_INSTRUCTIONS] : []),
     ...(suggesting ? [SUGGEST_INSTRUCTIONS] : []),

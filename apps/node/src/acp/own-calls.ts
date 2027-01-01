@@ -2,6 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
 import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
 
 import { VEYNODE } from "../mcp/servers";
+import { COMMAND_SAID, type CommandShown, RUN_IN_TERMINAL } from "../mcp/command-tool";
 import { RECORD_PAGE } from "../mcp/film-tool";
 import { USE_OPEN_APP } from "../mcp/open-app-tool";
 import { LIST_REMOTE_TOOLS, USE_REMOTE_TOOL } from "../mcp/remote-tools";
@@ -59,7 +60,7 @@ export class OwnCalls {
         if (toolCallId !== undefined) this.#gave.set(toolCallId, { content: result.content, show });
         // Over HTTP nobody says which step it belongs to (mcp/entry.ts).
         else if (show) this.#shown.push(...result.content.flatMap(pictureOf));
-        return result;
+        return { ...result, content: result.content.map(withoutShown) };
       },
     };
   }
@@ -74,20 +75,31 @@ export class OwnCalls {
       const does = title === SCRIPT ? this.#titleOf(rawInput) : undefined;
       return does === undefined ? this.#read(call) : { ...call, title: does };
     }
-    const said = (REMOTE.has(tool.name) ? aboutRemote : tool.name === USE_OPEN_APP ? aboutOpenApp : aboutOf)(rawInput);
+    const isCommand = tool.name === RUN_IN_TERMINAL;
+    const said = (
+      REMOTE.has(tool.name)
+        ? aboutRemote
+        : tool.name === USE_OPEN_APP
+          ? aboutOpenApp
+          : isCommand
+            ? aboutCommand
+            : aboutOf
+    )(rawInput);
     const about = said ?? known?.about;
     this.#calls.set(toolCallId, { tool, about, does: known?.does });
     const step =
       rawInput && this.#apps.isOne(tool.name) ? this.#apps.told(tool.name, argumentsIn(rawInput)) : undefined;
     const does = step?.title && `${step.title}${onComputer(argumentsIn(rawInput).computer)}`;
     if (does) this.#calls.set(toolCallId, { tool, about, does });
-    const words = does ?? known?.does ?? `${tool.title}${about ?? ""}`;
+    const words = does ?? known?.does ?? (isCommand ? (about ?? tool.title) : `${tool.title}${about ?? ""}`);
+    const command = isCommand ? record(argumentsIn(rawInput)) : {};
     const mine: T = {
       ...call,
       ...((title || said || does) && { title: words }),
       ...(step && { _meta: { ...call._meta, veynode: { ...record(call._meta?.veynode), uses: step.uses } } }),
       // To Codex each is a command.
-      ...(kind && { kind: "other" }),
+      ...(kind && { kind: isCommand ? ("execute" as const) : ("other" as const) }),
+      ...(typeof command.command === "string" && { rawInput: asCommand(command) }),
     };
     if (status !== "completed" && status !== "failed") return mine;
     const gave = this.#gave.get(toolCallId);
@@ -95,11 +107,22 @@ export class OwnCalls {
     this.#gave.delete(toolCallId);
     // Codex has all of it in there, and the log would have each picture twice.
     if (!gave) return mine;
+    const ran = gave.content.map((block) => block._meta?.[COMMAND_SAID] as CommandShown | undefined).find(Boolean);
+    const veynode = ran && { veynode: { ...record(mine._meta?.veynode), terminal: ran.tab } };
+    if (isCommand) {
+      const text = gave.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+      // Without that, it says why nothing ran.
+      if (!ran)
+        return { ...mine, content: [{ type: "content", content: { type: "text", text } }], rawOutput: undefined };
+      const printed = { terminal_output: { data: ran.output } };
+      const exit = ran.code !== undefined && { terminal_exit: { exit_code: ran.code } };
+      return { ...mine, content: [], rawOutput: undefined, _meta: { ...mine._meta, ...veynode, ...printed, ...exit } };
+    }
     // What a subagent shows stays with its work.
     const isShown = (block: Block) => gave.show && block.type === "image" && parentOf(call) === undefined;
     this.#shown.push(...gave.content.filter(isShown).flatMap(pictureOf));
     const content = gave.content.filter((block) => !isShown(block)).flatMap(partOf);
-    return { ...mine, content, rawOutput: undefined };
+    return { ...mine, content, rawOutput: undefined, ...(veynode && { _meta: { ...mine._meta, ...veynode } }) };
   }
 
   /** The person sees what the agent looks at. Pictures of all other tools are for the agent alone. */
@@ -152,6 +175,25 @@ function aboutOf(rawInput: unknown): string | undefined {
   return `${about}${onComputer(computer)}` || undefined;
 }
 
+/** As an agent says it of a command in its own shell. What goes to another computer says so, and is no plain one. */
+const asCommand = ({ command, folder, computer }: Record<string, unknown>) => ({
+  command,
+  ...(typeof folder === "string" && folder && { cwd: folder }),
+  ...(typeof computer === "string" && computer && { computer }),
+});
+
+const aboutCommand = (rawInput: unknown): string | undefined => {
+  const { command, computer } = argumentsIn(rawInput);
+  return typeof command === "string" && command ? `${command}${onComputer(computer)}` : undefined;
+};
+
+/** What is for the chat is not for the agent. */
+function withoutShown(block: Block): Block {
+  if (!block._meta || !(COMMAND_SAID in block._meta)) return block;
+  const { [COMMAND_SAID]: _, ...rest } = block._meta;
+  return { ...block, _meta: rest };
+}
+
 const REMOTE = new Set([LIST_REMOTE_TOOLS, USE_REMOTE_TOOL]);
 
 /** The same for a tool on another computer: only what says which one it is, whatever else the agent has put there. */
@@ -180,8 +222,15 @@ type Block = CallToolResult["content"][number];
 const pictureOf = (block: Block) =>
   block.type === "image" ? [{ type: "image" as const, data: block.data, mimeType: block.mimeType }] : [];
 
-const linkOf = ({ uri, name, title, size }: Extract<Block, { type: "resource_link" }>) => [
-  { type: "resource_link" as const, uri, name, ...(title && { title }), ...(size !== undefined && { size }) },
+const linkOf = ({ uri, name, title, size, _meta }: Extract<Block, { type: "resource_link" }>) => [
+  {
+    type: "resource_link" as const,
+    uri,
+    name,
+    ...(title && { title }),
+    ...(size !== undefined && { size }),
+    ...(_meta && { _meta }),
+  },
 ];
 
 function partOf(block: Block): ToolCallContent[] {

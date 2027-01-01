@@ -168,6 +168,7 @@ function Line({
       !item.app &&
       !item.card &&
       !item.ask &&
+      item.terminal === undefined &&
       !isWorkflow(item) &&
       !nested.length
     ) {

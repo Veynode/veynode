@@ -51,6 +51,7 @@ const looks: {
   app: { title: (tab) => tab.title, sticker: () => undefined },
   chat: { title: (tab) => tab.title, sticker: () => "newChat" },
   terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
+  far_terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
 }
 
 /** A computer that is newer than this page may have one of a kind that came later. */

@@ -1,9 +1,9 @@
 import type { TerminalOutput } from "@veynode/protocol";
 import type { Subprocess } from "bun";
-import { statSync } from "node:fs";
+import { closeSync, statSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 
-import { isWindows, outside, ownEnvironment, shellCommand } from "../programs";
+import { codeOf, isWindows, outside, ownEnvironment, shellCommand } from "../programs";
 import { Hidden } from "./hidden";
 import { plainText } from "./plain-text";
 import { type Grid, Tail } from "./tail";
@@ -40,6 +40,20 @@ const SUDO = /^\[sudo\b/;
  */
 const ASKS = /(password|passphrase|passcode|token|secret|\bpin\b|\bkey\b).*[:?]\s*\**$/i;
 const LAST_LINE = 1024;
+/** The last words of a command come right after its end, or just before: it is over once nothing came for so long. */
+const LAST_WORDS_MS = 50;
+/** What it left behind may go on printing. */
+const LAST_WORDS_MOST_MS = 500;
+/** Ctrl+C, which is no answer to anything. */
+const INTERRUPT = "\x03";
+/**
+ * Starts a command once a line comes on its fourth channel. One that ended before Bun watches it would stop this whole
+ * process for good on a Mac, and every terminal with it: Bun then waits for its end and does nothing else, and its end
+ * waits until somebody has read what it printed.
+ */
+const ONCE_WATCHED = ["/bin/sh", "-c", 'read -r _ <&3; exec 3<&-; exec "$@"', "sh"];
+/** As large as that is a terminal in which commands run and that nobody has looked at yet. */
+const UNSEEN: Grid = { cols: 120, rows: 30 };
 
 export type { Grid };
 
@@ -54,6 +68,23 @@ type Watcher = Grid & {
   underway: number;
 };
 
+/** A command that has a terminal of its own, and what it is run with. `shown`: as it stands above what it prints. */
+export type Command = { command: string[]; shown: string; cwd: string; env: Record<string, string | undefined> };
+
+/** The last command: from where on it printed, up to where once it is over, and how it ended, where that is known. */
+type Run = { from: number; until?: number; code?: number | undefined; hadSecret: boolean };
+
+/** How a command is doing. `output`: what it has printed from a place on. `isCut`: more than is still there. */
+export type Ran = {
+  from: number;
+  end: number;
+  isOver: boolean;
+  code?: number | undefined;
+  askedAt?: number | undefined;
+  output?: string;
+  isCut?: boolean;
+};
+
 /** What a page can do with a terminal it shows. */
 export type Watching = {
   type: (bytes: Uint8Array) => void;
@@ -66,7 +97,9 @@ export type Watching = {
 
 /**
  * A shell in a terminal of its own. It starts with the first page that shows it, and goes on without one. When it ends
- * another starts: at once if a page shows it, or with the next page that does.
+ * another starts: at once if a page shows it, or with the next page that does. One of an agent has no shell that waits:
+ * there commands run, one after the other (`run`), each in a session of its own. So what one was allowed, such as by
+ * the password for sudo, the next is not.
  */
 export class Terminal {
   readonly #command: string[];
@@ -100,6 +133,11 @@ export class Terminal {
   #toldTitle: string | undefined;
   #titleAt = -Infinity;
   #tellingTitle: Timer | undefined;
+  #run: Run | undefined;
+  /** What has ended, and may still have something to say. */
+  #ending: Subprocess | undefined;
+  /** Only commands run in it: no page starts a shell there. */
+  isForCommands = false;
 
   /** `onEnd`: its shell ended as soon as it had started, and it takes `restart` to have another. */
   constructor(
@@ -133,7 +171,7 @@ export class Terminal {
   }
 
   watch(after: number, grid: Grid, send: (output: TerminalOutput) => void): Watching {
-    if (!this.#running && !this.#ended) this.#startAgain(grid);
+    if (!this.#running && !this.#ended && !this.isForCommands) this.#startAgain(grid);
     const watcher: Watcher = { ...grid, send, at: after, told: grid, joined: this.#tail.end, underway: 0 };
     this.#watchers.add(watcher);
     if (this.#watchers.size === 1) this.#follow(watcher);
@@ -144,6 +182,7 @@ export class Terminal {
       type: (bytes) => {
         if (!this.#running) return;
         this.#follow(watcher);
+        if (this.#run && !this.#run.hadSecret && this.asksAt !== undefined) this.#run.hadSecret = true;
         this.#process?.terminal?.write(new Uint8Array(bytes));
       },
       resize: ({ cols, rows }) => {
@@ -212,11 +251,62 @@ export class Terminal {
   enter(secret: string, askedAt: number): boolean {
     if (this.asksAt !== askedAt) return false;
     this.#hidden.add(secret);
+    if (this.#run) this.#run.hadSecret = true;
     this.#process?.terminal?.write(`${secret}\r`);
     return true;
   }
 
+  /** Runs a command below what is there already. */
+  run({ command, shown, cwd, env }: Command): void {
+    if (this.#running) throw new Error("Something runs in this terminal");
+    const isNew = !this.isForCommands;
+    this.isForCommands = true;
+    if (isNew && !this.#driver) {
+      this.#grid = UNSEEN;
+      this.#tail.resize(UNSEEN);
+    }
+    this.#process?.terminal?.close();
+    this.#picture = undefined;
+    // What it is, and not what it would do here.
+    // oxlint-disable-next-line no-control-regex -- Control characters are what it takes away.
+    const plain = shown.replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, " ").replaceAll("\n", "\r\n  ");
+    this.#say(`${this.#tail.calming}${faint(`$ ${plain}`)}\r\n`);
+    this.#run = { from: this.#tail.end, hadSecret: false };
+    try {
+      this.#start(this.#grid, { command, cwd, env });
+    } catch (error) {
+      this.#isOver(undefined);
+      throw error;
+    }
+  }
+
+  /** How the last command is doing. `from`: what it has printed since there is wanted too. */
+  ran(from?: number): Ran | undefined {
+    const run = this.#run;
+    if (!run) return undefined;
+    const tail = this.#tail;
+    const end = run.until ?? tail.end;
+    const isOver = run.until !== undefined;
+    const ran: Ran = { from: run.from, end, isOver, code: run.code, askedAt: isOver ? undefined : this.asksAt };
+    if (from === undefined) return ran;
+    const start = Math.min(Math.max(from, run.from, tail.start), Math.max(end, tail.start));
+    const output = this.#hidden.clean(Buffer.from(tail.read(start, Math.max(0, end - start))).toString());
+    return { ...ran, output, isCut: tail.start > Math.max(from, run.from) };
+  }
+
+  /**
+   * Types for an agent into the command that runs. Not where that asks for what it does not show, and not once it was
+   * told such a thing: whoever has given a password has given it to that command, and not to what is typed after it.
+   */
+  typeIn(text: string): "typed" | "over" | "secret" {
+    if (!this.#running || !this.#run) return "over";
+    if (text !== INTERRUPT && (this.#run.hadSecret || this.asksAt !== undefined)) return "secret";
+    this.#process?.terminal?.write(text);
+    return "typed";
+  }
+
   restart(): void {
+    if (this.isForCommands) return;
     if (!this.#running) this.#startAgain(this.#grid);
   }
 
@@ -246,11 +336,14 @@ export class Terminal {
     this.#sendSoon();
   }
 
-  #start({ cols, rows }: Grid): void {
-    const process = Bun.spawn(outside(this.#command), {
-      // Its tab may have outlived the folder.
-      cwd: statSync(this.#cwd, { throwIfNoEntry: false })?.isDirectory() ? this.#cwd : homedir(),
-      env: environment(),
+  #start({ cols, rows }: Grid, run?: Omit<Command, "shown">): void {
+    const waits = run !== undefined && !isWindows;
+    const command = outside(run?.command ?? this.#command);
+    const process: Subprocess = Bun.spawn(waits ? [...ONCE_WATCHED, ...command] : command, {
+      ...(waits && { stdio: ["inherit", "inherit", "inherit", "pipe"] as const }),
+      // Its tab may have outlived the folder. A command is run in no other.
+      cwd: run?.cwd ?? (statSync(this.#cwd, { throwIfNoEntry: false })?.isDirectory() ? this.#cwd : homedir()),
+      env: environment(run?.env),
       terminal: {
         cols,
         rows,
@@ -258,9 +351,14 @@ export class Terminal {
           if (this.#process !== process) return;
           this.#printed(bytes);
         },
+        // Bun misses the end of a program now and then, but not that nothing has the terminal open any more.
+        exit: () => {
+          if (run) void codeOf(process).then(() => this.#endsSoon(process));
+        },
       },
-      onExit: () => {
+      onExit: (): void => {
         if (this.#process !== process || !this.#running) return;
+        if (run) return this.#endsSoon(process);
         this.#running = false;
         if (performance.now() - this.#startedAt >= this.#shortest) {
           if (this.#watchers.size === 0) {
@@ -283,6 +381,41 @@ export class Terminal {
     this.#running = true;
     this.#ended = false;
     this.#startedAt = performance.now();
+    if (waits) letGo(process.stdio[3]);
+  }
+
+  /** The command has ended. What it printed last may still be on its way. */
+  #endsSoon(process: Subprocess): void {
+    if (this.#ending === process) return;
+    this.#ending = process;
+    const since = performance.now();
+    const look = (before: number) =>
+      setTimeout(() => {
+        if (this.#process !== process || !this.#running) return;
+        const { end } = this.#tail;
+        if (end > before && performance.now() - since < LAST_WORDS_MOST_MS) return void look(end);
+        // With what it has left running.
+        process.terminal?.close();
+        this.#running = false;
+        this.#isOver(process.exitCode ?? undefined);
+      }, LAST_WORDS_MS);
+    look(this.#tail.end);
+  }
+
+  #isOver(code: number | undefined): void {
+    const { end } = this.#tail;
+    Object.assign(this.#run!, { until: end, code });
+    this.#picture = undefined;
+    this.#resetTitle();
+    const isLineOpen = end > this.#run!.from && this.#tail.read(end - 1, 1)[0] !== 0x0a;
+    const how = code === 0 ? "" : `${faint(code === undefined ? "Ended" : `Ended with ${code}`)}\r\n`;
+    this.#say(`${this.#tail.calming}${isLineOpen ? "\r\n" : ""}${how}`);
+  }
+
+  /** Words of its own, between what programs print. */
+  #say(text: string): void {
+    this.#tail.append(Buffer.from(text));
+    this.#sendSoon();
   }
 
   #printed(bytes: Uint8Array): void {
@@ -416,10 +549,24 @@ export class Terminal {
 /** Where a terminal's positions start. It is later for each, also after the node has restarted. */
 const clock = () => Date.now() * 4096;
 
-const environment = () => ({
+/** Lets a command begin that waits for it. Bun leaves the channel open. */
+function letGo(channel: unknown): void {
+  if (typeof channel !== "number") return;
+  try {
+    writeSync(channel, "\n");
+  } catch {
+    // It was ended already.
+  } finally {
+    closeSync(channel);
+  }
+}
+
+const faint = (text: string) => `\x1b[2m${text}\x1b[0m`;
+
+const environment = (own = ownEnvironment()) => ({
   // A service has none, and then programs do not print letters outside ASCII.
   LANG: process.platform === "linux" ? "C.UTF-8" : "en_US.UTF-8",
-  ...ownEnvironment(),
+  ...own,
   TERM: "xterm-256color",
   COLORTERM: "truecolor",
   // The emulator that draws it, of @wterm/ghostty. Programs go by the name: in a terminal it does not know Claude Code

@@ -47,6 +47,8 @@ export type Config = {
   editor: EditorConfig;
   /** Whether agents may ask to use this computer's apps. */
   computerUse: boolean;
+  /** Whether agents on the person's other computers may run commands here. A node before `COMMANDS_SINCE` does not say. */
+  remoteCommands: boolean;
   /** Whether both Command keys, or both Ctrl keys, send the window in front to a chat, while `vn desktop` is open. */
   windowShots: boolean;
   /** Only Windows and a Mac have these three. Whether the taskbar or the Dock says which chats wait, and has the last ones in a menu. */
@@ -88,6 +90,7 @@ export const defaultConfig: Config = {
   terminal: { theme: "Default", fontFamily: "JetBrains Mono", fontSize: 13 },
   editor: { theme: DEFAULT_EDITOR_THEME },
   computerUse: true,
+  remoteCommands: false,
   windowShots: true,
   taskbar: true,
   trayIcon: true,

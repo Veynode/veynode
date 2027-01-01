@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { TerminalClient } from "../bench/terminal-client";
 import type { WebPages } from "../bench/web/pages";
+import type { Files } from "../mcp/copy-tool";
 import type { Screens } from "../mcp/screens";
 import { McpConfigStore } from "../mcp/config";
 import { McpEntry } from "../mcp/entry";
@@ -56,6 +57,7 @@ function start(): void {
       terminals: new TerminalClient(home, []),
       screens: {} as Screens,
       others: () => [],
+      copies: { own: {} as Files, device: () => undefined },
       web: {} as WebPages,
       isVeynode: () => false,
       secrets: () => [],

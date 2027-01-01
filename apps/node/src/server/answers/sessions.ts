@@ -149,11 +149,12 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       if (data.open.has(sessionId)) data.paused.add(sessionId);
       return null;
     },
-    "session/prompt": ({ sessionId, prompt, id, first }, { data }) => {
+    "session/prompt": ({ sessionId, prompt, id, first, front }, { data }) => {
       const session = sessions.withAgent(sessionId);
       if (first && !session.hasHeard(id) && !drafts.claim(sessionId, data.draft?.id))
         throw new Error("This chat was begun from somewhere else");
       session.adopt();
+      session.front = front;
       session.prompt(prompt, id);
       return null;
     },

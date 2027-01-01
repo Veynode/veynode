@@ -4,8 +4,15 @@ import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import { Consent } from "./consent";
-import { type Office, officeTools, type Outcome } from "./letter-tools";
+import { officeTools } from "./letter-tools";
+import type { Office, Outcome } from "./office";
+import type { OtherComputer } from "./other-computer";
 import { runTool } from "./tool";
+
+const mini = {
+  ...{ id: "mini", name: "Mini" },
+  chats: { agents: async () => [{ id: "codex", name: "Codex" }] },
+} as unknown as OtherComputer;
 
 function setup(answers: string[], working = 0, mine: Partial<Session> = {}) {
   const chat = (id: string, more: Partial<Session> = {}): Session => ({
@@ -42,6 +49,27 @@ function setup(answers: string[], working = 0, mine: Partial<Session> = {}) {
     waitsInScript: () => void (state.hears = false),
     outcome: () => state.outcome,
     send: (id, text) => void did!.push(`send ${id} ${text}`),
+    far: {
+      computer: (name) => (name === undefined ? undefined : mini),
+      opened: async () => void did!.push("opened"),
+      until: () => new AbortController().signal,
+      wrote: () => {},
+      waitsInScript: () => void (state.hears = false),
+      chats: {
+        find: (id) =>
+          id === "far" ? { chat: id, device: "mini", agent: "Codex", title: "Far", there: () => mini } : undefined,
+        begin: async (_, { agent, message }) => {
+          did!.push(`begin on Mini ${agent.id} ${message}`);
+          return "far";
+        },
+        send: async (id, text) => {
+          did!.push(`send ${id} ${text}`);
+          return "idle";
+        },
+        hears: () => state.hears,
+        outcome: async () => ({ status: "idle", outcome: state.outcome }),
+      },
+    },
     consent: new Consent(),
     ask: (title) => {
       asked!.push(title);
@@ -154,4 +182,26 @@ test("work can be given elsewhere when the folder of the chat is gone", async ()
   const { call, places } = setup(["once"], 0, { cwd: "/nowhere/at/all" });
   await call("start_chat", { agent: "codex", message: "one", title: "Look", folder: tmpdir() });
   expect([...places]).toEqual([tmpdir()]);
+});
+
+test("on another computer a chat is asked for too, and what is allowed for it is not for here", async () => {
+  const { call, did, asked } = setup(["always", "no"]);
+  const far = { computer: "Mini", agent: "codex", title: "Look" };
+  for (const message of ["one", "two"]) await call("start_chat", { ...far, message });
+  await call("start_chat", { agent: "codex", message: "three", title: "Look" });
+  expect(asked).toEqual(["Start a chat with Codex on Mini", "Start a chat with Codex"]);
+  expect(did).toEqual(["opened", "begin on Mini codex one", "opened", "begin on Mini codex two"]);
+  expect(await call("start_chat", { ...far, agent: "claude", message: "four" })).toContain("There are Codex");
+});
+
+test("one there is written to and waited for by its id alone", async () => {
+  const { call, did, asked, state } = setup(["no"]);
+  await call("send_to_chat", { chat: "far", message: "one" });
+  state.isAlone = true;
+  await call("send_to_chat", { chat: "far", message: "two" });
+  expect(asked).toEqual(["Let two chats go on"]);
+  expect(did).toEqual(["opened", "send far one", "opened"]);
+  Object.assign(state, { hears: true, outcome: { how: "done", text: "all fine" } });
+  expect(await call("wait_for_chat", { chat: "far" })).not.toContain("all fine");
+  expect(await call("wait_for_chat", { chat: "far", script: true })).toContain("all fine");
 });

@@ -61,6 +61,9 @@ type AgentRecord = {
 /** A Veynode that writes something an older one would misread or lose has to raise it. */
 const VERSION = 3;
 
+/** A chat on another computer, `device`. `waits`: this one is to hear how its work comes out. */
+export type FarChat = { chat: string; device: string; agent: string; title: string; waits?: true | undefined };
+
 /** What is kept of a session besides its log. */
 export type SessionRecord = AgentRecord & {
   version?: number;
@@ -91,6 +94,8 @@ export type SessionRecord = AgentRecord & {
   linked?: string[];
   /** Those that wait to hear when it is done. */
   askers?: string[] | undefined;
+  /** What its agent has begun on other computers. */
+  farChats?: FarChat[] | undefined;
   /** Another chat began it, and the person has written in it since. */
   joined?: true | undefined;
   /** The last entry of its log when they heard of it, while something it had left running went on. */

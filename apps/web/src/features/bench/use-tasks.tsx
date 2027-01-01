@@ -1,14 +1,15 @@
-import type { GoalAction, PlaceInRow, Task } from "@veynode/chat"
+import type { GoalAction, PlaceInRow, Task, Terminals } from "@veynode/chat"
 import { SUBAGENT_TABS_SINCE, TASK_DETAILS_SINCE } from "@veynode/protocol"
 import { atom } from "jotai"
 import { useCallback, useMemo } from "react"
 
 import { sameList } from "../../data/by-frame"
 import { useAnySession, useOfNodes, usePlace } from "../../data/node"
+import { useOfSession } from "../../data/use-session"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { tell } from "../../shell/tell"
-import { useOpenTab } from "./use-tabs"
+import { useBringTab, useOpenTab } from "./use-tabs"
 
 /** An item in the talk of a session, by its id, or a `place` in its row: see `MessageList`. */
 export type ShownItem = { sessionId: string; id: string; place?: PlaceInRow | undefined }
@@ -76,6 +77,20 @@ export function useOpenSubagent(sessionId: string) {
   )
   return view.status === "online" && view.protocol >= SUBAGENT_TABS_SINCE ? open : undefined
 }
+
+/** The terminals that the agent of a chat has of its own, and the way to their tabs: as of `useOpenSubagent`. */
+export function useAgentTerminals(sessionId: string): Terminals {
+  const beside = useAnySession(sessionId)?.parentSessionId ?? sessionId
+  const bring = useBringTab(beside)
+  const { tabs } = useOfSession(beside, (view) => view.state.bench)
+  // The compiler keeps the list as it is until there is another tab, and with it the lines of the talk.
+  const ids = tabs
+    .filter((tab) => tab.kind === "far_terminal" || (tab.kind === "terminal" && tab.runs))
+    .map(idOf)
+    .join()
+  return useMemo(() => ({ ids: ids.split(","), open: (tab) => bring()(tab) }), [ids, bring])
+}
+const idOf = ({ id }: { id: string }) => id
 
 /** The chats that the agent of this one began and that are at work, as tasks beside its own. */
 export function useTaskChats(sessionId: string): Task[] {

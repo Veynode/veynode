@@ -1,4 +1,4 @@
-import { mediaType } from "@veynode/protocol";
+import { mediaType, withShownLines } from "@veynode/protocol";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +11,7 @@ import { define, type OwnTool, words } from "./tool";
 
 export const SHOW_RESULT = "show_result";
 
-export const SHOW_INSTRUCTIONS = `What the person asked for and can be looked at or listened to, show with \
+export const SHOW_INSTRUCTIONS = `What the person asked for and can be looked at, show with \
 show_result, and do not only say where it is: the one that matters.`;
 
 /** In the talk a picture stands as it is, and is in the log. A larger one, or one that is no photo or drawing, has a card. */
@@ -40,10 +40,16 @@ export function showTool(folder: string): OwnTool {
         .max(4000)
         .optional()
         .describe("Of a web page, also one at localhost of this computer"),
+      lines: z
+        .string()
+        .regex(/^[1-9]\d{0,6}(-[1-9]\d{0,6})?$/, "Such as 12 or 12-20")
+        .optional()
+        .describe("Of a text, those it opens at and points to: 12 or 12-20"),
       title: words(80).optional().describe("What it is, in a few words of the person's language"),
     }),
-    run: async ({ file, url, title }) => {
+    run: async ({ file, url, lines, title }) => {
       if ((file === undefined) === (url === undefined)) throw new Error("Give either a file or a url");
+      if (lines !== undefined && file === undefined) throw new Error("Only a file has lines");
       if (url !== undefined) return [{ type: "resource_link", uri: url, name: title ?? new URL(url).host }, said(HOW)];
       const path = resolve(folder, plainPath(file!).replace(/^~(?=\/)/, homedir()));
       if (isElsewhere(path)) throw new Error("This is on another computer. Copy it here first");
@@ -61,6 +67,8 @@ export function showTool(folder: string): OwnTool {
         );
       if (found.kind === "picture" && DRAWN.includes(found.mimeType) && found.data.length <= (MOST_PICTURE * 4) / 3)
         return [{ type: "image", data: found.data, mimeType: found.mimeType }, said("The person sees it")];
+      if (lines !== undefined && found.kind !== "text") throw new Error("Only a text has lines");
+      const [first = 0, last = first] = lines?.split("-").map(Number) ?? [];
       const size = plays && "bytes" in found ? found.bytes : undefined;
       return [
         {
@@ -69,6 +77,7 @@ export function showTool(folder: string): OwnTool {
           name: basename(path),
           ...(title !== undefined && { title }),
           ...(size !== undefined && { size }),
+          ...(first > 0 && withShownLines([Math.min(first, last), Math.max(first, last)])),
         },
         said(HOW),
       ];

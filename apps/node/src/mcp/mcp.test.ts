@@ -943,7 +943,7 @@ test("an App of Veynode's own needs no question, works only in the chat's folder
 });
 
 test("an agent has the tabs beside its own session", async () => {
-  const { ask, turn } = await browser();
+  const { ask, entry, turn } = await browser();
   const { id: sessionId } = await ask("session/create", { agent: "fake", config: {} });
   await ask("session/open", { sessionId, after: 0 });
   await ask("bench/open", { sessionId, kind: "details" });
@@ -951,6 +951,12 @@ test("an agent has the tabs beside its own session", async () => {
   expect(await turn(sessionId, "call list_tabs")).toMatchObject({
     result: { content: [{ text: '[{"id":"details","kind":"details"}]' }] },
   });
+  // Which one the person means is known from where they wrote.
+  await ask("session/prompt", {
+    ...{ sessionId, id: crypto.randomUUID(), front: "details" },
+    prompt: [{ type: "text", text: "call list_tabs" }],
+  });
+  await entry("update", (one) => JSON.stringify(one).includes("in_front"));
   expect(await refusal(ask("server/add", { name: "Veynode", config: { command: "x", env: {} } }))).toContain(
     "own server",
   );

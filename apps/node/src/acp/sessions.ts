@@ -35,7 +35,9 @@ import { Global } from "./global";
 import type { Told } from "./history";
 import type { KnownAgents } from "./known-agents";
 import { Letters } from "./letters";
-import { AgentSession, type Offer, type Start } from "./session";
+import { AgentSession, LONGEST_REPORT, type Offer, type Start } from "./session";
+import type { Work } from "../mcp/office";
+import { ChatsForOthers } from "./chats-for-others";
 import { signInItself } from "./own-sign-in";
 import { QuietSession } from "./quiet-session";
 import { searchChats } from "./search";
@@ -54,6 +56,8 @@ const TIDY_MS = 60 * 60_000;
 
 /** It takes a tenth of a second, unless something hangs. */
 const HOLDING_MS = 5000;
+
+const BEGAN = "It began this chat";
 
 /** An agent with more models than this has none that can be named. */
 const MOST_NAMED = 30;
@@ -83,6 +87,8 @@ function asLeft({ background, ...session }: Session): Session {
 export class Sessions {
   readonly #agents: KnownAgents;
   readonly #store: SessionStore;
+  /** For agents on the person's other computers. */
+  readonly forOthers: ChatsForOthers;
   readonly #around: Around;
   readonly #listener: SessionListener;
   /** What the agents still have of chats that were deleted here. */
@@ -126,6 +132,33 @@ export class Sessions {
       agentsOf,
       (agent) => agents.find(agent)?.name ?? agent,
     );
+    const begin = (
+      agent: string,
+      folder: string | undefined,
+      text: string,
+      { title, by, letter, reports, model, changes }: Work & { by: string; letter: string },
+    ) => {
+      const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
+      try {
+        const chat = this.withAgent(id);
+        chat.receive([text, letter], reports ? by : undefined);
+        chat.rename(title);
+      } catch (error) {
+        this.dropDraft(id);
+        throw error;
+      }
+      return id;
+    };
+    this.forOthers = new ChatsForOthers({
+      begin,
+      models: (agent) => this.#modelsOf(agent),
+      find: (id) => {
+        const chat = agentsOf().find(({ session, draft }) => session.id === id && !draft);
+        return chat && { chat, outcome: () => chat.outcome(LONGEST_REPORT) };
+      },
+      isHere: (id) => this.find(id) !== undefined,
+      isOpen: () => around.config.get().remoteCommands,
+    });
     this.#around = {
       ...around,
       listener: this.#listener,
@@ -139,17 +172,9 @@ export class Sessions {
         models: (agent) => this.#modelsOf(agent),
         outcome: (id, most) => this.withAgent(id).outcome(most),
         named: () => this.namedAgents(),
-        begin: (agent, folder, text, { title, by, reports, model, changes }) => {
-          const { id } = this.create(agent, folder, [], { startedBy: by }, { model, changes });
-          try {
-            const chat = this.withAgent(id);
-            chat.receive([text, letters.letter("began", by, "It began this chat")], reports ? by : undefined);
-            chat.rename(title);
-            letters.link(by, id);
-          } catch (error) {
-            this.dropDraft(id);
-            throw error;
-          }
+        begin: (agent, folder, text, { by, ...work }) => {
+          const id = begin(agent, folder, text, { ...work, by, letter: letters.letter("began", by, BEGAN) });
+          letters.link(by, id);
           return id;
         },
       },
@@ -214,7 +239,7 @@ export class Sessions {
       void terminals.keep([this.global, ...this.#sessions.values()].flatMap((session) => session.terminals.ids));
     this.#tidying = setInterval(() => agentsOf().forEach((one) => one.tidyTabs()), TIDY_MS).unref();
     // The node stopped while they worked for another.
-    setTimeout(() => agentsOf().forEach((one) => one.reportBack()), APART_MS).unref();
+    setTimeout(() => agentsOf().forEach((one) => (one.reportBack(), one.hearFromAfar())), APART_MS).unref();
     // Those from before a chat said what was said in it last.
     const silent = [...this.#sessions.values()]
       .filter((one) => one instanceof AgentSession)
@@ -1268,7 +1293,7 @@ export class Sessions {
     const session = id === undefined ? undefined : this.#sessions.get(id);
     if (!session?.draft) return;
     this.#sessions.delete(session.session.id);
-    session.terminals.endAll();
+    session.endTabs();
     session.end();
     this.#store.remove(session.session.id);
   }
@@ -1287,7 +1312,7 @@ export class Sessions {
     if (session === this.global) throw new Error("Tabs cannot be removed");
     this.#sessions.delete(id);
     if (session instanceof AgentSession) session.reportGone();
-    session.terminals.endAll();
+    session.endTabs();
     for (const tab of session.bench.all) if (tab.kind === "web") this.#around.web.gone(tab.id);
     session.end();
     this.#store.remove(id);
@@ -1298,6 +1323,8 @@ export class Sessions {
     const { full, parentSessionId = "" } = session.session;
     const host = this.#sessions.get(parentSessionId);
     if (!host) return;
+    const isIts = (tab: BenchTab) => (tab.kind === "terminal" || tab.kind === "far_terminal") && tab.chat === id;
+    host.bench.close(host.bench.state.tabs.filter(isIts).map((tab) => tab.id));
     for (const tab of host.bench.all)
       if (
         (full && tab.kind === "chat" && tab.sessionId === id) ||

@@ -1,5 +1,15 @@
-import type { DesktopApp, McpServerInfo, Params, Results, ScreenAnswer } from "@veynode/protocol";
+import type {
+  ChatOutcome,
+  DesktopApp,
+  McpServerInfo,
+  Params,
+  Results,
+  ScreenAnswer,
+  SessionStatus,
+} from "@veynode/protocol";
 
+import type { OwnCommands } from "../bench/own-commands";
+import type { Files } from "./copy-tool";
 import type { SystemSettings } from "./permit";
 
 /** What agents here can use there. `isOld`: it may have something else by now. */
@@ -37,6 +47,31 @@ export type OtherComputer = {
   callServer: (params: Omit<Params<"server/call">, "call">, signal?: AbortSignal) => Promise<Results["server/call"]>;
   /** The work of that session's agent is over for now. It is told only if it holds off its sleep for that. */
   rest: (sessionId: string) => void;
+  /**
+   * For an agent here, in terminals of its own there. `isOpen`: whether the person lets agents here run any, and `open`
+   * does that: only for a yes of theirs to just that.
+   */
+  commands: {
+    isOpen: () => Promise<boolean>;
+    open: () => Promise<void>;
+    /** For the agent of that session. */
+    of: (sessionId: string) => Pick<OwnCommands, "start" | "use">;
+    /** The tab of one was closed. It is told if it can be reached. */
+    end: (sessionId: string, terminal: string) => void;
+  };
+  /** For an agent here that gives work to one there, which needs the same to be open. */
+  chats: {
+    /** Those that are installed there. */
+    agents: () => Promise<{ id: string; name: string }[]>;
+    /** The id of the new one. */
+    begin: (params: Omit<Params<"chat/begin">, "call">) => Promise<string>;
+    send: (params: Omit<Params<"chat/send">, "call">) => Promise<SessionStatus>;
+    /** `gone`: that computer says that there is no such chat any more. */
+    outcome: (params: Params<"chat/outcome">) => Promise<ChatOutcome | { gone: string }>;
+    /** It is told if it can be reached. */
+    stop: (params: Params<"chat/stop">) => void;
+  };
+  files: Files;
   /** The agent of that session has ended, and what a server there kept for it can go. */
   letGo: (sessionId: string) => void;
 };

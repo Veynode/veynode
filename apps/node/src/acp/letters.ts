@@ -1,5 +1,7 @@
 import { type Letter, type Session, writeLetter } from "@veynode/protocol";
 
+import type { Outcome } from "../mcp/office";
+
 /** So many go to and fro between two chats before the person is asked whether they should go on. */
 const MOST_ALONE = 10;
 
@@ -56,10 +58,15 @@ export class Letters {
   /** `reports`: whoever writes hears when the other one is done. Not one that was asked itself: that would never end. */
   send(from: string, to: string, text: string, reports: boolean): void {
     const wants = reports && !this.#get(from).askers.includes(to);
-    const pair = pairOf(from, to);
     const { goneTo } = this.#get(to);
     if (goneTo !== undefined) throw new Error(`This chat goes on ${goneTo} now. Nobody reads it here`);
     this.#get(to).receive(this.letter("message", from, text), wants ? from : undefined);
+    this.wrote(from, to);
+  }
+
+  /** One more without a word of the person's. Also to a chat on another computer. */
+  wrote(from: string, to: string): void {
+    const pair = pairOf(from, to);
     this.#alone.set(pair, (this.#alone.get(pair) ?? 0) + 1);
   }
 
@@ -125,6 +132,12 @@ export class Letters {
     if (!chat) throw new Error("This chat does not exist any more");
     return chat;
   }
+}
+
+/** What those who asked for its work hear of how it came out. */
+export function wordsOn({ how, text }: Outcome): string {
+  if (how !== "stopped") return text ?? "It ended without a word. read_chat has how far it came";
+  return `The person has stopped it.${text === undefined ? "" : ` Before that it said:\n${text}`}`;
 }
 
 const isBegunBy = (id: string, { session }: Correspondent): boolean =>

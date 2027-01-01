@@ -22,7 +22,7 @@ gh workflow run release.yml -R Veynode/veynode -f for="Everybody (npm latest)" -
 
 Whatever is ticked, one approval is enough: **Review deployments** is there half a minute after the start, and what is approved then goes out by itself, in the right order, once all before it went well. When a check fails, nobody gets anything. Approve before that or after, as you like.
 
-Before the push run `bun run speed` on your own computer: it opens chats of a made-up computer as a finger does, on a phone made slower, goes back, and lets an agent write, in about a minute. It fails when one of these draws more than it may (`MOST` in [speed.ts](apps/website/demo/speed.ts)) and names what was drawn most; `bun run speed <commit>` measures another version to compare with. The milliseconds are only told: they differ too much from one run to the next. No workflow runs it.
+Before the push run `bun run speed` on your own computer: it opens chats of a made-up computer as a finger does, on a phone made slower, goes back, lets an agent write and sends a message, in about a minute and a half. It fails when one of these draws more than it may (`MOST` in [speed.ts](apps/website/demo/speed.ts)) and names what was drawn most; `bun run speed <commit>` measures another version to compare with. The milliseconds are only told: they differ too much from one run to the next. No workflow runs it.
 
 The checks that ran when the commit was pushed, on Linux and on a Mac, count, so push first, and start the release when you like: it waits for them. The website or the app alone take about a minute then. So does the program take a few, unless its runtime is a new one (below): that is built first, and npm then takes minutes to show it. With Prepare before, nobody waits for that.
 

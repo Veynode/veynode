@@ -63,10 +63,7 @@ function SidebarProvider({
       <div
         data-slot="sidebar-wrapper"
         style={style}
-        className={cn(
-          "group/sidebar-wrapper flex min-h-[var(--stack-window,100svh)] w-full has-data-[variant=inset]:bg-sidebar",
-          className,
-        )}
+        className={cn("group/sidebar-wrapper flex min-h-[var(--stack-window,100svh)] w-full", className)}
         {...props}
       >
         {children}

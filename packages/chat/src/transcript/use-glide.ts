@@ -7,18 +7,22 @@ const GLIDE_MS = duration.glide * 1000
 
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
+/** The frame that draws what was sent takes long, and its time would be missing from the way: it goes off in the one after. */
+export const SENT_IN = 2
+
 /**
- * It begins with the next frame, or with the one that is being made (`inFrame`). Left to itself, Safari begins each
- * animation when it likes, and two that are made for the same thing come apart.
+ * It begins `inFrames` from now: with the next one, or with the one that is being made (0). Left to itself, Safari begins
+ * each animation when it likes, and two that are made for the same thing come apart.
  */
-export function animate(el: Element, frames: Keyframe[], { ms, inFrame = false }: { ms: number; inFrame?: boolean }) {
+export function animate(el: Element, frames: Keyframe[], { ms, inFrames = 1 }: { ms: number; inFrames?: number }) {
   const animation = el.animate(frames, ms)
   animation.pause()
-  const begin = () => {
-    if (animation.playState === "paused") animation.startTime = document.timeline.currentTime
+  const begin = (left: number) => {
+    if (animation.playState !== "paused") return
+    if (left > 0) requestAnimationFrame(() => begin(left - 1))
+    else animation.startTime = document.timeline.currentTime
   }
-  if (inFrame) begin()
-  else requestAnimationFrame(begin)
+  begin(inFrames)
   return animation
 }
 
@@ -58,7 +62,7 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
        * `rests`: what grew is above `low`, which stays where it is on the screen. `grows`: it is an answer that is being
        * written, line after line. `lasts`: so many ms, as something else that goes along.
        */
-      by(px: number, most: number, { rests = false, inFrame = false, grows = false, lasts = GLIDE_MS } = {}) {
+      by(px: number, most: number, { rests = false, inFrames = 1, grows = false, lasts = GLIDE_MS } = {}) {
         const el = content.current
         if (!el || still()) return
         const lowLeft = leftOf(low.current)
@@ -77,7 +81,7 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
             const animation = animate(what, slide(`0 ${by}px`, curve(easing)), {
               ms,
               // One that goes on does so from where it is in this frame, or it would stop for one.
-              inFrame: inFrame || steady !== undefined,
+              inFrames: steady === undefined ? inFrames : 0,
             })
             running.current.push(animation)
             if (what === el) glide = { animation, from, ms, curve: easing, was }
@@ -142,13 +146,13 @@ export const slide = (from: string, easing: string): Keyframe[] => [{ translate:
 const POP = curve(ease.spring)
 
 /** A reply grows out of its speaker's lower corner, and is opaque before it has its size. */
-export function grow(row: Element, inFrame: boolean) {
+export function grow(row: Element, inFrames: number) {
   const message = row.querySelector<HTMLElement>('[data-slot="message"]')
   if (!message || still()) return
   message.style.transformOrigin = "0 100%"
   const small = { opacity: 0, translate: "0 8px", scale: "0.94", easing: POP }
   animate(message, [small, { opacity: 1, offset: 0.6, easing: POP }, { opacity: 1, translate: "0 0", scale: "1" }], {
     ms: duration.pop * 1000,
-    inFrame,
+    inFrames,
   })
 }

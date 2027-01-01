@@ -151,7 +151,7 @@ function WideFrame({
         // `h-full`, not a screen height: the view gives the keyboard its room, and this follows.
         <SidebarProvider
           ref={frame}
-          className="relative h-full min-h-0"
+          className="relative h-full min-h-0 bg-sidebar"
           data-over={isOver ? "" : undefined}
           open={open}
           onOpenChange={onOpenChange}

@@ -26,7 +26,7 @@ import { useChatRoom } from "../room/context"
 import { FromWaiting } from "./FromWaiting"
 import { giveScreenful, HeldRoom } from "./HeldRoom"
 import { type Glide, holdBack, lift } from "./lift"
-import { grow, leftOf, useGlide } from "./use-glide"
+import { grow, leftOf, SENT_IN, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { completedSince, type Reply, type Seen, seenIn, newsSince } from "./news"
 import { ScrollToEnd } from "./ScrollToEnd"
@@ -47,6 +47,9 @@ export type ListRow = {
   /** It is about to go. */
   goes?: boolean | undefined
 }
+
+/** As the list has it. `touched`: it keeps something, and is as high as it is. `asked`: what it asks the reader. */
+type Item<T extends ListRow> = T & { touched: boolean; asked: string | undefined }
 
 /**
  * A message that has just come. What was sent is shown wherever the reader is, and rises out of the composer. What
@@ -90,7 +93,7 @@ export type Quoting = {
 
 export type MessageListProps<T extends ListRow, S extends Samples> = ReadingPlace & {
   rows: T[]
-  /** Draws one. */
+  /** Draws one. Keep it the same function while it draws the same. */
   children: (row: T) => ReactNode
   samples: S
   /** How high a row is, with the space before it. Undefined for one that is drawn to know. */
@@ -219,14 +222,32 @@ export function MessageList<T extends ListRow, S extends Samples>({
     }
   }
   const request = asks?.id
+  // A row that is as it was stays the same object, or each of them would be drawn again with every message.
+  const [made] = useState(() => new WeakMap<T, Item<T>>())
   const items = useMemo(
     () =>
-      rows.map((row) => ({
-        ...row,
-        touched: touched.has(row.id),
-        asked: row.id === question ? request : undefined,
-      })),
-    [rows, touched, question, request],
+      rows.map((row) => {
+        const isTouched = touched.has(row.id)
+        const isAsked = row.id === question ? request : undefined
+        const before = made.get(row)
+        if (before?.touched === isTouched && before.asked === isAsked) return before
+        const item = { ...row, touched: isTouched, asked: isAsked }
+        made.set(row, item)
+        return item
+      }),
+    [rows, touched, question, request, made],
+  )
+  // By hand, as the React Compiler leaves this component as it is: another function draws every row again.
+  const drawRow = useCallback(
+    (row: Item<T>) => (
+      <KeptContext value={keptOf(row.id)}>
+        <div data-row={row.id} data-joins={row.joins} data-goes={row.goes} style={{ paddingTop: row.above }}>
+          {children(row)}
+          {row.asked && <Foot key={row.asked} area={area} covered={end} onSight={setSeesAsked} />}
+        </div>
+      </KeptContext>
+    ),
+    [children, keptOf],
   )
   const first = rows[0]?.id
   /** The first row there was when the ones before it were asked for. */
@@ -370,7 +391,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
             top === undefined || from === undefined
               ? undefined
               : wayMs(from - view.getBoundingClientRect().top - top, duration.glide)
-          glide.by(px, view.clientHeight, { lasts })
+          glide.by(px, view.clientHeight, { lasts, inFrames: SENT_IN })
           if (lasts !== undefined) up = { px: glide.left(), ms: lasts }
         },
       })
@@ -386,8 +407,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
         room?.land()
         const px = view.scrollTop - before
         // Not from far away: there it was just at the end.
-        // Else it begins with this frame, as what rises out of the composer does.
-        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrame: true, lasts: up?.ms })
+        // Else it begins with the next frame, as what rises out of the composer does.
+        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrames: SENT_IN - 1, lasts: up?.ms })
       })
     }
     /** Returns those that are not drawn. */
@@ -397,9 +418,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
       const drawn = new Map([...view.querySelectorAll<HTMLElement>("[data-row]")].map((row) => [row.dataset.row, row]))
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
-        if (row && how === "received") grow(row, inFrame)
+        if (row && how === "received") grow(row, inFrame ? 0 : 1)
         else if (row && room?.editor.current) {
-          const ms = lift(row, room.editor.current, left, inFrame, up)
+          const ms = lift(row, room.editor.current, left, inFrame ? SENT_IN - 1 : SENT_IN, up)
           endHold.current?.()
           // Not one that waits: what the agent is writing above it goes on.
           endHold.current =
@@ -501,14 +522,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
               defaultPosition={defaultPosition}
               onPositionChange={(position) => onPositionChange?.(position && { ...position, seen })}
             >
-              {(row) => (
-                <KeptContext value={keptOf(row.id)}>
-                  <div data-row={row.id} data-joins={row.joins} data-goes={row.goes} style={{ paddingTop: row.above }}>
-                    {children(row)}
-                    {row.asked && <Foot key={row.asked} area={area} covered={end} onSight={setSeesAsked} />}
-                  </div>
-                </KeptContext>
-              )}
+              {drawRow}
             </VirtualList>
             {after}
             <div ref={low}>{foot}</div>

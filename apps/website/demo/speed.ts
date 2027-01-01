@@ -1,5 +1,5 @@
 /**
- * Measures how the web app opens chats, goes back and shows what an agent writes, on a phone made slower:
+ * Measures how the web app opens chats, goes back, shows what an agent writes and sends, on a phone made slower:
  * `bun run speed [commit]`, without one what is in the folder now. It fails when something is drawn more often than it
  * may be (`MOST`); the times are only told, since they depend on the computer and on what else it does.
  *
@@ -31,7 +31,7 @@ const BROWSERS = [
   ),
 ];
 
-type Scene = "open" | "back" | "again" | "another" | "writing";
+type Scene = "open" | "back" | "again" | "another" | "writing" | "sending";
 type Count = { commits: number; components: number };
 type Result = Count & { longest: number; wait: number; byName: Record<string, number> };
 
@@ -44,7 +44,8 @@ const MOST: Record<Scene, Count> = {
   back: { commits: 9, components: 300 },
   again: { commits: 29, components: 1350 },
   another: { commits: 33, components: 1500 },
-  writing: { commits: 80, components: 2100 },
+  writing: { commits: 80, components: 1300 },
+  sending: { commits: 60, components: 1300 },
 };
 
 const folder = mkdtempSync(join(tmpdir(), "veynode-speed-"));
@@ -179,6 +180,7 @@ async function until(page: Page, isSo: string) {
 const row = (id: string) => `[...page.querySelectorAll('a[href*="/s/${id}"]')].find((a)=>a.checkVisibility())`;
 const chat = (id: string) => `page.querySelector('[data-chat="${id}"]')`;
 const BACK = `[...page.querySelectorAll('button[aria-label="Back"]')].findLast((b)=>b.checkVisibility())`;
+const inComposer = (id: string, part: string) => `${chat(id)}.querySelector('[data-slot="composer-${part}"]')`;
 /** Some of it is on the screen, with its rows. Where the browser moves it, this says where it is just then. */
 const isSeen = (id: string) =>
   `((c)=>!!c&&!!c.querySelector("[data-row]")&&c.checkVisibility({visibilityProperty:true,opacityProperty:true})&&c.getBoundingClientRect().left<app.innerWidth-1)(${chat(id)})`;
@@ -237,6 +239,16 @@ async function round(page: Page, address: string): Promise<Record<Scene, Result>
     // On the words themselves, which do nothing: only how soon a frame comes after it.
     return press(page, chat("long-b"), "true");
   });
+  // In the other one, whose agent is idle: the message rises, and the answer begins.
+  await press(page, BACK, isGoing("long-b"));
+  await Bun.sleep(WATCH_MS);
+  await press(page, row("long-a"), isSeen("long-a"));
+  await Bun.sleep(WATCH_MS);
+  await press(page, inComposer("long-a", "editor"), "true");
+  await Bun.sleep(600);
+  await send("Input.insertText", { text: "Please look at the times again" });
+  await Bun.sleep(600);
+  await scene("sending", () => press(page, inComposer("long-a", "send"), "true"));
   return results;
 }
 

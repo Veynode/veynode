@@ -26,7 +26,7 @@ const HELD = 0.35
  * A sent message comes out of the composer: the words rise from where they stood, and each picture and card from its own
  * place there. A picture grows from its small one. All of it goes in an arc: over to its side first, and then up. The further that is, the longer it takes.
  */
-export function lift(row: Element, words: Element, left: Leaving | undefined, inFrame: boolean, glide?: Glide) {
+export function lift(row: Element, words: Element, left: Leaving | undefined, inFrames: number, glide?: Glide) {
   const content = row.querySelector('[data-slot="message-content"]')
   if (!content || still()) return
   const bubble = content.querySelector('[data-slot="bubble"]')
@@ -51,7 +51,7 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
   /** What nobody knows the place of goes with the words. */
   const rest: Element[] = bubble ? [[...content.children].find((part) => isIn(bubble, part)) ?? bubble] : []
   if (pictures.length === fromPictures.length)
-    for (const [i, tile] of pictures.entries()) flights.push(growing(tile, fromPictures[i]!, { ms, inFrame, px }))
+    for (const [i, tile] of pictures.entries()) flights.push(growing(tile, fromPictures[i]!, { ms, inFrames, px }))
   else rest.push(...pictures)
   if (cards.length === fromCards.length) {
     // They stand in another order in the talk: texts before files.
@@ -65,14 +65,14 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
         ),
         1,
       )
-      flights.push(moving(card, from!.box, { ms, inFrame, px }))
+      flights.push(moving(card, from!.box, { ms, inFrames, px }))
     }
   } else rest.push(...cards)
   const lines = [...notes]
   for (const card of all.filter((one) => !cards.includes(one))) {
     const i = lines.findIndex(({ name }) => name === cardName(card))
     const [note] = i < 0 ? [] : lines.splice(i, 1)
-    if (note) flights.push(unfolding(card, note, { ms, inFrame, px }))
+    if (note) flights.push(unfolding(card, note, { ms, inFrames, px }))
     else rest.push(card)
   }
   const first = bubble ?? rest.at(-1)
@@ -80,7 +80,7 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
     const to = first.getBoundingClientRect()
     const way = arc([from.left + 4 - to.left, from.top + from.height / 2 - (to.top + to.height / 2)], [0, 0], 0, px)
     for (const part of rest)
-      flights.push(() => animate(part, way, { ms: glide?.ms ?? wayMs(far, duration.pop), inFrame }))
+      flights.push(() => animate(part, way, { ms: glide?.ms ?? wayMs(far, duration.pop), inFrames }))
   }
   // Everything is measured before anything moves.
   for (const fly of flights) fly()
@@ -133,7 +133,7 @@ function arc([x, y]: Point, [toX, toY]: Point = [0, 0], grown = 0, px = 0): Keyf
   })
 }
 
-type Timing = { ms: number; inFrame: boolean; px: number }
+type Timing = { ms: number; inFrames: number; px: number }
 /** The talk goes up by `px` meanwhile, in the same time. */
 export type Glide = { px: number; ms: number }
 

@@ -43,7 +43,9 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
     const el = content.current
     if (!el) return
     const isGone = last.turn !== undefined && !has(last.turn)
-    if (still || isGone || (turn !== last.turn && isTooHigh(el, start.current, end.current))) hold(el, "")
+    // Asked only where it matters: the answer takes a layout of its own, just as the message was sent.
+    const mayGiveBack = turn !== last.turn && (by !== last.by || hasRoom(el))
+    if (still || isGone || (mayGiveBack && isTooHigh(el, start.current, end.current))) hold(el, "")
     // What is not in the list is gone by now, and the talk lower by it: as high as it was seen.
     else if (by && by !== last.by) hold(el, height.current ? `${height.current}px` : getComputedStyle(el).height)
   })
@@ -94,6 +96,8 @@ function hold(content: HTMLElement, minHeight: string) {
   content.style.minHeight = minHeight
   if (!minHeight) giveScreenful(content, undefined)
 }
+
+const hasRoom = (content: HTMLElement) => content.style.minHeight !== "" || content.dataset.screenful !== undefined
 
 /**
  * Room for a whole view after the first `above` px of the talk. By the height of the view in CSS, on the box around the

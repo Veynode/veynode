@@ -159,3 +159,26 @@ test("beside a frame nothing goes up: a finger in there moves the window too", (
   moved(62);
   expect(ups).toBe(1);
 });
+
+test("a window that iOS moves after a step back in the history is put back, and nothing goes up", () => {
+  setRoomAbove(1);
+  window.dispatchEvent(new Event("popstate"));
+  jest.advanceTimersByTime(500); // the finger that closed the dialog has long gone
+  moved(0);
+  jest.advanceTimersByTime(1500);
+  expect([ups, y]).toEqual([0, 1]);
+  moved(0);
+  expect(ups).toBe(1);
+});
+
+test("a move that iOS tells of just after the window was put back is no tap", () => {
+  setRoomAbove(1);
+  finger("touchstart", 1);
+  moved(0);
+  finger("touchend", 0);
+  while (y === 0) jest.advanceTimersByTime(10);
+  jest.advanceTimersByTime(40);
+  moved(0);
+  jest.advanceTimersByTime(1500);
+  expect([ups, y]).toEqual([0, 1]);
+});

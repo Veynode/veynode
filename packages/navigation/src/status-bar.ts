@@ -50,6 +50,8 @@ const AGAIN = 500;
 /** Right after a touch, or as a field gets the focus or loses it, it is the page that has the window moved. */
 const AFTER_TOUCH = 300;
 const AFTER_FOCUS = 700;
+/** After a step in the history iOS may put the window where it was at that entry, some 200 to 400 ms later. */
+const AFTER_STEP = 700;
 /** So long after an iPad's window got another width iOS still moves it (up to 870 ms, measured on iPadOS 27.3). */
 const AFTER_WIDTH = 1500;
 
@@ -89,7 +91,12 @@ export function watchStatusBar(): () => void {
   let still: ReturnType<typeof setTimeout> | undefined;
   const backOnceStill = (): void => {
     clearTimeout(still);
-    still = setTimeout(() => (performance.now() < busy ? backOnceStill() : holdWindow()), AFTER_TOUCH);
+    still = setTimeout(() => {
+      if (performance.now() < busy) return backOnceStill();
+      holdWindow();
+      // iOS may still tell of the move before, or undo this one.
+      busy = performance.now() + AFTER_TOUCH;
+    }, AFTER_TOUCH);
   };
   /** Into full screen and out of it iOS moves an iPad's window too, and a `scroll` may come before the event of it. */
   const onFull = (): void => {
@@ -132,6 +139,9 @@ export function watchStatusBar(): () => void {
   const onFocus = (): void => {
     busy = Math.max(busy, performance.now() + AFTER_FOCUS);
   };
+  const onStep = (): void => {
+    busy = Math.max(busy, performance.now() + AFTER_STEP);
+  };
   // iOS takes no order while it scrolls: put back then, the page would be drawn somewhere else than it is.
   const onKey = (e: KeyboardEvent): void => {
     if (!e.defaultPrevented && scrollsWindow(e)) e.preventDefault();
@@ -143,6 +153,7 @@ export function watchStatusBar(): () => void {
   document.addEventListener("fullscreenchange", onFull);
   document.addEventListener("scrollend", onScrollEnd);
   window.addEventListener("keydown", onKey);
+  window.addEventListener("popstate", onStep);
   for (const name of touches) document.addEventListener(name, onTouch, { capture: true, passive: true });
   for (const name of focuses) document.addEventListener(name, onFocus);
   return () => {
@@ -153,6 +164,7 @@ export function watchStatusBar(): () => void {
     document.removeEventListener("fullscreenchange", onFull);
     document.removeEventListener("scrollend", onScrollEnd);
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("popstate", onStep);
     for (const name of touches) document.removeEventListener(name, onTouch, { capture: true });
     for (const name of focuses) document.removeEventListener(name, onFocus);
   };
@@ -208,8 +220,13 @@ function start(isUnderBars: boolean): () => void {
   document.documentElement.setAttribute(TAPS, "");
   const stop = watchStatusBar();
   if (!isUnderBars) setRoomAbove(1);
+  // A finger that slips as it taps moves the window by its 1px. Kept with the entry in the history, that would come back
+  // with each dialog or page that Back closes, and look like a tap. In a Safari tab bleed.ts sees to it.
+  const restoration = history.scrollRestoration;
+  if (!isUnderBars) history.scrollRestoration = "manual";
   return () => {
     stop();
+    if (!isUnderBars) history.scrollRestoration = restoration;
     document.documentElement.removeAttribute(TAPS);
     style.remove();
     if (!isUnderBars) setRoomAbove(0);

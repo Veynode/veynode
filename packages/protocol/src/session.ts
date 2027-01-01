@@ -515,6 +515,11 @@ type AnyTab =
       chat?: string;
     }
   /**
+   * A terminal or a web page of the person's own on another computer, which only the page connects to. `of` and `name`: as
+   * above. `tab`: the one there, in its Global, which says what it is called. The page closes that one with this one.
+   */
+  | { id: string; kind: "far"; of: string; name: string; is: "terminal" | "web"; tab: string }
+  /**
    * `path`: from the root of that computer. `brought`: from a session that may read it, so this one may too. `preview`:
    * the next file that is only looked at takes its place.
    */
@@ -585,7 +590,9 @@ export const canRun = ({ kind }: BenchTab): boolean =>
   kind !== "subagent" &&
   kind !== "files" &&
   kind !== "file" &&
-  kind !== "disk";
+  kind !== "disk" &&
+  // What goes on is in the tab on its computer, which counts there.
+  kind !== "far";
 
 /**
  * What runs beside a chat, for the pages that do not have it open: what its agent does in the background, and the tabs

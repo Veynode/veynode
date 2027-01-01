@@ -333,6 +333,7 @@ const KINDS: Record<BenchTab["kind"], string> = {
   chat: "Side chat",
   terminal: "Terminal",
   far_terminal: "Terminal",
+  far: "Tab",
 }
 
 /** What it is, and of a page where that is: only what its name does not say already. */

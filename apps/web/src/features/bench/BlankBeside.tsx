@@ -1,10 +1,10 @@
-import type { Session } from "@veynode/protocol"
+import { FAR_TABS_SINCE, type Session } from "@veynode/protocol"
 import type { ComponentProps } from "react"
 
 import { usePlace, usePlaces } from "../../data/node"
 import { placeKey, showsDesktop } from "../../data/nodes"
 import { BlankPage } from "./BlankPage"
-import { diskOf, offered, screenOf } from "./kinds"
+import { diskOf, farFrom, offered, screenOf } from "./kinds"
 import { appsFrom, offeredApps, placesBeside } from "./offered-apps"
 import { useAddChat } from "./use-add-chat"
 import { useMoreChats } from "./use-more-chats"
@@ -39,6 +39,7 @@ export function BlankBeside({ session, ...blank }: BlankBesideProps) {
       place: other,
       offers: [
         ...diskOf(other, { own: place, path: "" }),
+        ...(place.view.protocol >= FAR_TABS_SINCE ? farFrom(other) : []),
         ...(showsDesktop(other) && view.global ? [screenOf(view.global.session.id, name)] : []),
       ],
       // Without an agent there is no conversation they could belong to.

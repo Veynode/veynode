@@ -8,6 +8,7 @@ import { AppTab, OwnTab } from "./AppTab"
 import { ChatTab } from "./chat/ChatTab"
 import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
+import { FarTab } from "./FarTab"
 import { DetailsTab } from "./details/DetailsTab"
 import { PlanTab } from "./chat/PlanTab"
 import { SubagentTab } from "./chat/SubagentTab"
@@ -20,7 +21,6 @@ import { ownApps, type Tab } from "./look"
 import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
 import { BackToTerminal, PageToSignIn } from "./terminal/PageToSignIn"
-import { FarTerminalTab } from "./terminal/FarTerminalTab"
 import { TerminalTab } from "./terminal/TerminalTab"
 
 const WebTab = later(
@@ -72,7 +72,12 @@ const contents: { [K in BenchTab["kind"]]: (tab: Tab<K>, session: Session, fromA
       <TerminalTab key={tab.id} session={session} tab={tab} />
     </>
   ),
-  far_terminal: (tab) => <FarTerminalTab key={tab.id} tab={tab} />,
+  far_terminal: (tab, session, fromAbove) => (
+    <FarTab key={tab.id} tab={tab} chat={session} draw={(there, its) => contentOf(there, its, fromAbove)} />
+  ),
+  far: (tab, session, fromAbove) => (
+    <FarTab key={tab.id} tab={tab} chat={session} draw={(there, its) => contentOf(there, its, fromAbove)} />
+  ),
 }
 
 export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove): ReactNode =>
@@ -88,6 +93,7 @@ export type Offer = {
     | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
     | { kind: "own"; app: OwnApp }
     | { kind: "screen"; of: string; name: string }
+    | { kind: "far"; of: string; name: string; what: { kind: "terminal" | "web" } }
     | { kind: "disk"; path: string; of?: string | undefined }
   title: string
   sticker: StickerKind
@@ -119,6 +125,16 @@ const terminal: Offer = {
 
 /** The screen of another computer beside a chat. `of`: its Global. */
 export const screenOf = (of: string, name: string): Offer => ({ ...desktop, what: { kind: "screen", of, name } })
+
+/** What runs on another computer, beside a chat. `place`: that one, which has said what its Global is. */
+export function farFrom({ name, view: { global, webEngines } }: Place): Offer[] {
+  if (!global) return []
+  const of = global.session.id
+  return [terminal, ...(webEngines === undefined ? [] : [web])].map((offer) => ({
+    ...offer,
+    what: { kind: "far", of, name, what: { kind: offer === web ? "web" : "terminal" } },
+  }))
+}
 
 /**
  * The files of a whole computer, for the person only. `beside`: the chat's computer, where it is beside a chat, and the

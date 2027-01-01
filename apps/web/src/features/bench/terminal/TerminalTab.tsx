@@ -2,7 +2,7 @@ import type { MainTerminal, Session } from "@veynode/protocol"
 import { usePage, useStackState } from "@veynode/navigation/react"
 import { Button, Notice, SelectionBar, Spinner, toast } from "@veynode/ui"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react"
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useNode, usePlace } from "../../../data/node"
@@ -16,6 +16,7 @@ import { useTerminalTheme } from "../../../shell/editor-theme"
 import { terminalLook } from "../../../shell/terminal-look"
 import { useIsVisible } from "../../../shell/use-visible"
 import type { Terminal } from "../../../data/terminals"
+import { FarContext, useChatBeside } from "../far"
 import { paramOf } from "../tab-menu"
 import { useTalk } from "../use-talk"
 import { openOutside, useOpenLink } from "../links"
@@ -45,6 +46,8 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   const [control, setControl] = useState(false)
   const [selected, setSelected] = useState<Selected>()
   const talk = useTalk()
+  const chat = useChatBeside(session)
+  const named = useContext(FarContext)?.tab ?? tab.id
   const openLink = useOpenLink(session.id)
   const [error, setError] = useState<string>()
   const at = usePlace(session.id)
@@ -66,12 +69,12 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   useLayoutEffect(() => {
     const { transition, search } = navigator.getState()
     const { kind, from } = transition
-    const named = new URLSearchParams(search).get("tab")
+    const inFront = new URLSearchParams(search).get("tab")
     // The bench that is open beside the next session too is not what the person went there for. Nor is one that is
     // only there in another pane.
     const asked =
-      (main || isInGlobal || kind === "initial" || from.some(({ params }) => params.sessionId === session.id)) &&
-      (named === null || named === (isInGlobal ? paramOf(session.id, tab.id) : tab.id))
+      (main || isInGlobal || kind === "initial" || from.some(({ params }) => params.sessionId === chat.id)) &&
+      (inFront === null || inFront === (isInGlobal ? paramOf(session.id, tab.id) : named))
     let left = false
     let shown: Screen | undefined
     const show = async () => {
@@ -91,7 +94,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
       // Left before it was there: it counts among the few that are kept, too.
       else terminal.leave()
     }
-  }, [navigator, session.id, tab.id, terminal, main, isInGlobal])
+  }, [navigator, session.id, chat.id, tab.id, named, terminal, main, isInGlobal])
 
   // Nobody sees it. One that is covered stays so when the page is seen again.
   const isVisible = useIsVisible()
@@ -113,7 +116,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
     )
 
   const add = (from: Screen) => {
-    unsent.addSelection(session.id, { title: tab.title ?? "Terminal", text: from.selectedText })
+    unsent.addSelection(chat.id, { title: tab.title ?? "Terminal", text: from.selectedText })
     from.deselect()
     talk.show()
   }
@@ -152,7 +155,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
             // A mouse has two and three clicks for it.
             onMore={selected.isAll || !matchMedia("(pointer: coarse)").matches ? undefined : () => screen.selectMore()}
             // A session that is a terminal has nobody to tell.
-            onAdd={session.agent === undefined ? undefined : () => add(screen)}
+            onAdd={chat.agent === undefined ? undefined : () => add(screen)}
           />
         )}
         {/* Over it, as on a desktop: the terminal would get other rows for a moment. */}

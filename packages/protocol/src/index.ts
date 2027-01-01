@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 166;
+export const PROTOCOL_VERSION = 167;
 /** Since when an edit can also restore files from before the prompt. */
 export const RESTORE_FILES_SINCE = 162;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
@@ -189,3 +189,5 @@ export const TERMINAL_LOOKS_SINCE = 163;
 export const PINNED_APPS_SINCE = 164;
 /** Since then agents on the person's other computers can run commands on one that they have opened to that, and give work to chats there: `command/start`, `chat/begin`. */
 export const COMMANDS_SINCE = 166;
+/** Since then a terminal or a web page of another computer can be beside a chat: `bench/open` with `far`. */
+export const FAR_TABS_SINCE = 167;

@@ -13,7 +13,7 @@ import {
   SearchIcon,
   SmartphoneIcon,
 } from "lucide-react"
-import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type ReactElement, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { usePlace } from "../../../data/node"
 import { type Place, yoursAt } from "../../../data/nodes"
@@ -31,6 +31,7 @@ import { useHere } from "../../../shell/use-here"
 import { useKept } from "../../../shell/use-kept"
 import { useIsVisible } from "../../../shell/use-visible"
 import { openOutside, outsideName } from "../links"
+import { FarContext, useChatBeside } from "../far"
 import { bringHere, canBring } from "../localhost"
 import { paramOf } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"
@@ -197,8 +198,10 @@ function Shown({
   const [chosenDarkens, setDarkens] = useState<boolean>()
   const darkens = chosenDarkens ?? !isLocalAddress(url)
   const body = useRef<HTMLDivElement>(null)
+  const chat = useChatBeside(session)
+  const named = useContext(FarContext)?.tab ?? tab.id
   // A session that is a terminal has nobody to tell.
-  const hasAgent = session.agent !== undefined
+  const hasAgent = chat.agent !== undefined
 
   useEffect(() => {
     assign(page, { onWindow: (url) => open({ kind: "web", url, engine: tab.engine }) })
@@ -227,8 +230,8 @@ function Shown({
       return
     }
     // The bench can show more than one: the address names the one that is used.
-    const named = new URLSearchParams(search).get("tab")
-    if (named !== null && named !== tab.id && named !== paramOf(session.id, tab.id)) return
+    const inFront = new URLSearchParams(search).get("tab")
+    if (inFront !== null && inFront !== named && inFront !== paramOf(session.id, tab.id)) return
     if (command === "address") address.current?.focus()
     else page.reload()
   })
@@ -259,7 +262,7 @@ function Shown({
   }
   const picture = async () => {
     const made = await pictureOfPage(page, page.view().title || "page")
-    await unsent.addMade(session.id, made, body.current?.getBoundingClientRect())
+    await unsent.addMade(chat.id, made, body.current?.getBoundingClientRect())
     added()
   }
   const resize = (size: Size | undefined) => {
@@ -507,7 +510,7 @@ function Shown({
                 <Picking
                   page={page}
                   isHere={isHere}
-                  sessionId={session.id}
+                  sessionId={chat.id}
                   drawn={drawn}
                   onAdded={added}
                   onSent={() => {
@@ -526,7 +529,7 @@ function Shown({
                 onOpen={(url) => open({ kind: "web", url, engine: tab.engine })}
               />
               <SentNote
-                session={session}
+                session={chat}
                 tabId={tab.id}
                 page={page}
                 isAway={isPicking}

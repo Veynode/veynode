@@ -703,6 +703,16 @@ const requestSchemas = {
     z.object({ sessionId, kind: z.literal("desktop"), instead }),
     /** The screen of another computer, beside a chat. */
     z.object({ sessionId, kind: z.literal("screen"), of: sessionId, name: z.string().max(200), instead }),
+    /** See `BenchTab`. The page has opened `tab` on that computer before. Since `FAR_TABS_SINCE`. */
+    z.object({
+      sessionId,
+      kind: z.literal("far"),
+      of: sessionId,
+      name: z.string().max(200),
+      is: z.enum(["terminal", "web"]),
+      tab: z.string().min(1).max(200),
+      instead,
+    }),
     /**
      * `chosen`: the person found it in a `disk` tab, so it is read wherever it is. Since `BROWSES_SINCE`. `preview`: it
      * comes into the one tab of files that are only looked at, unless it has a tab. Asked for without, that tab is the

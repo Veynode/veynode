@@ -30,6 +30,7 @@ const KINDS: Record<BenchTab["kind"], true> = {
   chat: true,
   terminal: true,
   far_terminal: true,
+  far: true,
 }
 /** Not a kind that only a newer Veynode, on another computer, has. */
 export const isShown = (tab: BenchTab) =>

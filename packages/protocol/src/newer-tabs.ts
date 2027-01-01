@@ -4,7 +4,7 @@ import type { Bench, BenchTab } from "./session";
  * Tabs of a kind that came after others. A page from before cannot draw one, and nothing of the rest then: so they are
  * told beside `tabs`, where only a page looks that knows of `newer`, since 133. It has them back in their places.
  */
-const NEWER: ReadonlySet<string> = new Set<BenchTab["kind"]>(["disk", "plan", "subagent", "far_terminal"]);
+const NEWER: ReadonlySet<string> = new Set<BenchTab["kind"]>(["disk", "plan", "subagent", "far_terminal", "far"]);
 const isNewer = ({ kind }: BenchTab): boolean => NEWER.has(kind);
 
 export function setNewerApart(bench: Bench): Bench {

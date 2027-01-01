@@ -1,5 +1,6 @@
 import type { BenchTab } from "@veynode/protocol"
 
+import { nodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { tell } from "../../shell/tell"
 
@@ -15,4 +16,10 @@ export function closeTabs(all: Closing[]): void {
     ),
   )
   Promise.all(closed).catch(tell)
+  for (const tab of all.flatMap(({ tabs }) => tabs)) {
+    if (tab.kind !== "far") continue
+    const { node } = nodes.of(tab.of)
+    // Of a computer that is away it stays there, in Tabs.
+    if (node.has(tab.of)) node.closeTabs(tab.of, [tab.tab]).catch(() => {})
+  }
 }

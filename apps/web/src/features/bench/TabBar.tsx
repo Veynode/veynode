@@ -8,7 +8,7 @@ import { placeKey } from "../../data/nodes"
 import { opensAt } from "./disk/held"
 import { useOpenFiles } from "./disk/use-open-files"
 import { PhoneTitle } from "./grid/PhoneTitle"
-import { diskPlaceOf, titleOf } from "./look"
+import { diskPlaceOf, useTitles } from "./look"
 import { TabStrip } from "./TabStrip"
 
 /** Files that are let go over the tab of a folder go into that. Held there for a while they open it. */
@@ -43,6 +43,7 @@ export function TabBar({
 } & Omit<ComponentProps<typeof TabStrip>, "tabs" | "children">) {
   const phone = useMode() === "stack"
   const openFiles = useOpenFiles(about)
+  const titles = useTitles(tabs)
   // Without a tab the page itself is the blank one.
   const add = tabs.length > 0 && (
     <Button variant="ghost" size="icon" className="flex-none" aria-label="New tab" onClick={onNew}>
@@ -70,9 +71,9 @@ export function TabBar({
         ) : (
           <TabStrip
             {...strip}
-            tabs={tabs.map(({ key, sessionId, tab, count }) => ({
+            tabs={tabs.map(({ key, sessionId, tab, count }, at) => ({
               id: key,
-              title: titleOf(sessionId, tab),
+              title: titles[at]!,
               sessionId,
               tab,
               count,

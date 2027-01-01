@@ -889,6 +889,10 @@ export class Sessions {
       const { of, name, instead } = params;
       return bench.open({ id: `screen-${of}`, kind: "screen", of, name }, instead);
     }
+    if (params.kind === "far") {
+      const { of, name, is, tab, instead } = params;
+      return bench.open({ id: `far-${tab}`, kind: "far", of, name, is, tab }, instead);
+    }
     if (params.kind === "disk") {
       const { path, of, instead } = params;
       const tab = { id: `disk-${crypto.randomUUID()}`, kind: "disk", path, ...(of !== undefined && { of }) } as const;

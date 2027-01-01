@@ -198,6 +198,7 @@ export function veynodeServer(beside: Beside): OwnServer {
     if (tab.kind === "app" && of !== undefined)
       return { id, kind: tab.kind, title: tab.title, computer: nameOf(of) ?? "one that is gone" };
     if (tab.kind === "far_terminal") return { id, kind: "terminal", title: tab.title, computer: tab.name, yours: true };
+    if (tab.kind === "far") return { id, kind: tab.is, computer: tab.name };
     if (tab.kind === "terminal" && tab.runs) return { id, kind: tab.kind, title: tab.title, yours: true };
     return "title" in tab ? { id, kind: tab.kind, title: tab.title } : { id, kind: tab.kind };
   };

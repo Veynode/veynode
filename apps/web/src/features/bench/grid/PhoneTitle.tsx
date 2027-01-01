@@ -3,7 +3,7 @@ import { Button } from "@veynode/ui"
 import { type ReactNode, useRef } from "react"
 
 import { useAppNavigator } from "../../../navigation"
-import { TabIcon, titleOf } from "../look"
+import { TabIcon, useTitles } from "../look"
 import { TabCount } from "../TabCount"
 import { useChatsIn } from "../use-chats-in"
 import { lookNow } from "./sights"
@@ -46,6 +46,7 @@ export function PhoneTitle({
   const isTurned = useRef(false)
   const at = tabs.findIndex(({ key }) => key === active)
   const front = tabs[at]
+  const [title] = useTitles(front ? [front] : [])
   const chats = useChatsIn(about ?? "")
   const isAsked = chats.some(
     ({ id, status, takeover }) =>
@@ -74,11 +75,11 @@ export function PhoneTitle({
           <Button
             variant="ghost"
             className="max-w-full justify-start gap-2 px-2 font-medium select-none"
-            aria-label={`${titleOf(front.sessionId, front.tab)}, all tabs`}
+            aria-label={`${title}, all tabs`}
             onClick={() => !isTurned.current && openGrid()}
           >
             <TabIcon sessionId={front.sessionId} tab={front.tab} size={20} />
-            <span className="truncate">{titleOf(front.sessionId, front.tab)}</span>
+            <span className="truncate">{title}</span>
             {front.count ? (
               <span className="text-sm font-normal text-muted-foreground tabular-nums">{front.count}</span>
             ) : null}

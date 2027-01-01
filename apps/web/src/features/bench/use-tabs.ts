@@ -1,11 +1,10 @@
 import { useMutation } from "@tanstack/react-query"
 import { type BenchTab, canSend, type OwnApp, type Params } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useContext, useEffect, useMemo } from "react"
 
 import { nodes, usePlace } from "../../data/node"
 import { useOfSession } from "../../data/use-session"
-import { nodeMutation } from "../../data/queries"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
 import { useOpenTabThere } from "../../shell/server-sign-in"
@@ -14,6 +13,7 @@ import { type Beside, putBeside } from "./beside"
 import { writeInBlank } from "./blank-field"
 import { canBrowse } from "./disk/queries"
 import { closeTabs } from "./close-tabs"
+import { FarContext, type FarOpened, openFar, reopenFar } from "./far"
 import { keepFront, lastFrontOf } from "./front-tab"
 import { nextTab, placeAmongAll } from "./next-tab"
 import { usePoint } from "./pointed"
@@ -46,6 +46,7 @@ type Wanted =
   | { kind: "web"; url?: string | undefined; engine?: string | undefined; instead?: string | undefined }
   | { kind: "app"; appId: string; chat?: string | undefined }
   | { kind: "screen"; of: string; name: string; instead?: string | undefined }
+  | { kind: "far"; of: string; name: string; what: FarOpened["what"]; instead?: string | undefined }
   | { kind: "entry"; server: string; of?: string | undefined; tool: string; instead?: string | undefined }
   | { kind: "disk"; path: string; of?: string | undefined; instead?: string | undefined }
   | { kind: "file"; path: string; chosen?: true; preview?: true; instead?: string | undefined }
@@ -81,20 +82,28 @@ export function useBringTab(sessionId: string, unasked = false) {
  * may be gone by then, or show another chat. `opening`: what was asked for and is not there yet.
  */
 export function useOpeningTab(sessionId: string) {
+  const far = useContext(FarContext)
+  // What a page or a terminal of another computer opens comes beside the same chat, and not into the Tabs of that one.
+  const beside = far?.of === sessionId ? far : undefined
+  const openThere = useOpenTabThere()
   const { mutate, isPending, variables } = useMutation({
-    mutationFn: useOpenTabThere(),
-    onMutate: useBringTab(sessionId),
+    mutationFn: (params: Params<"bench/open"> | FarOpened) => ("what" in params ? openFar(params) : openThere(params)),
+    onMutate: useBringTab(beside?.chat.id ?? sessionId),
     onSuccess: (id, _params, bring) => bring(id),
   })
   const point = usePoint()
   const open = useCallback(
     (what: Wanted) => {
       if (what.kind === "file") point(sessionId, what.path)
-      mutate({ sessionId, ...what } as Params<"bench/open">)
+      if (beside && (what.kind === "web" || what.kind === "terminal")) {
+        const { chat, of, name } = beside
+        return mutate({ sessionId: chat.id, kind: "far", of, name, what })
+      }
+      mutate({ sessionId, ...what } as Params<"bench/open"> | FarOpened)
     },
-    [mutate, sessionId, point],
+    [mutate, sessionId, point, beside],
   )
-  return { open, opening: isPending ? variables : undefined }
+  return { open, opening: isPending && !("what" in variables) ? variables : undefined }
 }
 
 export const useOpenTab = (sessionId: string) => useOpeningTab(sessionId).open
@@ -216,7 +225,11 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const { open, opening } = useOpeningTab(sessionId)
   // As in `useOpeningTab`.
   const reopening = useMutation({
-    ...nodeMutation("bench/reopen", there),
+    mutationFn: async (params: Params<"bench/reopen">) => {
+      const id = await there.request("bench/reopen", params)
+      await reopenFar(there.tabsOf(sessionId).find((tab) => tab.id === id))
+      return id
+    },
     onMutate: bring,
     onSuccess: (id, _params, bring) => bring(id),
   })

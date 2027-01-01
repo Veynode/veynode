@@ -1,6 +1,7 @@
 import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon, serverOfKey } from "@veynode/protocol"
 import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
 
+import { sameList } from "../../data/by-frame"
 import { nodes, useOfNodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -52,6 +53,10 @@ const looks: {
   chat: { title: (tab) => tab.title, sticker: () => "newChat" },
   terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
   far_terminal: { title: (tab) => tab.title, sticker: () => "terminal" },
+  far: {
+    title: ({ is }) => (is === "web" ? "Browser" : "Terminal"),
+    sticker: ({ is }) => (is === "web" ? "globe" : "terminal"),
+  },
 }
 
 /** A computer that is newer than this page may have one of a kind that came later. */
@@ -65,6 +70,12 @@ const isInGlobal = ({ view }: Place, sessionId: string) => view.global?.session.
 export const diskPlaceOf = (sessionId: string, { of }: Tab<"disk">): Place | undefined =>
   of === undefined ? nodes.of(sessionId) : nodes.at(of)
 
+/** The tab on its own computer that one beside a chat leads to. Undefined: it is closed there, or nobody knows now. */
+function farOf({ of, tab }: Tab<"far">): BenchTab | undefined {
+  const { node, view } = nodes.of(of)
+  return node.has(of) ? view.global?.bench.tabs.find(({ id }) => id === tab) : undefined
+}
+
 export function titleOf(sessionId: string, tab: BenchTab): string {
   if (tab.kind === "desktop") {
     const place = nodes.of(sessionId)
@@ -73,6 +84,11 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
   if (tab.kind === "screen") {
     const place = nodes.of(tab.of)
     if (place.node.has(tab.of)) return place.name
+  }
+  if (tab.kind === "far") {
+    const there = farOf(tab)
+    const place = nodes.of(tab.of)
+    return `${lookOf(there ?? tab).title((there ?? tab) as never)} · ${place.node.has(tab.of) ? place.name : tab.name}`
   }
   if (tab.kind === "disk") {
     const place = diskPlaceOf(sessionId, tab)
@@ -90,6 +106,11 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
     if (place) return `${tab.title} · ${place.name}`
   }
   return lookOf(tab).title(tab as never)
+}
+
+/** What these are called now: a page or a terminal of another computer says that itself, and no tab here changes then. */
+export function useTitles(tabs: { sessionId: string; tab: BenchTab }[]): string[] {
+  return useOfNodes(() => tabs.map(({ sessionId, tab }) => titleOf(sessionId, tab)), sameList)
 }
 
 /** The colour of a tab's sticker, for what lies under it. */
@@ -117,6 +138,7 @@ export function TabIcon({ sessionId, tab, size }: { sessionId: string; tab: Benc
   if (tab.kind === "app") return <SessionAppIcon sessionId={sessionId} server={tab.server} size={size} />
   if (tab.kind === "desktop") return <DesktopIcon sessionId={sessionId} size={size} />
   if (tab.kind === "screen") return <ScreenIcon of={tab.of} size={size} />
+  if (tab.kind === "far") return <FarIcon tab={tab} size={size} />
   if (tab.kind === "chat") return <ChatIcon sessionId={sessionId} tab={tab} size={size} />
   // The page's own as soon as it is known, in the place of the globe.
   if (tab.kind === "web" && tab.icon) return <SiteIcon icon={tab.icon} size={size} />
@@ -154,6 +176,12 @@ function SiteIcon({ icon: { png, ink }, size }: { icon: PageIcon; size: number }
       style={{ width: size, height: size, padding: size / 10 }}
     />
   )
+}
+
+function FarIcon({ tab, size }: { tab: Tab<"far">; size: number }) {
+  const there = useOfNodes(() => farOf(tab))
+  if (there?.kind === "web" && there.icon) return <SiteIcon icon={there.icon} size={size} />
+  return <Sticker kind={tab.is === "web" ? "globe" : "terminal"} size={size} flat={false} />
 }
 
 function ScreenIcon({ of, size }: { of: string; size: number }) {

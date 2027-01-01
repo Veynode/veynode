@@ -765,6 +765,19 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   border-radius: var(--corner-dialog);
   box-shadow: var(--shadow-dialog);
 }
+/* What floats is white in the light. On a phone the cards of a page are too, so those on it take the grey of the page. */
+:root:not(.dark)
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="drawer-popup"],
+    [data-slot="panel"],
+    [data-slot="popover-content"],
+    [data-slot="tooltip-content"][data-card]
+  ) {
+  @variant max-md {
+    --surface: #f2f2f3;
+  }
+}
 /* In the dark what floats is lighter than a page, and so are the surfaces on it. The page behind goes darker. */
 .dark :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) {
   --surface: #2c2c30;

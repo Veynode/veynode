@@ -1,7 +1,7 @@
 import type { Pull, Session } from "@veynode/protocol"
 import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
 import { FolderIcon, GitBranchIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -34,6 +34,9 @@ export type SessionPreview = {
   pull: Pull | undefined
 }
 
+/** The row it was opened from, and where that was then: the card stays there, also when the row goes elsewhere. */
+type Target = { row: HTMLElement; id: string; anchor: { getBoundingClientRect: () => DOMRect } }
+
 function previewIdOf(row: HTMLElement | null): string | undefined {
   if (!row?.isConnected) return undefined
   if (row.closest("[data-lifted], [data-menu-open], [data-popup-open]")) return undefined
@@ -48,7 +51,7 @@ function previewIdOf(row: HTMLElement | null): string | undefined {
  * One shared card serves all rows so long session lists stay light.
  */
 export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPreview | undefined }) {
-  const [target, setTarget] = useState<{ row: HTMLElement; id: string }>()
+  const [target, setTarget] = useState<Target>()
   const [isOpen, setOpen] = useState(false)
 
   const card = useRef<HTMLDivElement>(null)
@@ -80,7 +83,8 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
     const show = (row: HTMLElement, id: string) => {
       stopWaiting()
       shown = row
-      setTarget({ row, id })
+      const rect = row.getBoundingClientRect()
+      setTarget({ row, id, anchor: { getBoundingClientRect: () => rect } })
       setOpen(true)
     }
 
@@ -210,7 +214,7 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
         data-card=""
         data-hover-card=""
         arrow={false}
-        anchor={connected?.row}
+        anchor={connected?.anchor}
         side="right"
         align="start"
         alignOffset={-8}
@@ -218,16 +222,39 @@ export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPr
         // The focus stays where the person writes.
         onMouseDown={(event) => event.preventDefault()}
       >
-        {preview && <PreviewBody preview={preview} isOpen={isShown} onGo={() => dismiss.current()} />}
+        {connected && preview && (
+          <PreviewBody target={connected} preview={preview} isOpen={isShown} onGo={() => dismiss.current()} />
+        )}
       </TooltipContent>
     </Tooltip>
   )
 }
 
-type BodyProps = { preview: SessionPreview; isOpen: boolean; onGo: () => void }
+/**
+ * Near the foot of the window the card is moved up by its height. What holds it keeps the greatest height it had since
+ * it was opened, so that a card that gets shorter, as when a tab is closed in it, does not move down.
+ */
+function useStaysPut(target: Target) {
+  const body = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const card = body.current?.closest<HTMLElement>("[data-hover-card]")
+    const holder = card?.parentElement
+    if (!card || !holder) return
+    holder.style.minHeight = ""
+    const observer = new ResizeObserver(() => {
+      holder.style.minHeight = `${holder.offsetHeight}px`
+    })
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [target])
+  return body
+}
 
-function PreviewBody({ preview, isOpen, onGo }: BodyProps) {
+type BodyProps = { target: Target; preview: SessionPreview; isOpen: boolean; onGo: () => void }
+
+function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
   const { session, place, showComputer, started, open, pull } = preview
+  const body = useStaysPut(target)
   const isHeld = isPlaceHeld(place)
   const mark = isHeld ? markOf(session, open ? session.id : undefined) : undefined
   const waits = mark === "waiting"
@@ -260,6 +287,7 @@ function PreviewBody({ preview, isOpen, onGo }: BodyProps) {
   return (
     // One column of icons and one of words, so that everything written starts at the same edge.
     <div
+      ref={body}
       data-slot="session-hover-card"
       className="grid w-76 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 p-3.5 text-left text-xs text-muted-foreground"
     >

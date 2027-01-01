@@ -498,7 +498,10 @@ async function browser() {
       const { channel, payload } = readFrame(new Uint8Array(data as ArrayBuffer));
       printed.set(channel, (printed.get(channel) ?? "") + new TextDecoder().decode(readOutput(payload).bytes));
     }
-    for (const go of waiting.splice(0)) go();
+    // Not in here: `expect().rejects` runs the event loop by itself, and what comes then would be read in the middle of this.
+    setImmediate(() => {
+      for (const go of waiting.splice(0)) go();
+    });
   };
   async function until<T>(find: (message: NodeMessage) => T | undefined): Promise<T> {
     for (let at = 0; ; at++) {

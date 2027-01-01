@@ -11,7 +11,15 @@ import { asksForKey, asksToPress, newOf } from "./use-page";
 
 const SHOP = "https://shop.example/";
 const button: Thing = {
-  ...{ element: "1", url: SHOP, name: "Look around", words: "", called: 'button "Look around"', kind: "other" },
+  ...{
+    element: "1",
+    document: "",
+    url: SHOP,
+    name: "Look around",
+    words: "",
+    called: 'button "Look around"',
+    kind: "other",
+  },
   ...{ isDisabled: false, isPassword: false, isSearch: false, submits: false, form: null },
 } as unknown as Thing;
 const field: Thing = { ...button, name: "Street", called: 'textbox "Street"', kind: "text" };
@@ -50,11 +58,12 @@ const look = {
 } as unknown as Look;
 let focused: Thing | undefined;
 const hand = {
-  ...{ came: { windows: [], files: false }, isBusy: false },
+  ...{ came: { windows: [], files: false, downloads: [] }, isBusy: false },
   begin: () => Promise.resolve(),
   quiet: () => Promise.resolve(),
   rest: () => Promise.resolve(),
-  find: (element: number) => Promise.resolve(things[element]!),
+  files: () => Promise.resolve([]),
+  find: ({ element }: { element: number }) => Promise.resolve(things[element]!),
   focused: () => Promise.resolve(focused),
   enter: (thing: Thing) => Promise.resolve(void (focused = thing)),
   click: async (thing: Thing, { isStill }: { isStill?: (now: Thing) => void }) => {

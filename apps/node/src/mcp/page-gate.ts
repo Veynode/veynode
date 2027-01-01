@@ -15,6 +15,8 @@ export type PageUser = {
     Partial<Pick<WebPages, "agentBrowser" | "film" | "develop" | "yours" | "linkFor" | "addressOf">>;
   /** The folder of the session, where files go that an agent has made of a page. */
   cwd: string;
+  /** The folder of the chat for files, where its agent may read: for what a page has it download. */
+  files?: () => string;
   /** Keeps a file with the chat, such as a video of a page, and says its address. */
   keep?: (name: string, data: Uint8Array) => string;
   /** Of Veynode's own, where the other chats are. */
@@ -33,7 +35,11 @@ export type PageUser = {
   pointer: Pointer;
 };
 
-export const whoOf = ({ id, name, color = POINTER_COLOR }: Pointer) => ({ name, color, agent: id });
+/** As the page is told who does something there, and where files go that it gives them. */
+export const whoOf = ({ pointer, files }: PageUser) => {
+  const { id, name, color = POINTER_COLOR } = pointer;
+  return { name, color, agent: id, files: files?.() };
+};
 
 /** An agent gives up after a minute, and a page has to be there first. */
 const ANSWER_MS = 40_000;
@@ -87,20 +93,23 @@ export function gateOf(
     }
     return there;
   };
+  const isYours = web.isYours(tab);
+  const hasOneOf = (url: string, needs: ((site: string, isYours: boolean) => Need)[]) =>
+    isFree(url) ||
+    (!web.isClosed(new URL(madeBy(url)).hostname) &&
+      !(acts && isVeynode(madeBy(url))) &&
+      needs.some((need) => consent.has(need(siteOf(url), isYours).id)));
+  /** Whether the agent may do so there already, without a question. */
+  const has = (url: string) =>
+    hasOneOf(url, acts === "all" ? [controlling] : acts ? [using, controlling] : [reading, using, controlling]);
   /** Whether the agent may see all that is on the page now, without a question. */
   const isSeen = async (look: PageLook): Promise<boolean> => {
-    const isYours = web.isYours(tab);
-    const has = (url: string) => {
-      if (isFree(url)) return true;
-      const site = siteOf(url);
-      const needs = [reading(site, isYours), using(site, isYours), controlling(site, isYours)];
-      return !web.isClosed(new URL(madeBy(url)).hostname) && needs.some(({ id }) => consent.has(id));
-    };
+    const maySee = (url: string) => hasOneOf(url, [reading, using, controlling]);
     const { url } = await look.where();
-    const frames = has(url) ? await look.frames() : [];
-    return has(url) && frames.every((one) => isOwn(one) || has(one) || siteOf(one) === siteOf(url));
+    const frames = maySee(url) ? await look.frames() : [];
+    return maySee(url) && frames.every((one) => isOwn(one) || maySee(one) || siteOf(one) === siteOf(url));
   };
-  return { isOurs, isFree, allow, enter, isSeen };
+  return { isOurs, isFree, allow, enter, has, isSeen };
 }
 
 /** Has one call after another do something in a tab, whichever tool it is of. */

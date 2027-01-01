@@ -3,25 +3,28 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AgentBrowser, mustBeOfPage, type Reached } from "./agent-browser";
+import { AgentBrowser, AWAY, mustBeOfPage, type Reached } from "./agent-browser";
 import type { BrowserEvent, Fields } from "./cdp";
 
 /** Says what it is given to the browser it is led to, one after another, and prints the answers. */
 const PROGRAM = `#!${process.execPath}
-const [asked] = process.argv.slice(2);
+const [first, second] = process.argv.slice(2);
+const asked = first === "heard" ? second : first;
 const headers = JSON.parse(process.env.AGENT_BROWSER_CDP_HEADERS);
 const url = process.argv.at(-1);
 if (asked === "where") { console.log(JSON.stringify({ url, headers })); process.exit(0); }
 const socket = new WebSocket(url, { headers });
 await new Promise((done) => (socket.onopen = done));
 const said = [];
-for (const [method, params] of JSON.parse(asked)) {
+const heard = [];
+socket.addEventListener("message", ({ data }) => "id" in JSON.parse(data) || heard.push(JSON.parse(data).method));
+for (const [method, params, sessionId = "s"] of JSON.parse(asked)) {
   const answer = new Promise((done) => (socket.onmessage = ({ data }) => "id" in JSON.parse(data) && done(JSON.parse(data))));
-  socket.send(JSON.stringify({ id: 1, method, params, ...(!/^Target\\.(get|attach)/.test(method) && { sessionId: "s" }) }));
+  socket.send(JSON.stringify({ id: 1, method, params, ...(!/^Target\\.(get|attach)/.test(method) && { sessionId }) }));
   const { result, error } = await answer;
   said.push(error ? error.message : result);
 }
-console.log(JSON.stringify(said));
+console.log(JSON.stringify(first === "heard" ? { said, heard } : said));
 process.exit(0);
 `;
 
@@ -154,4 +157,37 @@ test("a request that is held back goes on when the page goes elsewhere", async (
   const paused = { requestId: "1", resourceType: "Document", request: { url: "https://bank.test/" } };
   hear({ method: "Fetch.requestPaused", params: paused, sessionId: "s" });
   expect(sent).toEqual([["Fetch.continueRequest", { requestId: "1" }]]);
+});
+
+test("a frame of another site is told of once the agent may use it, and until then nothing is done there", async () => {
+  const { send } = reached;
+  let isAllowed = false;
+  const refused: string[] = [];
+  const at = {
+    ...call,
+    isFree: (to: string) => isAllowed || call.isFree(to),
+    onRefused: (to: string) => void refused.push(to),
+  };
+  const targetInfo = { targetId: "FRAME", type: "iframe", url: "https://pay.test/" };
+  reached.send = (method, params, session) => {
+    if (method === "Target.setAutoAttach")
+      hear({ method: "Target.attachedToTarget", params: { sessionId: "apart", targetInfo }, sessionId: "s" });
+    return method === "Target.getTargetInfo" && session === "apart"
+      ? Promise.resolve({ targetInfo })
+      : send(method, params, session);
+  };
+  const attaches = ["Target.setAutoAttach", { autoAttach: true }, "s"];
+  const listens = ["Runtime.runIfWaitingForDebugger", {}, "s"];
+  const asks = ["Runtime.evaluate", { expression: "1" }, "s"];
+  const inFrame = ["Runtime.evaluate", { expression: "pay()" }, "apart"];
+  const run = async (...asked: unknown[]) =>
+    JSON.parse(await browser.run("tab", ["heard", JSON.stringify(asked)], at)) as { said: unknown[]; heard: string[] };
+  const first = await run(attaches, listens, asks, inFrame);
+  expect(first.heard).toEqual([]);
+  expect(first.said[3]).toBe(AWAY);
+  expect(refused).toEqual(["https://pay.test/"]);
+  isAllowed = true;
+  expect((await run(attaches, listens, asks, inFrame)).heard).toEqual(["Target.attachedToTarget"]);
+  expect(sent.filter(([, { expression }]) => expression === "pay()")).toHaveLength(1);
+  reached.send = send;
 });

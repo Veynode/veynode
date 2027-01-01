@@ -61,14 +61,24 @@ export function pageTools(bench: Bench, user: PageUser): OwnTool[] {
       title: "Read a web page",
       description:
         "What is on the web page of a tab, as lines: headings, text, links, buttons, fields with what is in them. " +
-        "Much shorter than its HTML. A mark such as [e42] is for use_page.",
+        "Much shorter than its HTML. A mark such as [e42] is for use_page. " +
+        "Frames of another site are left out at first: `site` has them too.",
       reads: true,
       input: z.object({
         tab,
         from: z.number().int().min(1).default(1).describe("The line to begin with, for the rest of a long page"),
+        site: z
+          .string()
+          .optional()
+          .describe("Of a frame that was left out, such as js.stripe.com: the person is asked for it"),
       }),
-      run: ({ tab, from }) =>
-        see(tab, async ({ look, about, mayTell, document }) => {
+      run: ({ tab, from, site }) =>
+        see(tab, async ({ look, about, mayTell, allow, document }) => {
+          if (site !== undefined) {
+            const frames = (await look.frames()).filter((url) => !isOwn(url) && siteOf(url) === site);
+            if (frames.length === 0) throw new Error(`There is no frame of ${JSON.stringify(site)} in it`);
+            if (!mayTell(frames[0]!)) await allow(frames[0]!);
+          }
           const lines = await look.text(mayTell);
           read.set(tab, { document, lines });
           return [...about, "", ...partOf(lines, from)].join("\n");
@@ -191,6 +201,8 @@ type Seen = Pick<Awaited<ReturnType<PageLook["shown"]>>, "content"> & {
   origin: string;
   /** Whether what is in a frame from there may be told too. */
   mayTell: (url: string) => boolean;
+  /** Asks the person for that. */
+  allow: (url: string) => Promise<void>;
   /** For a picture, which has the frames of other sites in it. It answers what frames there are. */
   mustSee: () => Promise<string[]>;
 };
@@ -211,7 +223,7 @@ function seeAt<T>(
   does: (seen: Seen) => Promise<T>,
   look: (does: (look: PageLook) => Promise<T>) => Promise<T>,
 ): Promise<T> {
-  const { isFree, allow, enter } = gateOf(user, call, tab);
+  const { has, allow, enter } = gateOf(user, call, tab);
   const seen = async (look: PageLook): Promise<T> => {
     const isLoaded = await look.settled();
     const there = await enter(look);
@@ -224,14 +236,14 @@ function seeAt<T>(
       ...(status >= 400 ? [`Its server answered ${status}`] : []),
       ...(isLoaded ? [] : ["It is still loading"]),
     ];
-    const mayTell = (url: string) => isOwn(url) || isFree(url) || siteOf(url) === siteOf(there.url);
+    const mayTell = (url: string) => isOwn(url) || has(url) || siteOf(url) === siteOf(there.url);
     const mustSee = async () => {
       const frames = await look.frames();
       for (const url of frames) if (!mayTell(url)) await allow(url);
       return frames;
     };
     const { origin } = new URL(there.url);
-    const said = await does({ look, document: there.document, about, content, origin, mayTell, mustSee });
+    const said = await does({ look, document: there.document, about, content, origin, mayTell, allow, mustSee });
     if ((await look.where()).document !== there.document)
       throw new Error("The page went on to another one while it was looked at. Try again");
     return said;

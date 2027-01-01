@@ -3,10 +3,11 @@ import { plainText } from "@veynode/protocol/printed";
 import { z } from "zod";
 
 import type { Bench } from "../bench";
-import { type Dialog, type Hand, keyOf, type Place, type Thing } from "../bench/web/act";
+import { type Dialog, type Hand, isSameElement, keyOf, type Place, type Thing } from "../bench/web/act";
 import { Hangs, type PageLook } from "../bench/web/look";
-import { elementOf } from "../bench/web/page-text";
+import { elementOf, MARK } from "../bench/web/page-text";
 import type { Need } from "./consent";
+import { cameOf } from "./page-came";
 import {
   begin,
   type Call,
@@ -28,10 +29,12 @@ export type Read = { document: string; lines: string[] };
 const MOST_STEPS = 20;
 /** Of what is new on the page. The rest is for read_page. */
 const MOST_NEW = 4_000;
+/** So long it waits for a file that the page has it download. */
+const FILES_MS = 10_000;
 const ANOTHER = "The page is another one now: read_page has the marks of this one";
 
 const place = z.object({ x: z.number(), y: z.number() });
-const on = z.union([z.string().regex(/^e\d+$/), place]);
+const on = z.union([z.string().regex(MARK), place]);
 const step = z.discriminatedUnion("do", [
   z.object({ do: z.literal("click"), on, double: z.boolean().optional(), right: z.boolean().optional() }),
   z.object({
@@ -167,7 +170,7 @@ class Use {
   }
 
   async run(): Promise<string> {
-    const { web, pointer } = this.#user;
+    const { web } = this.#user;
     if (this.#url === "") throw new Error("There is no page in this tab yet");
     this.#goOn();
     if (!web.isOpen(this.#tab)) await this.#gate.allow(this.#url);
@@ -175,7 +178,7 @@ class Use {
     const first = await web.asks(this.#tab);
     const before = first && this.#read.get(this.#tab)?.lines;
     if (first) await this.#tried(() => this.#answer(this.#steps[0]!, first));
-    const who = whoOf(pointer);
+    const who = whoOf(this.#user);
     return await web.act(this.#tab, this.#url, who, (look, hand) => this.#on(look, hand, before));
   }
 
@@ -228,7 +231,7 @@ class Use {
   }
 
   /** Whether a frame from there is told with the page at this address. */
-  #tells = (page: string) => (url: string) => isOwn(url) || this.#gate.isFree(url) || siteOf(url) === siteOf(page);
+  #tells = (page: string) => (url: string) => isOwn(url) || this.#gate.has(url) || siteOf(url) === siteOf(page);
 
   async #step(step: Step, look: PageLook, hand: Hand): Promise<void> {
     // Not that of the step before.
@@ -333,11 +336,7 @@ class Use {
     { url, before, errors }: { url: string; before: string[]; errors: number },
   ): Promise<string[]> {
     await hand.rest();
-    const { windows, files } = hand.came;
-    const wanted = [
-      ...[...new Set(windows)].map((one) => `It opened a window: ${withoutSecrets(one)}. open_page has it in a tab`),
-      ...(files ? ["It asked for a file, which only the person can choose"] : []),
-    ];
+    const wanted = await cameOf(hand, Math.min(leftOf(this.#call), FILES_MS));
     const dialog = await this.#user.web.asks(this.#tab);
     if (dialog) {
       const { document } = this.#read.get(this.#tab) ?? { document: "" };
@@ -390,7 +389,7 @@ const plainName = (name: string) =>
   plainText(name.replace(/[\p{C}\p{Z}\s]+/gu, " ").replace(/[“”"]/g, "'")).slice(0, 80);
 const named = ({ name, called }: Thing) => (name ? `“${plainName(name)}”` : `a ${plainName(called)} without a name`);
 const isSame = (one: Thing, other: Thing) =>
-  one.element === other.element && one.words === other.words && one.name === other.name;
+  isSameElement(one, other) && one.words === other.words && one.name === other.name;
 
 const pressing = (how: string, url: string, tab: string): Need => {
   const site = nameOf(siteOf(url));

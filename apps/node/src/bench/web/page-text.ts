@@ -19,7 +19,14 @@ export type Node = {
   backendDOMNodeId?: number;
 };
 /** A page, or a frame in one. A frame of another site has no nodes: it is left out. */
-export type Framed = { url: string; nodes: Node[] | undefined };
+export type Framed = { url: string; nodes: Node[] | undefined; apart?: Apart };
+/** Of a frame that runs apart from what it is in: its elements have numbers of their own there. */
+export type Apart = {
+  /** Of `documentOf`. */
+  document: string;
+  frames: Map<number, Framed>;
+  attributes: Map<number, Record<string, string>>;
+};
 
 /** Each has a line of its own, with its name, its value and how it stands. What is in it is its name. */
 const CONTROLS = new Set([
@@ -50,16 +57,24 @@ const MOST_OPTIONS = 12;
 /** What is shorter signs nobody in, and is in many a word. */
 const LEAST_SECRET = 4;
 
-/** The browser's own number of an element is its mark. In one program of a browser no two elements ever have the same. */
-const markOf = (element: number): string => `e${element}`;
-export const elementOf = (mark: string): number => Number(mark.slice(1));
+/**
+ * The browser's own number of an element is its mark. In one program of a browser no two elements ever have the same. A
+ * frame of another site is in another program, so what is in it also has which page that is: `e42.70fe`.
+ */
+const markOf = (element: number, document: string): string => `e${element}${document && `.${document}`}`;
+export const MARK = /^e\d+(\.\w{1,4})?$/;
+export function elementOf(mark: string): { element: number; document: string } {
+  const [element = "", document = ""] = mark.slice(1).split(".");
+  return { element: Number(element), document };
+}
+/** As much of what the browser calls a document as tells those in one page apart. */
+export const documentOf = (loaderId: string): string => loaderId.slice(0, 4).toLowerCase();
 /** What a role is called here. */
 export const roleName = (role: string): string => CALLED[role] ?? role;
 
 const roleOf = (node: Node) => (node.ignored ? "none" : (node.role?.value ?? "none"));
 const wordsOf = (node: Node) => (node.name?.value ?? "").replace(/\s+/g, " ").trim();
 const propertyOf = (node: Node, name: string) => node.properties?.find((one) => one.name === name)?.value;
-const marked = ({ backendDOMNodeId: id }: Node) => (id === undefined ? "" : `[${markOf(id)}]`);
 const indented = (lines: string[]) => lines.map((line) => `  ${line}`);
 /** Something can be written in it, whatever the page says that it is. */
 const isField = (node: Node) =>
@@ -72,13 +87,15 @@ export const fieldsIn = (nodes: Node[]): number[] =>
 /**
  * A page as lines: headings, texts, links with where they lead, fields with what is in them, and a mark behind all that
  * can be acted on. `frames`: by the element each is in. `attributes`: those of `fieldsIn`. The value of a field without
- * them is not told.
+ * them is not told. `document`: of a frame that runs apart.
  */
 export function textOf(
   { url, nodes = [] }: Framed,
   frames: Map<number, Framed>,
   attributes: Map<number, Record<string, string>>,
+  document = "",
 ): string[] {
+  const marked = ({ backendDOMNodeId: id }: Node) => (id === undefined ? "" : `[${markOf(id, document)}]`);
   const byId = new Map(nodes.map((node) => [node.nodeId, node]));
   const hidden = new Set(
     nodes.filter(
@@ -156,7 +173,11 @@ export function textOf(
       const name = nameOf(node) && ` ${JSON.stringify(nameOf(node))}`;
       const head = `frame${name}${frame ? ` (${shortUrl(frame.url)})` : ""}`;
       if (!frame?.nodes) return [`${head}: another site, left out`];
-      return [head, ...indented(textOf(frame, frames, attributes))];
+      const { apart } = frame;
+      const inside = apart
+        ? textOf(frame, apart.frames, apart.attributes, apart.document)
+        : textOf(frame, frames, attributes, document);
+      return [head, ...indented(inside)];
     }
     // One that is written in the page is told where it stands there.
     const name = AROUND.has(role) && !propertyOf(node, "labelledby") ? nameOf(node) : "";

@@ -55,3 +55,24 @@ test("a download is read by who watches its page until it is dropped, and one to
   expect(files.went("unknown", { received: 1, state: "coming" })).toBeFalse();
   expect(existsSync(dirname(at))).toBeTrue();
 });
+
+test("a download of an agent's is kept in its folder, by itself, and the person who does not watch hears nothing", async () => {
+  const files = new PageFiles(join(folder, "files"));
+  const page = {};
+  const into = join(folder, "chat");
+  const kept = files.begin(page, "d1", "../report.pdf", undefined, into)!;
+  expect(files.of(page)).toEqual([]);
+  const at = join(files.downloads, "d1");
+  writeFileSync(at, "hello");
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const drop = files.drop.bind(files);
+  files.drop = (...args) => (drop(...args), resolve());
+  files.went("d1", { received: 5, bytes: 5, state: "here" });
+  // It is not said to be there before it is.
+  expect(kept.state).toBe("coming");
+  await promise;
+  expect(kept).toMatchObject({ name: "report.pdf", state: "here" });
+  expect(dirname(dirname(kept.path!))).toBe(into);
+  expect(readFileSync(kept.path!, "utf8")).toBe("hello");
+  await expect(files.part(page, "d1", 0)).rejects.toThrow();
+});

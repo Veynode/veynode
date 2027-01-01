@@ -2,7 +2,8 @@ import type { WebPointer } from "@veynode/protocol";
 import { editingOf, MODIFIERS } from "@veynode/protocol/keys";
 
 import type { BrowserEvent, Fields } from "./cdp";
-import type { Look } from "./look";
+import type { Look, Part, Reached } from "./look";
+import { type Kept, plainName } from "./page-files";
 import { roleName } from "./page-text";
 
 /** On what is seen of the page, in its own px. */
@@ -12,8 +13,9 @@ export type Dialog = { type: string; message: string; url: string };
 
 /** What is to be known of a thing in a page before somebody has a hand on it. */
 export type Thing = {
-  /** The browser's number of it. */
+  /** The browser's number of it, and for what is in a frame that runs apart which page that is: as in its mark. */
   element: number;
+  document: string;
   /** Of the page it is in, or of the frame. */
   url: string;
   /** As read_page has it, such as `button "Save"`. */
@@ -42,6 +44,8 @@ export type Held = {
   dialog: () => Dialog | undefined;
   /** When the person last did something there themselves. */
   usedAt: () => number;
+  /** What the page had the agent keep and it was not told of yet. Undefined: the browser gives that to the person. */
+  files: Kept[] | undefined;
   /** A key was pressed there. */
   pressed: () => void;
   /** Where the hand was last, and when. */
@@ -238,14 +242,19 @@ export function keyOf(written: string): Key {
   return { key: last === "Space" ? " " : last, code, keyCode, modifiers };
 }
 
-const ELSEWHERE = "a frame of another site, which use_page does not reach";
+const ELSEWHERE = "a frame of another site that cannot be reached";
+const NO_CHOOSER = "A file is chosen with agent_browser: upload, with a selector and the path";
+const SEEN = "({ width: innerWidth, height: innerHeight, left: scrollX, top: scrollY })";
 
 type IsStill = (now: Thing) => void;
 /** An element as the browser describes it, with what is in it. */
 type Drawn = { backendNodeId: number; pseudoElements?: Drawn[]; children?: Drawn[]; shadowRoots?: Drawn[] };
 
+type Object = { objectId: string; frame: Reached };
+type Box = { left: number; top: number; right: number; bottom: number };
+
 /** What a page may do that nobody asked for, and that an agent is to hear. */
-type Came = { windows: string[]; files: boolean };
+type Came = { windows: string[]; files: boolean; downloads: string[] };
 
 /**
  * An agent's hand on a page, by the way of its look: it does there what a person does, with the browser's own events of
@@ -254,14 +263,16 @@ type Came = { windows: string[]; files: boolean };
 export class Hand {
   readonly #look: Look;
   readonly #tab: Held;
-  readonly came: Came = { windows: [], files: false };
+  readonly came: Came = { windows: [], files: false, downloads: [] };
   /**
    * Throws when it may do nothing there any more: the page is another one, or the person has stopped it. The browser
    * numbers what is on another page from the start again, so a mark would hit anything.
    */
   may: () => Promise<void> = () => Promise.resolve();
   /** What the page is still getting. */
-  readonly #coming = new Set<string>();
+  readonly #coming = new Map<string, string | undefined>();
+  /** The frames that run apart, where something was done. What goes on in others, such as an ad, is of no matter. */
+  readonly #used = new Set<Part>();
   #dragged: object | undefined;
   /** Through once the page there was is gone. It answers nothing any more then, and nobody says so. */
   #left = Promise.withResolvers<void>();
@@ -274,25 +285,31 @@ export class Hand {
     look.onEvent = (event) => this.#hear(event);
   }
 
-  #hear({ method, params }: BrowserEvent): void {
+  #hear({ method, params, sessionId }: BrowserEvent): void {
     const { requestId, type = "", frameId } = params as { requestId: string; type?: string; frameId?: string };
     if (method === "Network.requestWillBeSent") {
       // Of a frame that runs by itself nobody says here when it has come.
       const isFrame = type === "Document" && frameId !== this.#look.main;
-      if (!isFrame && !/^(EventSource|Ping|Media)$/.test(type)) this.#coming.add(requestId);
+      if (!isFrame && !/^(EventSource|Ping|Media)$/.test(type)) this.#coming.set(requestId, sessionId);
     } else if (method === "Page.frameRequestedNavigation" && frameId === this.#look.main) {
-      if (params.disposition === "currentTab") this.#coming.add("another page");
+      if (params.disposition === "currentTab") this.#coming.set("another page", sessionId);
     } else if (method === "Network.loadingFinished" || method === "Network.loadingFailed")
       this.#coming.delete(requestId);
     else if (method === "Page.frameNavigated") {
       const { frame } = params as { frame: { parentId?: string; loaderId: string } };
       if (frame.parentId !== undefined) return;
       // Nobody says any more what became of the rest.
-      for (const id of this.#coming) if (id !== frame.loaderId) this.#coming.delete(id);
+      for (const id of this.#coming.keys()) if (id !== frame.loaderId) this.#coming.delete(id);
       this.#left.resolve();
       this.#left = Promise.withResolvers();
+    } else if (method === "Target.detachedFromTarget") {
+      for (const [id, of] of this.#coming) if (of === params.sessionId) this.#coming.delete(id);
     } else if (method === "Page.windowOpen") this.came.windows.push(params.url as string);
-    else if (method === "Page.fileChooserOpened") this.came.files = true;
+    else if (method === "Page.downloadWillBegin") {
+      this.came.downloads.push(params.suggestedFilename as string);
+      // It was no other page after all.
+      this.#coming.delete("another page");
+    } else if (method === "Page.fileChooserOpened") this.came.files = true;
     else if (method === "Input.dragIntercepted") this.#dragged = params.data as object;
   }
 
@@ -303,9 +320,20 @@ export class Hand {
 
   async begin(): Promise<void> {
     this.#isTouched = (await this.#look.shown()).mobile;
-    await this.#look.ask("Network.enable");
+    await this.#listen(this.#look.ask);
+  }
+  async #listen(ask: Part["ask"]): Promise<void> {
+    await ask("Network.enable");
     // Else the system would ask for a file, on the screen of this computer.
-    await this.#look.ask("Page.setInterceptFileChooserDialog", { enabled: true });
+    await ask("Page.setInterceptFileChooserDialog", { enabled: true });
+  }
+  /** What is done in a frame is done in those around it too, as far as a page knows. */
+  async #use(part: Part): Promise<void> {
+    for (let one = part; one.within; one = one.within) {
+      if ([...this.#used].some(({ id, ask }) => id === one.id && ask === one.ask)) continue;
+      await this.#listen(one.ask);
+      this.#used.add(one);
+    }
   }
 
   /** The person comes first: waits until they have done nothing in the page for a while. */
@@ -319,13 +347,11 @@ export class Hand {
     }
   }
 
-  /** What has this number of the browser's. */
-  async find(element: number): Promise<Thing> {
-    for (const { id, url } of await this.#frames()) {
-      const objectId = await this.#objectOf(element, id);
-      if (objectId) return await this.#about(objectId, url);
-    }
-    throw new Error(`e${element} is not on the page any more: read_page again`);
+  /** What has this mark. */
+  async find({ element, document }: Pick<Thing, "element" | "document">): Promise<Thing> {
+    const found = await this.#objectOf(element, await this.#frames(document));
+    if (found) return await this.#about(found);
+    throw new Error(`e${element}${document && `.${document}`} is not on the page any more: read_page again`);
   }
 
   /** What is seen at a place. */
@@ -333,8 +359,7 @@ export class Hand {
     const hit = await this.#hit(place);
     if (!hit) throw new Error(`There is nothing at ${place.x}, ${place.y}: that is not on what is seen of the page`);
     if (hit.isFrame) throw new Error(`That is ${ELSEWHERE}`);
-    const objectId = await this.#run(hit.objectId, CONTROL_AT);
-    return { ...(await this.#about(objectId, hit.url)), at: place };
+    return { ...(await this.#about(await this.#run(hit, CONTROL_AT))), at: place };
   }
 
   /** What the keys go to. */
@@ -342,47 +367,61 @@ export class Hand {
     const frames = await this.#frames();
     let [frame] = frames;
     while (frame) {
-      const contextId = await this.#look.world(frame.id);
-      const { result } = await this.#look.ask("Runtime.evaluate", { expression: FOCUSED, contextId });
+      const { part } = frame;
+      const contextId = await this.#look.world(part, frame.id);
+      const { result } = await part.ask("Runtime.evaluate", { expression: FOCUSED, contextId });
       const { objectId } = result as { objectId?: string };
       if (objectId === undefined) return undefined;
-      const { node } = await this.#look.ask("DOM.describeNode", { objectId });
+      const { node } = await part.ask("DOM.describeNode", { objectId });
       const { nodeName, frameId } = node as { nodeName: string; frameId?: string };
-      if (!/^i?frame$/i.test(nodeName)) return await this.#about(objectId, frame.url);
+      if (!/^i?frame$/i.test(nodeName)) return await this.#about({ objectId, frame });
       frame = frames.find(({ id }) => id === frameId);
     }
     throw new Error(`The keys would go to ${ELSEWHERE}`);
   }
 
-  /** The page and the frames that are of one program with it. */
-  async #frames(): Promise<{ id: string; url: string }[]> {
-    const { url } = await this.#look.where();
-    const inside = (await this.#look.inside()).filter(({ isApart }) => !isApart);
-    return [{ id: this.#look.main, url }, ...inside];
+  /** How much larger than itself the page is shown: below 1 where a wide one is fitted to a phone. */
+  async #scale(): Promise<number> {
+    const { cssVisualViewport } = await this.#look.ask("Page.getLayoutMetrics");
+    return (cssVisualViewport as { scale: number }).scale;
   }
 
-  async #objectOf(element: number, frame: string): Promise<string | undefined> {
-    const executionContextId = await this.#look.world(frame);
-    const got = await this.#look
-      .ask("DOM.resolveNode", { backendNodeId: element, executionContextId })
-      .catch(() => undefined);
-    const { objectId } = (got?.object ?? {}) as { objectId?: string };
-    // One that was taken out is still there for a script that has it.
-    const isThere = objectId !== undefined && (await this.#ran(objectId, "function () { return this.isConnected }"));
-    return isThere ? objectId : undefined;
+  /** The page and the frames in it, or those whose marks end with this. */
+  async #frames(document?: string): Promise<Reached[]> {
+    const all = await this.#look.reached();
+    return document === undefined ? all : all.filter((one) => one.document === document);
+  }
+
+  /** It as an object of the one of these frames that it is in. */
+  async #objectOf(element: number, frames: Reached[]): Promise<Object | undefined> {
+    for (const frame of frames) {
+      const { part, id } = frame;
+      // A frame may be gone by now.
+      const resolved = async () => {
+        const executionContextId = await this.#look.world(part, id);
+        return await part.ask("DOM.resolveNode", { backendNodeId: element, executionContextId });
+      };
+      const got = await resolved().catch(() => undefined);
+      const { objectId } = (got?.object ?? {}) as { objectId?: string };
+      if (objectId === undefined) continue;
+      const found = { objectId, frame };
+      // One that was taken out is still there for a script that has it.
+      if (await this.#ran(found, "function () { return this.isConnected }")) return found;
+    }
+    return undefined;
   }
 
   /** Runs something on it, and gives what comes of that as an object there. */
-  async #run(objectId: string, functionDeclaration: string, other?: string): Promise<string> {
-    const args = other === undefined ? [] : [{ objectId: other }];
-    const { result } = await this.#look.ask("Runtime.callFunctionOn", {
+  async #run({ objectId, frame }: Object, functionDeclaration: string, other?: Object): Promise<Object> {
+    const args = other === undefined ? [] : [{ objectId: other.objectId }];
+    const { result } = await frame.part.ask("Runtime.callFunctionOn", {
       ...{ objectId, functionDeclaration, arguments: args },
     });
-    return (result as { objectId: string }).objectId;
+    return { objectId: (result as { objectId: string }).objectId, frame };
   }
   /** The same, with what comes of it as it is. */
-  async #ran<T>(objectId: string, functionDeclaration: string, argument?: object): Promise<T> {
-    const { result, exceptionDetails } = await this.#look.ask("Runtime.callFunctionOn", {
+  async #ran<T>({ objectId, frame }: Object, functionDeclaration: string, argument?: object): Promise<T> {
+    const { result, exceptionDetails } = await frame.part.ask("Runtime.callFunctionOn", {
       ...{ objectId, functionDeclaration, returnByValue: true },
       arguments: argument === undefined ? [] : [argument],
     });
@@ -390,86 +429,150 @@ export class Hand {
     return (result as { value: T }).value;
   }
 
-  async #about(objectId: string, url: string): Promise<Thing> {
-    const { node } = await this.#look.ask("DOM.describeNode", { objectId });
-    const about = await this.#ran<Omit<Thing, "element" | "url" | "called" | "name"> & { tag: string }>(
-      objectId,
+  async #about(it: Object): Promise<Thing> {
+    const { by: url, part, document } = it.frame;
+    const { node } = await part.ask("DOM.describeNode", { objectId: it.objectId });
+    const about = await this.#ran<Omit<Thing, "element" | "document" | "url" | "called" | "name"> & { tag: string }>(
+      it,
       ABOUT,
     );
-    const { called, name } = await this.#calledOf(objectId, about);
+    const { called, name } = await this.#calledOf(it, about);
+    await this.#use(part);
     await this.may();
-    return { ...about, element: (node as { backendNodeId: number }).backendNodeId, url, called, name };
+    return { ...about, element: (node as { backendNodeId: number }).backendNodeId, document, url, called, name };
   }
 
-  async #calledOf(objectId: string, about?: { words: string; tag: string }): Promise<{ called: string; name: string }> {
-    const how = { objectId, fetchRelatives: false };
-    const { nodes } = await this.#look.ask("Accessibility.getPartialAXTree", how);
+  async #calledOf(it: Object, about?: { words: string; tag: string }): Promise<{ called: string; name: string }> {
+    const how = { objectId: it.objectId, fetchRelatives: false };
+    const { nodes } = await it.frame.part.ask("Accessibility.getPartialAXTree", how);
     const [node] = nodes as { ignored: boolean; role?: { value: string }; name?: { value?: string } }[];
-    const { words, tag } = about ?? (await this.#ran<{ words: string; tag: string }>(objectId, ABOUT));
+    const { words, tag } = about ?? (await this.#ran<{ words: string; tag: string }>(it, ABOUT));
     const role = node?.ignored || /^(none|generic)$/.test(node?.role?.value ?? "none") ? tag : node!.role!.value;
     const name = (node?.name?.value || words).replace(/\s+/g, " ").trim().slice(0, 80);
     return { called: `${roleName(role)}${name && ` ${JSON.stringify(name)}`}`, name };
   }
 
-  async #seen(): Promise<{ width: number; height: number; left: number; top: number }> {
+  /** How much is seen of the page or of a frame that runs apart, in its own px, and how far that has gone. */
+  async #seen(part?: Part): Promise<{ width: number; height: number; left: number; top: number }> {
+    if (part?.within) return await this.#look.value(SEEN, part);
     const { cssVisualViewport } = await this.#look.ask("Page.getLayoutMetrics");
     const { clientWidth, clientHeight, pageX, pageY } = cssVisualViewport as Record<string, number>;
     return { width: clientWidth!, height: clientHeight!, left: pageX!, top: pageY! };
   }
 
+  /** The element that a frame which runs apart is in, by its number in the part around it. */
+  async #ownerOf({ id, within }: Part): Promise<number> {
+    return (await within!.ask("DOM.getFrameOwner", { frameId: id })).backendNodeId as number;
+  }
+
+  /** Where that frame is in the part around it, which may have made it larger or turned it. */
+  async #laid(part: Part): Promise<Laid> {
+    const backendNodeId = await this.#ownerOf(part);
+    const { model } = await part.within!.ask("DOM.getBoxModel", { backendNodeId });
+    const [x = 0, y = 0, rightX = 0, rightY = 0, , , downX = 0, downY = 0] = (model as { content: number[] }).content;
+    const { width, height } = await this.#seen(part);
+    const right = { x: (rightX - x) / width, y: (rightY - y) / width };
+    return { corner: { x, y }, right, down: { x: (downX - x) / height, y: (downY - y) / height } };
+  }
+
   /** What is on top there. Undefined: nothing, for it is not on what is seen. */
-  async #hit({ x, y }: Place): Promise<{ objectId: string; url: string; frame: string; isFrame: boolean } | undefined> {
-    const { width, height, left, top } = await this.#seen();
-    if (x < 0 || y < 0 || x >= width || y >= height) return undefined;
-    const at = { x: Math.round(x + left), y: Math.round(y + top) };
-    const hit = await this.#look.ask("DOM.getNodeForLocation", at).catch(() => undefined);
-    if (!hit) return undefined;
-    const { backendNodeId, frameId } = hit as { backendNodeId: number; frameId: string };
-    const frame = (await this.#frames()).find(({ id }) => id === frameId);
-    const objectId =
-      frame && ((await this.#objectOf(backendNodeId, frame.id)) ?? (await this.#drawsAt(backendNodeId, frame.id)));
-    if (objectId === undefined) return undefined;
-    const isFrame = await this.#ran<boolean>(objectId, IS_FRAME);
-    await this.may();
-    return { objectId, url: frame!.url, frame: frame!.id, isFrame };
+  async #hit(place: Place): Promise<(Object & { isFrame: boolean }) | undefined> {
+    const frames = await this.#frames();
+    let { part } = frames[0]!;
+    let { x, y } = place;
+    let around: (Object & { isFrame: boolean }) | undefined;
+    for (;;) {
+      const { width, height, left, top } = await this.#seen(part);
+      // That is the border of the frame.
+      if (x < 0 || y < 0 || x >= width || y >= height) return around;
+      const at = { x: Math.round(x + left), y: Math.round(y + top) };
+      const hit = await part.ask("DOM.getNodeForLocation", at).catch(() => undefined);
+      if (!hit) return around;
+      const { backendNodeId, frameId } = hit as { backendNodeId: number; frameId: string };
+      const frame = frames.find((one) => one.id === frameId && one.part.id === part.id);
+      const found =
+        frame && ((await this.#objectOf(backendNodeId, [frame])) ?? (await this.#drawsAt(backendNodeId, frame)));
+      if (!found) return around;
+      const isFrame = await this.#ran<boolean>(found, IS_FRAME);
+      await this.may();
+      around = { ...found, isFrame };
+      if (!isFrame) return around;
+      const { node } = await part.ask("DOM.describeNode", { objectId: found.objectId });
+      const inner = frames.find((one) => one.id === (node as { frameId?: string }).frameId && one.part.id === one.id);
+      if (!inner || inner.part.id === part.id) return around;
+      // In a page that is shown larger or smaller, the browser presses beside the place in a frame within such a frame.
+      if (part.within && (await this.#scale()) !== 1) return around;
+      ({ part } = inner);
+      ({ x, y } = placeIn(await this.#laid(part), { x, y }));
+    }
   }
 
   /** What a `::before` or `::after` belongs to, such as a shade under the mouse: no script can have that itself. */
-  async #drawsAt(drawn: number, frame: string): Promise<string | undefined> {
-    const contextId = await this.#look.world(frame);
-    const { result } = await this.#look.ask("Runtime.evaluate", { expression: "document.documentElement", contextId });
+  async #drawsAt(drawn: number, frame: Reached): Promise<Object | undefined> {
+    const { part, id } = frame;
+    const contextId = await this.#look.world(part, id);
+    const { result } = await part.ask("Runtime.evaluate", { expression: "document.documentElement", contextId });
     const { objectId } = result as { objectId?: string };
     if (objectId === undefined) return undefined;
-    const { node } = await this.#look.ask("DOM.describeNode", { objectId, depth: -1, pierce: true });
+    const { node } = await part.ask("DOM.describeNode", { objectId, depth: -1, pierce: true });
     const all = [node as Drawn];
     for (let one = all.pop(); one; one = all.pop()) {
       if (one.pseudoElements?.some(({ backendNodeId }) => backendNodeId === drawn))
-        return await this.#objectOf(one.backendNodeId, frame);
+        return await this.#objectOf(one.backendNodeId, [frame]);
       all.push(...(one.children ?? []), ...(one.shadowRoots ?? []));
     }
     return undefined;
   }
 
   /** What is over it at this place, in words. Undefined: nothing. */
-  async #over({ element }: Thing, place: Place): Promise<string | undefined> {
+  async #over({ element, document }: Thing, place: Place): Promise<string | undefined> {
     const hit = await this.#hit(place);
     if (!hit) return "the edge of the page";
-    const own = await this.#objectOf(element, hit.frame);
-    const isOwn = own !== undefined && (await this.#ran<boolean>(own, HAS, { objectId: hit.objectId }));
-    if (isOwn) return hit.isFrame ? ELSEWHERE : undefined;
-    return (await this.#calledOf(await this.#run(hit.objectId, LAYER, own))).called;
+    const own = await this.#objectOf(element, await this.#frames(document));
+    // It is not to be pressed there, or cannot be asked.
+    if (own && hit.isFrame && hit.frame.part.id !== own.frame.part.id && isWithin(own.frame.part, hit.frame.part))
+      return ELSEWHERE;
+    let over: Object = hit;
+    // Two things are only to be compared in one part: of what is in a frame within it, that is the frame.
+    if (own && isWithin(hit.frame.part, own.frame.part))
+      for (let { part } = hit.frame; part.id !== own.frame.part.id; part = part.within!) {
+        const around = (await this.#frames()).filter((one) => one.part.id === part.within!.id);
+        const owner = await this.#objectOf(await this.#ownerOf(part), around);
+        if (!owner) return ELSEWHERE;
+        over = owner;
+      }
+    // An object of one frame means nothing in another, even in one part.
+    const isBeside = own?.frame.id === over.frame.id;
+    if (isBeside && (await this.#ran<boolean>(own!, HAS, { objectId: over.objectId })))
+      return hit.isFrame || over !== hit ? "a frame of another site that is in it" : undefined;
+    return (await this.#calledOf(await this.#run(over, LAYER, isBeside ? own : undefined))).called;
   }
 
   /** Where it can be pressed, as far as that is on what is seen: the middle of each of its parts. */
-  async #placesOn(element: number): Promise<Place[]> {
-    const { width, height } = await this.#seen();
-    const got = await this.#look.ask("DOM.getContentQuads", { backendNodeId: element }).catch(() => undefined);
-    return ((got?.quads ?? []) as number[][]).flatMap((quad) => {
-      const [xs, ys] = [quad.filter((_, at) => at % 2 === 0), quad.filter((_, at) => at % 2 === 1)];
-      const [left, right] = [Math.max(0, Math.min(...xs)), Math.min(width, Math.max(...xs))];
-      const [top, bottom] = [Math.max(0, Math.min(...ys)), Math.min(height, Math.max(...ys))];
-      return right - left < 1 || bottom - top < 1 ? [] : [{ x: (left + right) / 2, y: (top + bottom) / 2 }];
-    });
+  async #placesOn(element: number, part: Part): Promise<Place[]> {
+    const got = await part.ask("DOM.getContentQuads", { backendNodeId: element }).catch(() => undefined);
+    let boxes = ((got?.quads ?? []) as number[][]).map(boxOf);
+    for (let one: Part | undefined = part; one && boxes.length > 0; one = one.within) {
+      const { width, height } = await this.#seen(one);
+      boxes = boxes
+        .map(({ left, top, right, bottom }) => ({
+          ...{ left: Math.max(0, left), top: Math.max(0, top) },
+          ...{ right: Math.min(width, right), bottom: Math.min(height, bottom) },
+        }))
+        .filter(({ left, top, right, bottom }) => right - left >= 1 && bottom - top >= 1);
+      if (!one.within) break;
+      const laid = await this.#laid(one);
+      boxes = boxes.map(({ left, top, right, bottom }) => {
+        const corners = [left, top, right, top, right, bottom, left, bottom];
+        return boxOf(
+          [0, 2, 4, 6].flatMap((at) => {
+            const { x, y } = placeFrom(laid, { x: corners[at]!, y: corners[at + 1]! });
+            return [x, y];
+          }),
+        );
+      });
+    }
+    return boxes.map(({ left, top, right, bottom }) => ({ x: (left + right) / 2, y: (top + bottom) / 2 }));
   }
 
   /** Where to press it, once it is seen and at rest, and nothing is over it. */
@@ -477,17 +580,18 @@ export class Hand {
     const { element, called, kind, at } = thing;
     if (thing.isDisabled) throw new Error(`${called} is disabled`);
     const late = Date.now() + REACH_MS;
-    const objectId = (await this.#own(thing)).objectId;
+    const own = await this.#own(thing);
+    const { part } = own.frame;
     // A box that is drawn by the page itself is often a label, with the real one hidden beside it.
-    const label = kind === "choice" ? await this.#run(objectId, LABEL) : undefined;
-    const beside = label && (await this.#look.ask("DOM.describeNode", { objectId: label })).node;
+    const label = kind === "choice" ? await this.#run(own, LABEL) : undefined;
+    const beside = label?.objectId && (await part.ask("DOM.describeNode", { objectId: label.objectId })).node;
     const all = [element, ...(beside ? [(beside as { backendNodeId: number }).backendNodeId] : [])];
     if (!at)
-      await this.#look.ask("DOM.scrollIntoViewIfNeeded", { objectId: beside ? label : objectId }).catch(() => {});
+      await part.ask("DOM.scrollIntoViewIfNeeded", { objectId: (beside ? label! : own).objectId }).catch(() => {});
     let isCentered = at !== undefined;
     let before = "";
     for (;;) {
-      const places = at ? [at] : (await Promise.all(all.map((one) => this.#placesOn(one)))).flat();
+      const places = at ? [at] : (await Promise.all(all.map((one) => this.#placesOn(one, part)))).flat();
       const now = JSON.stringify(places);
       const isLate = Date.now() > late;
       if (now === before) {
@@ -499,7 +603,7 @@ export class Hand {
         if (isLate) throw new Error(over ? `${called} is covered by ${over}` : `${called} is not seen on the page`);
         // It may be under something that stays where it is while the page goes by. And a wheel from before may still
         // have been on its way, and have taken it out of sight again.
-        if (!isCentered || (!at && places.length === 0)) await this.#ran(objectId, CENTER);
+        if (!isCentered || (!at && places.length === 0)) await this.#ran(own, CENTER);
         isCentered = true;
       } else if (isLate) throw new Error(`${called} does not stand still`);
       before = now;
@@ -507,14 +611,10 @@ export class Hand {
     }
   }
 
-  async #own({ element, called }: Thing): Promise<{ objectId: string }> {
-    for (const { id } of await this.#frames()) {
-      const objectId = await this.#objectOf(element, id);
-      if (!objectId) continue;
-      await this.may();
-      return { objectId };
-    }
+  async #own({ element, document, called }: Thing): Promise<Object> {
+    const own = await this.#objectOf(element, await this.#frames(document));
     await this.may();
+    if (own) return own;
     throw new Error(`${called} is not on the page any more: read_page again`);
   }
 
@@ -585,7 +685,7 @@ export class Hand {
   ): Promise<void> {
     if (thing.kind === "select")
       throw new Error(`${thing.called} is a list: { do: "choose" } takes one of its options`);
-    if (thing.kind === "file") throw new Error("Only the person can choose a file");
+    if (thing.kind === "file") throw new Error(NO_CHOOSER);
     if (thing.kind === "value" && thing.type === "color")
       throw new Error(`${thing.called} opens a window of the system's: { do: "type" } gives it a value`);
     if (right && this.#isTouched) throw new Error("The page is shown as on a phone, where no mouse has a right button");
@@ -597,7 +697,7 @@ export class Hand {
     const button = right ? "right" : "left";
     if (!this.#isTouched) await this.#begin(() => this.#mouse("mouseMoved", place));
     for (let clickCount = 1; clickCount <= (double ? 2 : 1); clickCount++) {
-      if (isStill && !this.#tab.dialog()) isStill(await this.find(thing.element));
+      if (isStill && !this.#tab.dialog()) isStill(await this.find(thing));
       await this.#isOnTop(thing, place);
       const isSeen = await this.#show(place, true);
       const how = { button, clickCount };
@@ -620,10 +720,10 @@ export class Hand {
   async enter(thing: Thing, isStill?: IsStill): Promise<void> {
     await this.#press(thing, isStill);
     const field = await this.focused();
-    if (field?.kind === "text" && field.element === thing.element) await this.#select(field, false);
+    if (field?.kind === "text" && isSameElement(field, thing)) await this.#select(field, false);
   }
   async #select(field: Thing, all: boolean): Promise<void> {
-    await this.#ran((await this.#own(field)).objectId, SELECT, { value: all });
+    await this.#ran(await this.#own(field), SELECT, { value: all });
   }
 
   /** Writes where the cursor is. */
@@ -636,8 +736,8 @@ export class Hand {
   /** Gives a field a value that nobody writes as a text, such as a date. */
   async give(thing: Thing, value: string): Promise<void> {
     await this.#goTo(thing);
-    const { objectId } = await this.#own(thing);
-    const given = await this.#ran<string | undefined>(objectId, GIVE, { value });
+    const own = await this.#own(thing);
+    const given = await this.#ran<string | undefined>(own, GIVE, { value });
     if (given === undefined) throw new Error(`${thing.called} takes a value such as ${FORMS[thing.type]}`);
   }
 
@@ -645,8 +745,8 @@ export class Hand {
     if (thing.kind !== "select")
       throw new Error(`${thing.called} is no list of the browser's own: click it, and then what you want in it`);
     await this.#goTo(thing);
-    const { objectId } = await this.#own(thing);
-    const { has } = await this.#ran<{ has?: string[] }>(objectId, CHOOSE, { value: option });
+    const own = await this.#own(thing);
+    const { has } = await this.#ran<{ has?: string[] }>(own, CHOOSE, { value: option });
     if (has) throw new Error(`${thing.called} has no ${JSON.stringify(option)}. It has: ${has.join(", ")}`);
   }
 
@@ -697,7 +797,7 @@ export class Hand {
     }
   }
   async #reachWith(thing: Thing): Promise<void> {
-    await this.#ran((await this.#own(thing)).objectId, CENTER);
+    await this.#ran(await this.#own(thing), CENTER);
     await this.#travel(await this.#reach({ ...thing, isDisabled: false }));
   }
 
@@ -717,7 +817,7 @@ export class Hand {
   async drag(on: Thing, to: Thing): Promise<void> {
     await this.#reach({ ...to, isDisabled: false });
     const from = await this.#goTo(on);
-    const [end] = to.at ? [to.at] : await this.#placesOn(to.element);
+    const [end] = to.at ? [to.at] : await this.#placesOn(to.element, (await this.#own(to)).frame.part);
     if (!end) throw new Error(`${on.called} and ${to.called} are not seen at the same time`);
     if (this.#isTouched) return await this.#pull(from, end);
     // The system would take it over else, with the person's own mouse.
@@ -759,6 +859,20 @@ export class Hand {
     }
   }
 
+  /**
+   * The files that the page had it keep and that it was not told of yet. Waits for what is still coming, but not for
+   * longer than this. `theirs`: the browser has given it to the person.
+   */
+  async files(ms: number): Promise<(Kept | { name: string; state: "theirs" })[]> {
+    const { files } = this.#tab;
+    if (!files) return this.came.downloads.splice(0).map((name) => ({ name: plainName(name), state: "theirs" }));
+    const late = Date.now() + ms;
+    while (files.some(({ state }) => state === "coming") && Date.now() < late) await Bun.sleep(TRY_MS);
+    const told = files.map((file) => ({ ...file }));
+    files.splice(0, files.length, ...files.filter(({ state }) => state === "coming"));
+    return told;
+  }
+
   /** Waits until what was done has had its effect: nothing is on its way, and nothing changes. But not for long. */
   async rest(): Promise<void> {
     const late = Date.now() + REST_MS;
@@ -768,11 +882,36 @@ export class Hand {
         () => true,
         () => false,
       );
+      // One of these may be gone by now.
+      await Promise.all([...this.#used].map((part) => this.#look.value(AT_REST, part).catch(() => {})));
       if (isStill && this.#coming.size === 0 && this.#look.isLoaded) return;
       await Bun.sleep(TRY_MS);
     }
   }
 }
+
+/** A frame in what is around it: its corner, and where one px to the right and one down in it go there. */
+type Laid = { corner: Place; right: Place; down: Place };
+const placeFrom = ({ corner, right, down }: Laid, { x, y }: Place): Place => ({
+  x: corner.x + right.x * x + down.x * y,
+  y: corner.y + right.y * x + down.y * y,
+});
+/** The other way round. Of a frame that is as thin as a line there is none. */
+function placeIn({ corner, right, down }: Laid, at: Place): Place {
+  const [x, y] = [at.x - corner.x, at.y - corner.y];
+  const whole = right.x * down.y - right.y * down.x;
+  return { x: (x * down.y - y * down.x) / whole, y: (y * right.x - x * right.y) / whole };
+}
+function boxOf(quad: number[]): Box {
+  const [xs, ys] = [quad.filter((_, at) => at % 2 === 0), quad.filter((_, at) => at % 2 === 1)];
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+function isWithin(part: Part, outer: Part): boolean {
+  for (let one: Part | undefined = part; one; one = one.within) if (one.id === outer.id) return true;
+  return false;
+}
+export const isSameElement = (one: Thing, other: Thing): boolean =>
+  one.element === other.element && one.document === other.document;
 
 /** The places on the way, with the first ones near: a page takes it for a drag once it has moved a little. */
 function wayOf(from: Place, to: Place): Place[] {

@@ -21,6 +21,7 @@ import {
   type WebLogin,
   type WebLoginAnswer,
   type WebPointer,
+  type WebDownload,
   type WebPopup,
   type WebShow,
   type WebSight,
@@ -38,7 +39,7 @@ import { removeFolder } from "../../store/held";
 import { hasDesktop } from "../displays";
 import type { Watching } from "../terminal";
 import { allowing, NotAllowed } from "./allow";
-import { PageFiles } from "./page-files";
+import { type Kept, PageFiles } from "./page-files";
 import { type Dialog, Hand, type Held, QUIET_MS } from "./act";
 import { develop, Film, type Filmed, type FilmRights } from "./film";
 import { type FilmMaker, filmPage } from "./film-page";
@@ -141,6 +142,8 @@ type Tab = {
   coming?: { promise: Promise<void>; resolve: () => void } | undefined;
   /** So many agents do something in it now: those of more than one chat can. */
   hands?: number;
+  /** Where what an agent has the page download goes, and what it was not told of yet. */
+  gets?: { folder: string; files: Kept[]; until: number } | undefined;
   /** So many need it to be drawn, though nobody may watch it. */
   uses?: number;
   /** It is only for a look of an agent, and nobody sees it. */
@@ -157,6 +160,10 @@ type Tab = {
   popup?: { of: Tab; told: WebPopup };
 };
 
+/** A page may have to make a file first, and an agent gets it also when its hand is gone by then. */
+const GETS_MS = 30_000;
+/** So many files an agent gets before it is told of them: a page could go on for ever. */
+const MOST_KEPT = 20;
 /** An agent thinks between two looks at a page, and what it did last goes on there meanwhile. */
 const USED_MS = 30_000;
 /** A browser without a page is ended after this. */
@@ -817,15 +824,16 @@ export class WebPages {
 
   /**
    * The same for one that does something there, in whose name and color the person sees it. Nothing is done twice: when
-   * the page is another one all at once, it ends there.
+   * the page is another one all at once, it ends there. `files`: the folder for what the page has it download.
    */
   async act<T>(
     tabId: string,
     url: string,
-    who: Pick<WebPointer, "name" | "color" | "agent">,
+    { files, ...who }: Pick<WebPointer, "name" | "color" | "agent"> & { files?: string | undefined },
     does: (look: Look, hand: Hand) => Promise<T>,
   ): Promise<T> {
     const tab = this.#tabFor(tabId);
+    if (files !== undefined && tab.gets?.folder !== files) tab.gets = { folder: files, files: [], until: 0 };
     const show: Held["show"] = (pointer) => {
       tellPointer(tab, { ...pointer, ...who });
       tab.film?.point(pointer);
@@ -842,6 +850,7 @@ export class WebPages {
         const held: Held = {
           show,
           dialog: () => state.dialog,
+          files: tab.here || isYours(tab.engine) ? undefined : tab.gets?.files,
           usedAt: () => Math.max(tab.usedAt ?? 0, inFront ? Date.now() - (this.#options.rested?.() ?? Infinity) : 0),
           pressed: () => void tab.page?.then(pressed, () => {}),
           get last() {
@@ -855,6 +864,7 @@ export class WebPages {
       });
     } finally {
       tab.hands--;
+      if (tab.gets) tab.gets.until = Date.now() + GETS_MS;
     }
   }
 
@@ -919,16 +929,8 @@ export class WebPages {
     await Promise.race([change(), Bun.sleep(LEAVE_MS)]);
   }
 
-  /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
-  async reach(
-    tabId: string,
-    who: Pick<WebPointer, "name" | "color" | "agent">,
-    hear: (event: BrowserEvent) => void,
-  ): Promise<Reached> {
-    const tab = this.#tabs.get(tabId);
-    if (!tab) throw new Error(GONE);
-    const [{ process, id }, targetId] = await this.#placeOf(tab);
-    const own = new Set<string>();
+  /** Gets what happens in some sessions, and in those within them: of frames that run apart. */
+  #listener(hear: (event: BrowserEvent) => void) {
     const sessions = new Set<string>();
     const add = (sessionId: string) => {
       sessions.add(sessionId);
@@ -940,12 +942,28 @@ export class WebPages {
     };
     const listener = {
       hear: (event: BrowserEvent) => {
-        // Of a frame that runs by itself, in a session within this one.
         if (event.method === "Target.attachedToTarget") add(event.params.sessionId as string);
         if (event.method === "Target.detachedFromTarget") drop(event.params.sessionId as string);
         hear(event);
       },
     };
+    const end = () => {
+      for (const sessionId of [...sessions]) drop(sessionId);
+    };
+    return { sessions, add, end };
+  }
+
+  /** The page of a tab that is open, for a program that speaks the DevTools protocol itself. `who`: whose pointer it has. */
+  async reach(
+    tabId: string,
+    who: Pick<WebPointer, "name" | "color" | "agent">,
+    hear: (event: BrowserEvent) => void,
+  ): Promise<Reached> {
+    const tab = this.#tabs.get(tabId);
+    if (!tab) throw new Error(GONE);
+    const [{ process, id }, targetId] = await this.#placeOf(tab);
+    const own = new Set<string>();
+    const { sessions, add, end } = this.#listener(hear);
     const point = ({ type, x, y }: Fields) => {
       if (type === "mouseWheel") return;
       const at = { x: Number(x), y: Number(y), by: "mouse" as const, isDown: type === "mousePressed", ms: 0 };
@@ -972,7 +990,7 @@ export class WebPages {
         return done;
       },
       leave: () => {
-        for (const sessionId of [...sessions]) drop(sessionId);
+        end();
         const left = [...own].map((sessionId) =>
           process.send("Target.detachFromTarget", { sessionId }).catch(() => {}),
         );
@@ -1127,12 +1145,13 @@ export class WebPages {
       sessionId: string;
     };
     const look = new Look(process, sessionId, () => state.stopped);
-    this.#looks.set(sessionId, look);
+    const { add, end } = this.#listener((event) => look.hear(event));
+    add(sessionId);
     try {
       await look.begin(url);
       return await does(look, state);
     } finally {
-      this.#looks.delete(sessionId);
+      end();
       void process.send("Target.detachFromTarget", { sessionId }).catch(() => {});
     }
   }
@@ -1552,10 +1571,16 @@ export class WebPages {
     else if (method === "Page.javascriptDialogOpening" && !isAsked && !isTheirs) answer(params.type === "beforeunload");
   }
 
-  /** Nobody would get what a page that nobody watches has them keep. */
+  /** Nobody would get what a page has them keep that nobody watches and no agent uses. */
   #download(browser: Running, tab: Tab | undefined, id: string, name: string): void {
-    if (!tab?.viewer) return cancelDownload(browser, id);
-    this.#files.begin(tab, id, name, (told) => tellOf(tab, "Veynode.download", told));
+    const { gets, hands, usedAt = 0 } = tab?.popup?.of ?? tab ?? {};
+    // What the person has pressed since is for them alone.
+    const isAgents = gets && (hands || (Date.now() < gets.until && usedAt < gets.until - GETS_MS));
+    const folder = isAgents && gets.files.length < MOST_KEPT ? gets.folder : undefined;
+    if (!tab || (!tab.viewer && folder === undefined)) return cancelDownload(browser, id);
+    const tell = tab.viewer && ((told: WebDownload) => tellOf(tab, "Veynode.download", told));
+    const kept = this.#files.begin(tab, id, name, tell, folder);
+    if (kept && folder !== undefined) gets!.files.push(kept);
   }
 
   #downloaded(browser: Running, { guid, receivedBytes, totalBytes, state }: Progress): void {

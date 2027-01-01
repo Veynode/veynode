@@ -74,6 +74,28 @@ test("a frame that becomes another page while it is read is not told", async () 
   expect((await look.text(mayTell)).join()).not.toContain("Theirs");
 });
 
+test("what is in a frame that runs apart is told with marks of its own, once its site is allowed", async () => {
+  const button = { nodeId: "1", parentId: "0", ignored: false, role: { value: "button" }, name: { value: "Pay" } };
+  const inFrame: Record<string, Fields> = {
+    "Page.getFrameTree": { frameTree: { frame: { id: "apart", url: FRAME, loaderId: "70FE22" } } },
+    "Accessibility.getFullAXTree": { nodes: nodes({ ...button, backendDOMNodeId: 42 }) },
+  };
+  const send = (method: string, params: Fields = {}, session = "") => {
+    if (session === "apart") return Promise.resolve(inFrame[method] ?? answers[method]?.(params) ?? {});
+    if (method === "Target.setAutoAttach") {
+      const targetInfo = { targetId: "apart", type: "iframe", url: FRAME };
+      look.hear({ method: "Target.attachedToTarget", params: { sessionId: "apart", targetInfo }, sessionId: "s" });
+    }
+    if (method === "Page.getFrameTree")
+      return Promise.resolve({ frameTree: { frame: { id: "main", url, loaderId: "page" } } });
+    return Promise.resolve(answers[method]?.(params) ?? {});
+  };
+  look = new Look({ send } as unknown as BrowserLink, "s", () => undefined);
+  await look.begin(URL);
+  expect((await look.text(mayTell)).join()).not.toContain("Pay");
+  expect(await look.text(() => true)).toEqual([expect.stringContaining("frame"), '  button "Pay" [e42.70fe]']);
+});
+
 test("a picture is taken again when a frame has changed meanwhile", async () => {
   let count = 0;
   const does = () => {

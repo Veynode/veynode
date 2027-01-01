@@ -1,11 +1,12 @@
 import { PAGE_RESTS_MS, WEB } from "@veynode/protocol";
 import { afterEach, beforeEach, expect, jest, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { hasDesktop } from "../displays";
 import { published } from "./electron";
+import type { Look } from "./look";
 import { type Viewer, WebPages } from "./pages";
 
 /**
@@ -14,10 +15,11 @@ import { type Viewer, WebPages } from "./pages";
  * It says `Veynode.sized` when it is told a size after a key. `Test.popup`: it opens a small window. `Test.login`: its site
  * asks for a name and a password. `Test.sound`: it plays 60 parts of a sound. `Test.window`: it opens a window, as an
  * installed browser tells of it. A site named staging wants a name and a password. It takes no extension. `Test.busy`: it
- * gives no picture until it goes somewhere else. `Test.write`: somebody writes something in it.
+ * gives no picture until it goes somewhere else. `Test.write`: somebody writes something in it. `Test.download`: it has
+ * the person keep a file, which is there at once.
  */
 const BROWSER = `
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 const log = (line) => appendFileSync(process.argv[2], line + "\\n");
 const to = Bun.file(4).writer();
 const say = (said) => { to.write(JSON.stringify(said) + "\\0"); to.flush(); };
@@ -82,6 +84,12 @@ const answers = {
     }
     answers["Page.setLifecycleEventsEnabled"](sessionId);
     return { loaderId: "l" };
+  },
+  "Test.download": (_, { guid, folder }) => {
+    say({ method: "Veynode.download", params: { targetId: page, id: guid, name: "report.pdf" } });
+    writeFileSync(folder + "/" + guid, "hello");
+    const done = { guid, receivedBytes: 5, totalBytes: 5, state: "completed" };
+    say({ method: "Veynode.downloaded", params: done });
   },
   "Test.write": () => void (isWritten = true),
   "Runtime.evaluate": () => ({ result: { value: isWritten } }),
@@ -306,6 +314,28 @@ test.if(published() !== undefined)("an agent and a person who come at the same t
   await Promise.all([look(), look(), open().opened]);
   expect(ofPages().filter((line) => line === "Target.createTarget")).toHaveLength(1);
 });
+
+test.if(published() !== undefined)(
+  "a file goes to the agent that had the page make it, and to nobody else",
+  async () => {
+    const downloads = join(folder, "home", "web-files", "downloads");
+    const files = join(folder, "chat");
+    const who = { name: "Agent", color: "#000", agent: "a", files };
+    const download = (look: Look, guid: string) => look.ask("Test.download", { guid, folder: downloads });
+    await pages.look("tab", URL, (look) => download(look, "d1"));
+    const got = await pages.act("tab", URL, who, async (look, hand) => {
+      await download(look, "d2");
+      return await hand.files(5000);
+    });
+    expect(got).toMatchObject([{ name: "report.pdf", state: "here" }]);
+    const [own = ""] = readdirSync(files);
+    expect(got).toMatchObject([{ path: join(files, own, "report.pdf") }]);
+    expect(readFileSync(join(files, own, "report.pdf"), "utf8")).toBe("hello");
+    expect(readdirSync(files)).toHaveLength(1);
+    // It is told of each once.
+    expect(await pages.act("tab", URL, who, (_, hand) => hand.files(0))).toEqual([]);
+  },
+);
 
 test.if(published() !== undefined)("a page that nobody watches rests, and draws again for an agent", async () => {
   const { watching, opened } = open();

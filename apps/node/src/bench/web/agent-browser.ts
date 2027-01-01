@@ -22,7 +22,7 @@ export type Reached = {
 
 /**
  * `isOpen`: a call runs. Between them nobody gets at the page by it. `isAway`: the page has gone to a site that the agent
- * may not use. `isFree` says which it may.
+ * may not use. `isFree` says which it may, and `onRefused` hears of a command for one that it may not.
  */
 type Line = {
   tabId: string;
@@ -30,18 +30,28 @@ type Line = {
   key: string;
   reached: Reached;
   isFree: (url: string) => boolean;
+  onRefused?: (url: string) => void;
   isOpen: boolean;
   isAway: boolean;
   socket?: ServerWebSocket<Line>;
+  /** By the session of each: the frames that run apart from the page, as those of other sites do. */
+  frames: Map<string, Apart>;
+  /** It hears of frames by now, and some may be there that it was not told of. */
+  hears: boolean;
+  isDue: boolean;
 };
+/** `event`: what the browser said of it when it came. */
+type Apart = { event: BrowserEvent; id: string; isTold: boolean; isAway: boolean };
 type Call = {
   cwd: string;
   ms: number;
   isFree: (url: string) => boolean;
+  onRefused?: (url: string) => void;
   reach: (hear: (event: BrowserEvent) => void) => Promise<Reached>;
 };
 type Asked = { id: number; method: string; params?: Fields; sessionId?: string };
 
+export const AWAY = "The page or this frame is at another site now, which the agent may not use yet";
 /** It keeps what it knows of a page for so long, such as a recording that runs. */
 const IDLE_MS = 10 * 60_000;
 const CLOSE_MS = 5000;
@@ -106,14 +116,19 @@ export class AgentBrowser {
   }
 
   /** `reach`: gets the page of that tab, whose events go to `hear`. One call at a time for each tab. */
-  async run(tabId: string, args: string[], { cwd, ms, isFree, reach }: Call): Promise<string> {
+  async run(tabId: string, args: string[], { cwd, ms, isFree, onRefused, reach }: Call): Promise<string> {
     const line = await this.#lineTo(tabId, isFree, reach);
-    Object.assign(line, { isOpen: true, isAway: false, isFree });
+    Object.assign(line, { isOpen: true, isAway: false, isFree, onRefused, isDue: true });
     try {
       const to = `ws://127.0.0.1:${this.#listen().port}/${line.name}`;
       // Other people of this computer can read what a program was started with, but not its variables.
       const AGENT_BROWSER_CDP_HEADERS = JSON.stringify({ Authorization: `Bearer ${line.key}` });
-      return await this.#run([...args, "--session", line.name, "--cdp", to], { AGENT_BROWSER_CDP_HEADERS }, cwd, ms);
+      const run = (args: string[]) =>
+        this.#run([...args, "--session", line.name, "--cdp", to], { AGENT_BROWSER_CDP_HEADERS }, cwd, ms);
+      // It takes in what it was told of frames only as its next command begins, and would not know those of other sites.
+      if (wordsOf(args).some((word) => word === "frame" || word === "snapshot"))
+        await run(["get", "url"]).catch(() => {});
+      return await run(args);
     } finally {
       line.isOpen = false;
       if (!line.socket && this.#lines.get(tabId) === line) this.leave(tabId);
@@ -148,7 +163,18 @@ export class AgentBrowser {
     let line: Line | undefined;
     const reached = await reach((event) => line && tell(line, event));
     const [name, key] = [`tab-${crypto.randomUUID().slice(0, 8)}`, crypto.randomUUID()];
-    line = { tabId, name, key, reached, isFree, isOpen: false, isAway: false };
+    line = {
+      tabId,
+      name,
+      key,
+      reached,
+      isFree,
+      isOpen: false,
+      isAway: false,
+      frames: new Map(),
+      hears: false,
+      isDue: true,
+    };
     this.#lines.set(tabId, line);
     return line;
   }
@@ -173,7 +199,8 @@ export class AgentBrowser {
         maxPayloadLength: 64 * 1024 * 1024,
         open(socket) {
           const { socket: old, reached } = socket.data;
-          socket.data.socket = socket;
+          Object.assign(socket.data, { socket, hears: false, isDue: true });
+          socket.data.frames.clear();
           if (old) reached.leave();
           old?.close();
         },
@@ -183,6 +210,10 @@ export class AgentBrowser {
             (result) => ({ result }),
             (error: Error) => ({ error: { code: -32000, message: error.message } }),
           );
+          const line = socket.data;
+          // It listens only after this, the last thing it asks as it connects: what it was told before it has missed.
+          if (method === "Runtime.runIfWaitingForDebugger") line.hears = true;
+          else if (line.hears && line.isDue && line.isOpen) await tellFrames(line);
           socket.send(JSON.stringify({ id, ...said, sessionId }));
         },
         close: (socket) => {
@@ -245,19 +276,55 @@ export class AgentBrowser {
 /** What happens in the page, as far as it is at a site that the agent may use. */
 function tell(line: Line, { method, params, sessionId }: BrowserEvent): void {
   const { frame, documentURL, request, resourceType } = params as {
-    frame?: { url: string; parentId?: string };
+    frame?: { id: string; url: string; parentId?: string };
     documentURL?: string;
     request?: { url: string };
     resourceType?: string;
   };
   if (method === "Page.frameNavigated" && frame && !frame.parentId) line.isAway = !line.isFree(frame.url);
+  if (method === "Target.attachedToTarget") {
+    const { sessionId: own, targetInfo } = params as { sessionId: string; targetInfo: { targetId: string } };
+    line.frames.set(own, {
+      event: { method, params, sessionId },
+      id: targetInfo.targetId,
+      isTold: false,
+      isAway: false,
+    });
+    line.isDue = true;
+    return;
+  }
+  const apart = line.frames.get(sessionId ?? "");
+  if (apart && method === "Page.frameNavigated" && frame?.id === apart.id) apart.isAway = !line.isFree(frame.url);
+  if (method === "Target.detachedFromTarget") {
+    const own = params.sessionId as string;
+    const isTold = line.frames.get(own)?.isTold;
+    line.frames.delete(own);
+    if (!isTold) return;
+  }
   const goesAway = resourceType === "Document" && request !== undefined && !line.isFree(request.url);
-  if (method === "Fetch.requestPaused" && (line.isAway || goesAway) && sessionId !== undefined) {
+  if (method === "Fetch.requestPaused" && (line.isAway || apart?.isAway || goesAway) && sessionId !== undefined) {
     void line.reached.send("Fetch.continueRequest", { requestId: params.requestId }, sessionId).catch(() => {});
     return;
   }
-  if (line.isAway || (documentURL !== undefined && !line.isFree(documentURL))) return;
+  if (line.isAway || apart?.isAway || (documentURL !== undefined && !line.isFree(documentURL))) return;
   line.socket?.send(JSON.stringify({ method, params, sessionId }));
+}
+
+/** Tells of the frames that are there and that the agent may use, each once. */
+async function tellFrames(line: Line): Promise<void> {
+  line.isDue = false;
+  for (const [sessionId, apart] of line.frames) {
+    if (apart.isTold) continue;
+    // So that it is known when it goes to another site.
+    const isThere = line.reached.send("Page.enable", {}, sessionId);
+    const got = await isThere
+      .then(() => line.reached.send("Target.getTargetInfo", {}, sessionId))
+      .catch(() => undefined);
+    const url = (got?.targetInfo as { url: string } | undefined)?.url;
+    if (url === undefined || !line.isFree(url) || apart.isTold) continue;
+    Object.assign(apart, { isTold: true, isAway: false });
+    line.socket?.send(JSON.stringify(apart.event));
+  }
 }
 
 /** Answers as a browser that has nothing but this page. */
@@ -293,12 +360,20 @@ const infoOf = ({ targetId }: Reached) => ({
   ...{ attached: true, canAccessOpener: false },
 });
 
-async function inPage({ reached, isFree }: Line, method: string, params: Fields, sessionId: string): Promise<Fields> {
+async function inPage(
+  { reached, isFree, onRefused }: Line,
+  method: string,
+  params: Fields,
+  sessionId: string,
+): Promise<Fields> {
   const { send } = reached;
   // The browser itself knows it, also while the page is stuck. A script or a link may have led elsewhere in between.
   const { targetInfo } = await send("Target.getTargetInfo", {}, sessionId);
   const { url } = targetInfo as { url: string };
-  if (!isFree(url)) throw new Error("The page or this frame is at another site now, which the agent may not use yet");
+  if (!isFree(url)) {
+    onRefused?.(url);
+    throw new Error(AWAY);
+  }
   switch (method) {
     case "Target.getTargetInfo":
       return { targetInfo: { ...infoOf(reached), url } };

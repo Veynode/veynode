@@ -1,6 +1,6 @@
 import { MOST_PAGE_FILE, type WebDownload } from "@veynode/protocol";
 import { mkdirSync, rmSync } from "node:fs";
-import { appendFile, mkdir, open, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, mkdir, open, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Who watches a page hears so often how much of a file has come. */
@@ -19,7 +19,17 @@ export function plainName(name: string): string {
   return plain.slice(0, 120 - end.length) + end;
 }
 
-type Coming = { of: object; told: WebDownload; path: string; toldAt: number; tell: (told: WebDownload) => void };
+type Coming = {
+  of: object;
+  told: WebDownload;
+  path: string;
+  toldAt: number;
+  /** Undefined: only an agent gets it. */
+  tell: ((told: WebDownload) => void) | undefined;
+  into?: { folder: string; kept: Kept } | undefined;
+};
+/** A file that an agent gets from a page, as it is now. `path`: where, once it is there. */
+export type Kept = Pick<WebDownload, "name" | "received" | "bytes" | "state"> & { path?: string };
 
 /**
  * The files of the pages that are watched from elsewhere: those the person gives a page, and those a page has them keep,
@@ -72,12 +82,27 @@ export class PageFiles {
     });
   }
 
-  /** A page has the person keep a file. */
-  begin(of: object, id: string, name: string, tell: Coming["tell"]): void {
-    if (!ID.test(id)) return;
+  /** A page has the person keep a file, or the agent, for whom it goes into this folder. */
+  begin(of: object, id: string, name: string, tell: Coming["tell"], folder?: string): Kept | undefined {
+    if (!ID.test(id)) return undefined;
     const told: WebDownload = { id, name: plainName(name), received: 0, state: "coming" };
-    this.#coming.set(id, { of, told, path: join(this.downloads, id), toldAt: Date.now(), tell });
-    tell(told);
+    const kept: Kept = { name: told.name, received: 0, state: "coming" };
+    const into = folder === undefined ? undefined : { folder, kept };
+    this.#coming.set(id, { of, told, path: join(this.downloads, id), toldAt: Date.now(), tell, into });
+    tell?.(told);
+    return kept;
+  }
+
+  /** In a folder of its own there: two may have the same name, and none lies where a program would look for it. */
+  async #keepFor({ folder, kept }: NonNullable<Coming["into"]>, path: string): Promise<void> {
+    try {
+      const own = join(folder, crypto.randomUUID().slice(0, 8));
+      await mkdir(own, { recursive: true, mode: 0o700 });
+      await copyFile(path, join(own, kept.name));
+      Object.assign(kept, { state: "here", path: join(own, kept.name) });
+    } catch {
+      kept.state = "failed";
+    }
   }
 
   /** One that is made here, and not by the page. */
@@ -101,15 +126,19 @@ export class PageFiles {
     one.told = { ...one.told, ...now };
     if (isNews) {
       one.toldAt = Date.now();
-      one.tell(one.told);
+      one.tell?.(one.told);
     }
+    if (one.into && now.state === "here") {
+      Object.assign(one.into.kept, { ...now, state: "coming" });
+      void this.#keepFor(one.into, one.path).then(() => one.tell ?? this.drop(one.of, id));
+    } else if (one.into) Object.assign(one.into.kept, now);
     if (now.state === "failed" || isLarge) this.drop(one.of, id);
     return !isLarge;
   }
 
   /** For who watches the page now. */
   of(of: object): WebDownload[] {
-    return [...this.#coming.values()].filter((one) => one.of === of).map(({ told }) => told);
+    return [...this.#coming.values()].filter((one) => one.of === of && one.tell).map(({ told }) => told);
   }
 
   async part(of: object, id: string, from: number): Promise<{ data: string; bytes: number }> {
@@ -134,7 +163,13 @@ export class PageFiles {
 
   /** The page of a tab has gone. */
   gone(of: object): void {
-    for (const [id, one] of this.#coming) if (one.of === of) this.drop(of, id);
+    for (const [id, one] of this.#coming) {
+      if (one.of !== of) continue;
+      // One that is being copied goes once it is.
+      if (one.into && !one.tell && one.told.state === "here") continue;
+      if (one.into && one.told.state === "coming") one.into.kept.state = "failed";
+      this.drop(of, id);
+    }
     for (const [id, one] of this.#given) if (one.of === of) this.#given.delete(id);
     const folder = this.#folders.get(of);
     this.#folders.delete(of);

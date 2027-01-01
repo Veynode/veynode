@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 
 import { Hand, type Held, keyOf } from "./act";
 import type { Fields } from "./cdp";
-import type { Look } from "./look";
+import type { Look, Part } from "./look";
 
 /** What the browser was told to do with a hand, and what it does then. */
 let did: string[];
@@ -43,7 +43,11 @@ beforeEach(() => {
   look = {
     main: "main",
     where: () => Promise.resolve({ url: "https://shop.example/", document: "a" }),
-    inside: () => Promise.resolve([]),
+    reached: () => {
+      const part = { id: "main", ask: look.ask };
+      const url = "https://shop.example/";
+      return Promise.resolve([{ id: "main", url, by: url, loader: "a", part, document: "" }]);
+    },
     world: () => Promise.resolve(1),
     shown: () => Promise.resolve({ mobile: isMobile }),
     ask: async (method: string, params: Fields = {}) => {
@@ -58,7 +62,7 @@ beforeEach(() => {
 async function handOn(): Promise<Hand> {
   const tab: Held = {
     show: ({ isDown }) => (onShow(isDown), false),
-    ...{ dialog: () => undefined, usedAt: () => 0, pressed: () => {} },
+    ...{ dialog: () => undefined, usedAt: () => 0, files: undefined, pressed: () => {} },
   };
   const hand = new Hand(look, tab);
   await hand.begin();
@@ -70,7 +74,7 @@ test("nothing is pressed once another page has come in the place of the one it w
   const hand = await handOn();
   let isAnother = false;
   hand.may = () => (isAnother ? Promise.reject(new Error("another")) : Promise.resolve());
-  const thing = await hand.find(1);
+  const thing = await hand.find({ element: 1, document: "" });
   onShow = (isDown) => void (isAnother = isDown);
   await expect(hand.click(thing, once)).rejects.toThrow("another");
   await expect(hand.press(keyOf("Enter"))).rejects.toThrow("another");
@@ -83,13 +87,15 @@ test("it is looked at again before each press", async () => {
   const isStill = () => {
     if (++count === 2) throw new Error("says something else");
   };
-  await expect(hand.click(await hand.find(1), { ...once, double: true, isStill })).rejects.toThrow("something else");
+  await expect(
+    hand.click(await hand.find({ element: 1, document: "" }), { ...once, double: true, isStill }),
+  ).rejects.toThrow("something else");
   expect(did).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
 });
 
 test("what comes up under the mouse is not pressed in the place of what was meant", async () => {
   const hand = await handOn();
-  const thing = await hand.find(1);
+  const thing = await hand.find({ element: 1, document: "" });
   on.mouseMoved = () => Promise.resolve(void (isCovered = true));
   await expect(hand.click(thing, once)).rejects.toThrow("is covered by");
   expect(did).toEqual(["mouseMoved"]);
@@ -97,11 +103,98 @@ test("what comes up under the mouse is not pressed in the place of what was mean
 
 test("a frame that runs apart is not pressed, neither at a place nor within a thing", async () => {
   const hand = await handOn();
-  const thing = await hand.find(1);
+  const thing = await hand.find({ element: 1, document: "" });
   isFrame = true;
   await expect(hand.at({ x: 5, y: 5 })).rejects.toThrow("frame of another site");
   await expect(hand.click(thing, once)).rejects.toThrow("frame of another site");
   expect(did).toEqual([]);
+});
+
+test("what is in a frame that runs apart is pressed where the page has it, as small as it is shown there", async () => {
+  const page: Part = { id: "main", ask: look.ask };
+  const asked: Fields[] = [];
+  const ask: Part["ask"] = (method, params = {}) => {
+    if (method === "DOM.getContentQuads") return Promise.resolve({ quads: [[20, 20, 60, 20, 60, 60, 20, 60]] });
+    if (method === "DOM.getNodeForLocation") {
+      asked.push(params);
+      return Promise.resolve({ backendNodeId: 1, frameId: "inner" });
+    }
+    isFrame = false;
+    return look.ask(method, params);
+  };
+  const inner: Part = { id: "inner", within: page, ask };
+  const { reached } = look;
+  const url = "https://pay.example/";
+  const frame = { id: "inner", url, by: url, loader: "b", part: inner, document: "70fe" };
+  look.reached = async () => [...(await reached()), frame];
+  look.value = <T>() => Promise.resolve({ width: 200, height: 200, left: 0, top: 500 } as T);
+  Object.assign(answers, {
+    "DOM.getFrameOwner": () => ({ backendNodeId: 7 }),
+    // Half as large as it is in itself.
+    "DOM.getBoxModel": () => ({ model: { content: [100, 50, 200, 50, 200, 150, 100, 150] } }),
+  });
+  const plain = answers["DOM.describeNode"]!;
+  answers["DOM.describeNode"] = (params) => (isFrame ? { node: { frameId: "inner" } } : plain(params));
+  const places: Fields[] = [];
+  const onPage = look.ask;
+  look.ask = (method, params = {}) => {
+    if (method === "Input.dispatchMouseEvent") places.push({ x: params.x, y: params.y });
+    // On the page there is only the frame.
+    if (method === "DOM.getNodeForLocation") isFrame = true;
+    return onPage(method, params);
+  };
+  page.ask = look.ask;
+  const hand = await handOn();
+  const thing = await hand.find({ element: 1, document: "70fe" });
+  expect(thing.url).toBe(url);
+  await hand.click(thing, once);
+  expect(did).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+  for (const place of places) expect(place).toEqual({ x: 120, y: 70 });
+  expect(asked[0]).toEqual({ x: 40, y: 540 });
+  answers["DOM.describeNode"] = plain;
+});
+
+test("what is in a frame within a frame that runs apart is not pressed in a page shown smaller", async () => {
+  const url = "https://pay.example/";
+  const ids = ["main", "inner", "deep"];
+  const parts: Part[] = [];
+  // Each is all of the one around it, and only the last has something else in it.
+  for (const [at, id] of ids.entries()) {
+    const ask: Part["ask"] = (method, params = {}) => {
+      if (method === "DOM.getNodeForLocation") {
+        isFrame = id !== "deep";
+        return Promise.resolve({ backendNodeId: 1, frameId: id });
+      }
+      if (method === "DOM.describeNode" && isFrame) return Promise.resolve({ node: { frameId: ids[at + 1] } });
+      return onPage(method, params);
+    };
+    parts.push({ id, ...(at > 0 && { within: parts[at - 1]! }), ask });
+  }
+  const onPage = look.ask;
+  look.ask = parts[0]!.ask;
+  look.value = <T>() => Promise.resolve({ width: 300, height: 300, left: 0, top: 0 } as T);
+  look.reached = () =>
+    Promise.resolve(parts.map((part) => ({ id: part.id, url, by: url, loader: "a", part, document: part.id })));
+  const { "Page.getLayoutMetrics": metrics } = answers;
+  let scale = 1;
+  const cssVisualViewport = () => ({ clientWidth: 300, clientHeight: 300, pageX: 0, pageY: 0, scale });
+  Object.assign(answers, {
+    "Page.getLayoutMetrics": () => ({ cssVisualViewport: cssVisualViewport() }),
+    "DOM.getFrameOwner": () => ({ backendNodeId: 7 }),
+    "DOM.getBoxModel": () => ({ model: { content: [0, 0, 300, 0, 300, 300, 0, 300] } }),
+  });
+  try {
+    const hand = await handOn();
+    const thing = await hand.find({ element: 1, document: "deep" });
+    await hand.click(thing, once);
+    expect(did).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+    did = [];
+    scale = 0.7;
+    await expect(hand.click(thing, once)).rejects.toThrow("frame of another site");
+    expect(did).toEqual([]);
+  } finally {
+    answers["Page.getLayoutMetrics"] = metrics!;
+  }
 });
 
 test("a finger that scrolls by so little that it would tap does nothing", async () => {
@@ -118,7 +211,7 @@ test("a finger does not wait for the answer of a page that is gone", async () =>
     queueMicrotask(() => look.onEvent?.({ method: "Page.frameNavigated", params: { frame }, sessionId: "s" }));
     return new Promise(() => {});
   };
-  await hand.click(await hand.find(1), once);
+  await hand.click(await hand.find({ element: 1, document: "" }), once);
   expect(did).toEqual(["touchStart", "touchEnd"]);
 });
 

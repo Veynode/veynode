@@ -101,12 +101,14 @@
 }
 /* What is pressed first, a button of the accent and the composer's send, after the prominent button of iOS 27, measured:
    the accent is flat. A rim of light lies along the top and the foot and none at the sides, within a fine darker line,
-   and under it is a faint grey shade, not of the accent. Pressed, it swells and lights up, as that glass does. */
+   and under it is a faint grey shade, not of the accent. Pressed, it swells and its accent
+   lights up, as that glass does: the colour itself, as white laid over it turns it grey. */
 :is([data-slot="button"]:where([data-variant="default"]), [data-slot="composer-send"]) {
   /* No line of its own: the face reaches the edge, where its shadow begins. */
   border: 0;
   /* The accent itself, lit and shaded, not white and black laid over it: those read as a drawn outline. */
   --rim: color-mix(in srgb, var(--primary), #fff 26%);
+  --lit: oklch(from var(--primary) calc(l + 0.07) c h);
   box-shadow:
     inset 0 0 0 var(--edge-line) color-mix(in srgb, var(--primary) 88%, #000),
     inset 0 calc(2 * var(--edge-line)) var(--rim),
@@ -117,7 +119,7 @@
     0 4px 12px -2px rgb(11 13 18 / 0.1);
 }
 :is([data-slot="button"]:where([data-variant="default"]), [data-slot="composer-send"]):active:not(:disabled) {
-  background-image: radial-gradient(closest-side, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.1));
+  background-color: var(--lit);
 }
 [data-slot="button"]:where([data-variant="default"]):not([data-wide]):active:not(:disabled) {
   translate: none;

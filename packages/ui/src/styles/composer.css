@@ -277,6 +277,7 @@ html[data-keyboard-tight] [data-slot="composer-offer"] {
   }
 }
 [data-slot="composer-send"]:active:not(:disabled) {
+  background-color: var(--lit);
   scale: 1.08;
 }
 [data-slot="composer-send"]:disabled {
@@ -288,6 +289,7 @@ html[data-keyboard-tight] [data-slot="composer-offer"] {
 }
 /* Stop is no Send: a quiet red, whatever the accent is. */
 [data-slot="composer-send"][data-stops] {
+  --lit: color-mix(in srgb, var(--failed) 28%, var(--card));
   background: color-mix(in srgb, var(--failed) 14%, var(--card));
   color: var(--failed);
   box-shadow: none;

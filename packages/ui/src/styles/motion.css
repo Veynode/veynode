@@ -83,7 +83,7 @@
 [data-slot="button"][data-wide]:active {
   translate: none;
   scale: none;
-  background: var(--muted);
+  background: var(--lit, var(--muted));
 }
 
 /* lift: stickers. */

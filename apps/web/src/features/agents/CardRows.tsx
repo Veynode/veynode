@@ -24,7 +24,7 @@ import { isOnTheWay, type Point } from "./on-the-way"
 const MOST = 6
 /** So long the pointer is on a row before its preview comes, so that going over several asks for nothing. */
 const REST_MS = 150
-const ICON = 20
+const ICON = 18
 
 /** The row that the pointer is on, and what there is to see of it. */
 type Looked = { id: string; row: HTMLElement; preview: ReactNode }
@@ -41,7 +41,7 @@ export type CardRowsProps = {
 }
 
 /**
- * What runs in the background of a session and what is beside it, in the two columns of its card. Each opens with a
+ * What runs in the background of a session and then what is beside it, in one list of its card. Each opens with a
  * press and ends with the button at its end, and shows what is in it while the pointer is on it.
  */
 export function CardRows({ session, place, isOpen, onGo }: CardRowsProps) {
@@ -97,8 +97,9 @@ export function CardRows({ session, place, isOpen, onGo }: CardRowsProps) {
 
   return (
     <>
-      {tasks.length > 0 && (
-        <Section part="tasks" name="Background tasks" more={tasks.length - shownTasks.length}>
+      {ids.length > 0 && (
+        // The ground of a row goes past the words of the card, whose edge its icon keeps.
+        <div data-part="rows" className="-mx-2 mt-3 text-[13px] text-popover-foreground">
           {shownTasks.map(({ sessionId, task }) => (
             <TaskRow
               key={taskKey(sessionId, task)}
@@ -106,14 +107,12 @@ export function CardRows({ session, place, isOpen, onGo }: CardRowsProps) {
               isLooked={shown?.id === taskKey(sessionId, task)}
             />
           ))}
-        </Section>
-      )}
-      {tabs.length > 0 && (
-        <Section part="tabs" name="Tabs" more={tabs.length - shownTabs.length}>
+          <More count={tasks.length - shownTasks.length} of="tasks" />
           {shownTabs.map((tab) => (
             <TabRow key={tab.id} {...{ session, place, tab, look, onGo }} isLooked={shown?.id === tab.id} />
           ))}
-        </Section>
+          <More count={tabs.length - shownTabs.length} of="tabs" />
+        </div>
       )}
       <Tooltip open={isOpen && shown !== undefined}>
         <TooltipContent
@@ -146,16 +145,13 @@ export function CardRows({ session, place, isOpen, onGo }: CardRowsProps) {
 const few = <T,>(all: T[]): T[] => (all.length > MOST ? all.slice(0, MOST - 1) : all)
 const taskKey = (sessionId: string, { id }: BackgroundTask) => `${sessionId} ${id}`
 
-const Section = ({ part, name, more, children }: { part: string; name: string; more: number; children: ReactNode }) => (
-  <div
-    data-part={part}
-    className="col-span-2 mt-3 grid grid-cols-subgrid items-center border-t border-border/60 pt-2 text-popover-foreground"
-  >
-    <span className="col-span-2 pb-0.5 text-[11px] text-muted-foreground">{name}</span>
-    {children}
-    {more > 0 && <span className="col-start-2 py-1 text-muted-foreground">{more} more</span>}
-  </div>
-)
+/** Under the names of the rows. */
+const More = ({ count, of }: { count: number; of: string }) =>
+  count > 0 && (
+    <div className="py-1 pl-9 text-xs text-muted-foreground">
+      {count} more {of}
+    </div>
+  )
 
 type TaskRowProps = Pick<CardRowsProps, "session" | "place" | "onGo"> & {
   /** Its own chat, which may be one beside the session. */
@@ -293,14 +289,14 @@ const Row = ({ icon, name, detail, isLooked, onLook, onLeave, onOpen, end }: Row
   <div
     data-part="row"
     data-looked={isLooked || undefined}
-    className="group/row relative col-span-2 -mx-1.5 grid h-7 grid-cols-subgrid items-center rounded-lg px-1.5 hover:bg-muted data-looked:bg-muted"
+    className="group/row relative flex h-8 items-center gap-2.5 rounded-md px-2 hover:bg-muted data-looked:bg-muted"
     onPointerMove={(event: PointerEvent<HTMLElement>) =>
       onLook(event.currentTarget, { x: event.clientX, y: event.clientY })
     }
     onPointerLeave={onLeave}
   >
-    <span className="grid justify-self-center">{icon}</span>
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="grid w-4.5 flex-none place-items-center">{icon}</span>
+    <span className="flex min-w-0 flex-1 items-center gap-2">
       <button
         type="button"
         tabIndex={-1}

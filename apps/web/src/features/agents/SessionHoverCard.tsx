@@ -8,7 +8,7 @@ import { ComputerIcon } from "../../shell/ComputerIcon"
 import { homely } from "../../shell/homely"
 import { later } from "../../shell/later"
 import { isPlaceHeld, type Place } from "../../data/nodes"
-import { computerName } from "./folder-name"
+import { computerName, folderName } from "./folder-name"
 import { markOf } from "./folders"
 import { isOnTheWay } from "./on-the-way"
 import { PullIcon, pullWords } from "./PullIcon"
@@ -47,7 +47,7 @@ function previewIdOf(row: HTMLElement | null): string | undefined {
 /**
  * Floating preview card shown beside a hovered sidebar session row: full title, current status,
  * latest message or waiting prompt, what runs in the background, its tabs, agent/terminal identity, exact timestamp
- * and folder path. The pointer can go into it, to look at a task or a tab, open it or end it.
+ * and folder. The pointer can go into it, to look at a task or a tab, open it or end it.
  * One shared card serves all rows so long session lists stay light.
  */
 export function SessionHoverCard({ lookup }: { lookup: (id: string) => SessionPreview | undefined }) {
@@ -267,7 +267,6 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
         : "Terminal"
       : (place.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent)
   const subText = started > 0 ? `${started} sub-chat${started === 1 ? "" : "s"}` : ""
-  const metaLeft = [agentName, subText].filter(Boolean).join(" · ")
   const hostName = place.name || computerName(place)
   const when = session.updatedAt > 0 ? timeOf(session.updatedAt) : undefined
   const status = !isHeld
@@ -283,25 +282,15 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
             : undefined
 
   const hasFolder = !session.noFolder && !!session.cwd
+  // Its mark is on the row beside the card, unless the person gave the chat another.
+  const about = [(!status || hasSticker(session)) && agentName, subText].filter(Boolean).join(" · ")
 
   return (
-    // One column of icons and one of words, so that everything written starts at the same edge.
-    <div
-      ref={body}
-      data-slot="session-hover-card"
-      className="grid w-76 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 p-3.5 text-left text-xs text-muted-foreground"
-    >
-      <span className="justify-self-center">
-        <SessionIcon session={session} size={hasSticker(session) ? 20 : 18} flat={false} />
-      </span>
-      <div className="flex items-baseline gap-2">
-        <div className="min-w-0 flex-1 text-sm leading-snug font-medium break-words text-popover-foreground">
-          {session.title}
-        </div>
-        {when && <span className="flex-none tabular-nums">{when}</span>}
-      </div>
+    // No lines and no headings: one left edge, and only the room between them tells its parts.
+    <div ref={body} data-slot="session-hover-card" className="w-76 p-4 text-left text-xs text-muted-foreground">
+      <div className="text-[15px] leading-5 font-semibold break-words text-popover-foreground">{session.title}</div>
 
-      <div className="col-start-2 mt-1 flex items-center gap-1.5">
+      <div className="mt-1 flex items-center gap-1.5">
         {status && (
           <>
             {status.kind === "running" ? (
@@ -326,63 +315,61 @@ function PreviewBody({ target, preview, isOpen, onGo }: BodyProps) {
             >
               {status.label}
             </span>
-            <span className="flex-none">·</span>
+            {about && <span className="flex-none">·</span>}
           </>
         )}
+        {!status && <SessionIcon session={session} size={14} flat={false} />}
         {/* Its own icon does not say which agent it is. */}
         {session.agent !== undefined && hasSticker(session) && <AgentIcon agent={session.agent} size={13} />}
-        <span className="min-w-0 truncate">{metaLeft}</span>
+        <span className="min-w-0 truncate">{about}</span>
+        {when && <span className="ml-auto flex-none tabular-nums">{when}</span>}
       </div>
 
       {words && (
         <div
           data-part="snippet"
-          className={`col-start-2 mt-2 line-clamp-3 leading-relaxed ${
-            isCommand
-              ? "rounded-sm bg-muted px-2.5 py-1.5 font-mono break-all text-popover-foreground"
-              : `break-words ${waits ? "text-popover-foreground" : ""}`
+          className={`mt-3 text-popover-foreground ${
+            isCommand ? "rounded-md bg-muted px-2.5 py-2" : "line-clamp-3 text-[13px] leading-5 break-words"
           }`}
         >
-          {words}
+          {/* Cut by itself, or the padding below it would show the start of a fourth line. */}
+          {isCommand ? (
+            <div className="line-clamp-3 font-mono text-[11px] leading-relaxed wrap-anywhere">{words}</div>
+          ) : (
+            words
+          )}
         </div>
       )}
 
       <CardRows key={session.id} {...{ session, place, isOpen, onGo }} />
 
+      {/* The name of a branch may be long, and only that gives way. */}
       {(showComputer || hasFolder || session.branch) && (
-        <div className="col-span-2 mt-3 grid grid-cols-subgrid items-center gap-y-1.5 border-t border-border/60 pt-2.5">
+        <div className="mt-3.5 flex items-center gap-3 text-[11px]">
           {showComputer && (
-            <>
-              <span className="justify-self-center">
-                <ComputerIcon place={place} size={20} />
-              </span>
-              <span data-part="computer" className="min-w-0 truncate font-medium text-popover-foreground">
-                {hostName}
-              </span>
-            </>
+            <span data-part="computer" className="flex max-w-26 flex-none items-center gap-1.5">
+              <ComputerIcon place={place} size={16} />
+              <span className="truncate">{hostName}</span>
+            </span>
           )}
           {hasFolder && (
-            <>
-              <FolderIcon className="size-4 justify-self-center" />
-              <span className="min-w-0 truncate">{homely(session.cwd)}</span>
-            </>
+            <span className="flex max-w-26 flex-none items-center gap-1">
+              <FolderIcon className="size-3 flex-none" />
+              <span className="truncate">{folderName(homely(session.cwd))}</span>
+            </span>
           )}
           {session.branch && (
-            <>
-              <GitBranchIcon className="size-4 justify-self-center" />
-              <span data-part="branch" className="min-w-0 truncate">
-                {session.branch}
-              </span>
-            </>
+            <span data-part="branch" className="flex min-w-0 items-center gap-1">
+              <GitBranchIcon className="size-3 flex-none" />
+              <span className="truncate">{session.branch}</span>
+            </span>
           )}
-          {pull && (
-            <>
-              <PullIcon pull={pull} className="size-4 justify-self-center" />
-              <span data-part="pull" className="min-w-0 truncate">
-                {pullWords(pull)}
-              </span>
-            </>
-          )}
+        </div>
+      )}
+      {pull && (
+        <div data-part="pull" className="mt-1.5 flex items-center gap-1.5 text-[11px]">
+          <PullIcon pull={pull} className="mx-0.5 size-3" />
+          <span className="min-w-0 truncate">{pullWords(pull)}</span>
         </div>
       )}
     </div>

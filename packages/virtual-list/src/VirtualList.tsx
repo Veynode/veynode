@@ -275,6 +275,9 @@ function List<T, S extends Samples = {}>(
       if (samples && !drawnSamples.current) flushSync(() => setSampling(true));
       // Drawing them may have drawn a page without this list.
       if (samples && !drawnSamples.current) return undefined;
+      // Laid out first: of what has just been put in, Safari may say that its width is "auto". A text then had no room,
+      // and each of its letters a line.
+      void drawnSamples.current?.offsetHeight;
       const by = Object.entries(samples ?? {}).map(
         ([name, sample], i) => [name, sample.read(drawnSamples.current!.children[i] as HTMLElement)] as const,
       );

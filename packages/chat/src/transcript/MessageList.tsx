@@ -1,3 +1,4 @@
+import { getKeyboardState, typesOnScreen } from "@veynode/keyboard"
 import { duration, SelectedText, Spinner, wayMs } from "@veynode/ui"
 import {
   type Readings,
@@ -23,7 +24,7 @@ import {
 import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
 import { FromWaiting } from "./FromWaiting"
-import { HeldRoom } from "./HeldRoom"
+import { giveScreenful, HeldRoom } from "./HeldRoom"
 import { type Glide, lift } from "./lift"
 import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
@@ -187,9 +188,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
   )
   const shift = useCallback((px: number) => {
     const box = content.current
-    if (!box?.style.minHeight) return
-    box.style.minHeight = Number.parseFloat(box.style.minHeight) + px + "px"
-    if (box.dataset.screenful) box.dataset.screenful = `${Number(box.dataset.screenful) + px}`
+    if (!box) return
+    if (box.style.minHeight) box.style.minHeight = Number.parseFloat(box.style.minHeight) + px + "px"
+    if (box.dataset.screenful) giveScreenful(box, Number(box.dataset.screenful) + px)
   }, [])
   const keepField = (target: EventTarget) => {
     if (target instanceof HTMLElement && target.matches(QUESTION_FIELD)) {
@@ -270,12 +271,18 @@ export function MessageList<T extends ListRow, S extends Samples>({
 
   const [shown] = useState(() => new Set<string>())
   /** The last message that was sent. It has the view to itself, and its answer the rest of that. */
-  const topmost = useRef<string>(undefined)
+  const topmost = useRef<{ id: string; tall: number }>(undefined)
   const makeRoom = useEffectEvent(() => {
     const view = area.current
-    const row = topmost.current && view?.querySelector(`[data-row="${CSS.escape(topmost.current)}"]`)
+    const row = topmost.current && view?.querySelector(`[data-row="${CSS.escape(topmost.current.id)}"]`)
     if (!view || !row || !content.current) return undefined
-    return roomUnder(row, content.current, view, start.current, end.current)
+    return roomUnder(
+      row,
+      content.current,
+      Math.min(topmost.current!.tall, withoutKeys(view)),
+      start.current,
+      end.current,
+    )
   })
   useEffect(() => {
     if (!area.current) return
@@ -293,11 +300,13 @@ export function MessageList<T extends ListRow, S extends Samples>({
     const left = room?.leaving.current
     if (room) room.leaving.current = undefined
     let up: Glide | undefined
+    let isAlone = false
     if (fresh.some(({ how }) => how === "sent")) {
       going.stop()
       // One that waits is no row yet, and stays where it is when it becomes one: the agent is at something else.
       const alone = fresh.find(({ id, how }) => how === "sent" && last.current.rows.some((row) => row.id === id))?.id
-      if (alone) topmost.current = alone
+      if (alone) topmost.current = { id: alone, tall: withoutKeys(view) }
+      isAlone = alone !== undefined
       const top = alone === undefined ? undefined : makeRoom()
       list.current?.scrollToEnd({
         onJump: (px) => {
@@ -340,6 +349,9 @@ export function MessageList<T extends ListRow, S extends Samples>({
     // From far away its row is drawn when the scroll is known, which is before the next frame is painted.
     const later = show(fresh, false)
     if (later.length > 0) requestAnimationFrame(() => show(later, true))
+    // The answer has the whole view, and not what a keyboard on the screen leaves of it. While the agent works the
+    // person may have more to say. Last, as what is above measures where the composer is.
+    if (isAlone && typesOnScreen()) room?.editor.current?.blur()
   }, [arrivals, room, glide, going, shown])
 
   return (
@@ -543,20 +555,24 @@ const BEFORE = 72
 /** And so much of the view a long message takes at most: of a longer one the end is seen. */
 const MOST = 0.5
 
-/** As high as it takes for the row to be at the top when the talk is at its end. Returns how far down the view that is. */
+/** How high the view is, or will be once the keyboard is gone. */
+const withoutKeys = (view: HTMLElement) => view.clientHeight + getKeyboardState().lift
+
+/**
+ * As high as it takes for the row to be at the top when the talk is at its end. Returns how far down the view that is.
+ * `tall`: the view without a keyboard.
+ */
 function roomUnder(
   row: Element,
   content: HTMLElement,
-  view: HTMLElement,
+  tall: number,
   start: HTMLElement | null,
   end: HTMLElement | null,
 ) {
   const said = (row.querySelector('[data-slot="message-content"]') ?? row).getBoundingClientRect()
   const covered = start?.offsetHeight ?? 0
-  const free = view.clientHeight - covered - (end?.offsetHeight ?? 0)
+  const free = tall - covered - (end?.offsetHeight ?? 0)
   const top = covered + Math.min(BEFORE, BEFORE + free * MOST - said.height)
-  const high = said.top - content.getBoundingClientRect().top - top + view.clientHeight
-  content.dataset.screenful = `${high}`
-  content.style.minHeight = `${high}px`
+  giveScreenful(content, said.top - content.getBoundingClientRect().top - top)
   return top
 }

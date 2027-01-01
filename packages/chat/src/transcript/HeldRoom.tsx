@@ -24,7 +24,7 @@ export type HeldRoomProps = {
  *
  * It never takes all of what nothing covers: a card higher than the view would else leave nothing to see.
  *
- * A message that was sent has a whole view of room, for its answer (`data-screenful`, by MessageList). That stays.
+ * A message that was sent has a whole view of room, for its answer (`giveScreenful`, by MessageList). That stays.
  *
  * It is given back at another width, when the turn itself is gone, as after a change of its message, and with the next
  * turn if it is so high that nothing of the talk would be seen above it.
@@ -92,7 +92,23 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
 // Out here: React Compiler skips a component that writes to an element it was given.
 function hold(content: HTMLElement, minHeight: string) {
   content.style.minHeight = minHeight
-  if (!minHeight) delete content.dataset.screenful
+  if (!minHeight) giveScreenful(content, undefined)
+}
+
+/**
+ * Room for a whole view after the first `above` px of the talk. By the height of the view in CSS, on the box around the
+ * content: the keyboard changes the view and looks at once where all ends up, and with a height in px the talk would leap
+ * there and back.
+ */
+export function giveScreenful(content: HTMLElement, above: number | undefined) {
+  const around = content.parentElement!
+  if (above === undefined) {
+    delete content.dataset.screenful
+    around.style.minHeight = ""
+    return
+  }
+  content.dataset.screenful = `${above}`
+  around.style.minHeight = `calc(100% + ${Math.max(0, above)}px)`
 }
 
 /** So much of the talk stays in sight above the room. */
@@ -105,11 +121,11 @@ function limit(content: HTMLElement, start: HTMLElement | null, end: HTMLElement
   const over = roomIn(content, end) - (uncovered(content, start, end) - IN_SIGHT)
   // A page under another one has no size.
   if (over <= 0 || !content.offsetHeight) return
-  content.style.minHeight = `${Math.max(held - over, Math.min(held, Number(content.dataset.screenful ?? 0)))}px`
+  content.style.minHeight = `${held - over}px`
 }
 
-const roomIn = (content: HTMLElement, end: HTMLElement) =>
-  content.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom
+const roomIn = (box: HTMLElement, end: HTMLElement) =>
+  box.getBoundingClientRect().bottom - end.getBoundingClientRect().bottom
 
 /** How much of the view nothing covers. All there is without a view. */
 function uncovered(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null): number {
@@ -120,5 +136,5 @@ function uncovered(content: HTMLElement, start: HTMLElement | null, end: HTMLEle
 
 /** Of a view at the end of the talk, the room would take all that nothing covers. */
 function isTooHigh(content: HTMLElement, start: HTMLElement | null, end: HTMLElement | null): boolean {
-  return !end || roomIn(content, end) > uncovered(content, start, end)
+  return !end || roomIn(content.parentElement!, end) > uncovered(content, start, end)
 }

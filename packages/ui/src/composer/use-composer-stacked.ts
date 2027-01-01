@@ -75,14 +75,14 @@ export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | nu
   const [stacked, setStacked] = useState(false)
   const pillWidth = useRef(0)
   const stackedAt = useRef(0)
-  // A window that is resized or a phone that is turned wraps the words anew.
-  const [width, setWidth] = useState(0)
+  // A window that is resized or a phone that is turned wraps the words anew. By how much it is wider than at first: so the
+  // first width, which the observer tells as well, draws nothing again and ends no glide.
+  const [wider, setWider] = useState(0)
   useLayoutEffect(() => {
     const words = editorRef.current
     if (!words) return
-    // The observer says it too, a frame later, and would end a glide that has begun by then.
-    setWidth(words.clientWidth)
-    const observer = new ResizeObserver(() => setWidth(words.clientWidth))
+    const first = words.clientWidth
+    const observer = new ResizeObserver(() => setWider(words.clientWidth - first))
     observer.observe(words)
     return () => observer.disconnect()
   }, [editorRef])
@@ -158,7 +158,7 @@ export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | nu
     if (collapse) place.style.minHeight = "" // only now: a glide begins as high as the field was
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
-  }, [editorRef, text, stacked, width])
+  }, [editorRef, text, stacked, wider])
 
   return stacked
 }

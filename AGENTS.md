@@ -63,6 +63,8 @@ An agent at work changes its computer's state many times a second. What is drawn
 - Never subscribe to `nodes` in a component: the hooks tell at most once a frame, all together.
 - What is covered or hidden does not draw (`useSessions(usePageShown())`). Each row or folder of a long list draws alone, for its own change.
 - What follows typing and takes long, such as a filtered list, goes by `useDeferredValue`, so that the field does not wait for it. This only puts the work off: first make it less.
+- A component that mounts does not read the layout (`offsetLeft`, `getComputedStyle`) unless it needs it right then: each read may lay out the whole page. Nor does it set a state from what it read, which draws it twice: begin with the last known value, and let a `ResizeObserver` tell of another.
+- Work done in the background a little at a time draws once, at the end, and with each step only while the person waits for it.
 
 ## CSS that costs
 

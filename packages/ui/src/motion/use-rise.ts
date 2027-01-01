@@ -16,7 +16,8 @@ export function useRise(words: string, live = false): RefObject<HTMLSpanElement 
   useLayoutEffect(() => {
     const was = last.current ?? (live && gone !== undefined ? { words: gone, live } : undefined)
     const el = place.current
-    const left = el?.offsetLeft
+    // Only a live line glides away from where it is. To read it lays out the page, and a chat opens with many lines.
+    const left = live ? el?.offsetLeft : undefined
     last.current = { words, live, left }
     if (!was || !el) return
     if (was.words !== words) rise(el)

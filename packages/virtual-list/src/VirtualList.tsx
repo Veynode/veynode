@@ -564,7 +564,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   // A new getItemKey makes the engine lay out every row. While a visible answer
   // grows in place its ResizeObserver already reports the size to the engine.
   const layout = useRef<{ items: readonly T[]; heights: Heights<T>; getItemKey: (i: number) => Key }>(undefined);
-  const rows = useMemo(() => {
+  /** Works out some more heights. Returns whether all are known. */
+  const fill = useRef<() => boolean>(undefined);
+  fill.current = () => {
     const near = engine.current?.range?.startIndex ?? engine.start;
     // Rows may have come before it.
     const now = mark.current ? indexOfKey(items.length, (i) => keyOf(items[i]!), mark.current.key, near) : -1;
@@ -572,7 +574,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     // One that keeps changing while it is drawn, as an answer being written, is measured as it is: to work its height out
     // with every few words would be for nobody.
     const isMeasured = (item: T): boolean => replaced.current.has(item) && drawn.current.has(keyOf(item));
-    const complete = heights.fill(items, Math.min(now < 0 ? near : now, items.length - 1), BUDGET_MS, isMeasured);
+    return heights.fill(items, Math.min(now < 0 ? near : now, items.length - 1), BUDGET_MS, isMeasured);
+  };
+  const rows = useMemo(() => {
+    const complete = fill.current!();
     // At another width or with another font what was measured does not count any more, except where nothing
     // better is known. The same for a row out of view that now gives its height.
     const measured = engine.current?.itemSizeCache;
@@ -607,11 +612,11 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     }
     const getItemKey = keep && prior ? prior.getItemKey : (i: number) => keyOf(items[i]!);
     layout.current = complete ? { items, heights, getItemKey } : undefined;
-    return {
-      complete,
-      getItemKey,
-      estimateSize: (i: number) => heights.size(items[i]!),
-    };
+    const size = (i: number): number => heights.size(items[i]!);
+    // More heights become known without a redraw. Until the one that brings them all, each row keeps the size it was laid
+    // out with: the engine may lay them out again in between, and those before the reader's would move it.
+    const sizes: number[] = [];
+    return { complete, getItemKey, estimateSize: complete ? size : (i: number) => (sizes[i] ??= size(i)) };
   }, [items, heights, filled]);
 
   // The field that a row is chosen from lies over the start of the view. A chat goes on by its own way (`useGoTo`).
@@ -961,6 +966,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     flung.current &&= v.isScrolling;
     return dragged.current || flung.current;
   };
+  /** The reader scrolls. To the engine the list scrolls as well when it only brings itself to the end. */
+  const moves = useRef(false);
+  const isRead = (): boolean => (moves.current &&= v.isScrolling);
   const atEnd = useRef<boolean>(undefined);
   const report = (): void => {
     lastSize.current = sizeOf(area);
@@ -1098,8 +1106,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     whenShown.current = undefined;
   });
 
-  // The rest of the heights, a little at a time. Not while it is hidden: where the reader is cannot be read then, and
-  // the redraw when it is shown goes on with it.
+  // The rest of the heights, a little at a time. Each redraw lays out all rows, so there is one at the end, and one with
+  // each step only while the reader scrolls to where the heights are needed. Not while it is hidden: where the reader is
+  // cannot be read then, and the redraw when it is shown goes on with it.
   const filling = useRef(0);
   useLayoutEffect(() => {
     if (opening.current || rows.complete || filling.current !== 0 || isHidden(area, list)) return;
@@ -1110,10 +1119,10 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           if (isHidden(area, list)) return;
           // After the event for a scroll that has just been made: until then the engine would go back to where it
           // knows the reader.
-          if (movedBy() === 0) flushSync(() => setFilled((n) => n + 1));
+          if (movedBy() === 0 && (isRead() || fill.current!())) flushSync(() => setFilled((n) => n + 1));
           else next();
         },
-        v.isScrolling ? REST_SCROLLING_MS : REST_MS,
+        isRead() ? REST_SCROLLING_MS : REST_MS,
       );
     };
     next();
@@ -1260,6 +1269,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     };
     const onScroll = (): void => {
       if (isAway()) return;
+      moves.current ||= movedBy() !== 0;
       if (sizeOf(area) === lastSize.current) {
         if (!held.current && !returning.current) rests();
         setMark.current();

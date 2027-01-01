@@ -16,9 +16,15 @@ export function pulls(by: { x: number; y: number }, isUp: boolean, isAtTop: bool
   return isUp ? by.y > 0 && isAtTop : by.y < 0
 }
 
-/** Of the spring that takes it to rest: without a bounce, there in about 350ms. */
-const STIFFNESS = 0.00032
+/** Of the spring that takes it to rest: without a bounce, there in about 400ms. */
+const STIFFNESS = 0.00026
 const DAMPING = 2 * Math.sqrt(STIFFNESS)
+/** What it may have left of its speed at its end, in px per ms: it goes some 5px past it and back. More would look loose. */
+const LEFT_OVER = 0.25
+
+/** A finger takes it this far past its ends at most, in px, and with more and more effort: not out of the screen. */
+const GIVES = 14
+const beyond = (by: number) => by / (1 + Math.abs(by) / GIVES)
 
 const HANDLE = '[data-slot="drawer-swipe-handle"]'
 const LIST = '[data-slot="dialog-scroll"]'
@@ -26,10 +32,13 @@ const LIST = '[data-slot="dialog-scroll"]'
 /**
  * A sheet with a long list opens as high as half the screen (`components.css`), and a finger that goes up on it, on the
  * list too, pulls it up to the screen's edges. There the list scrolls, and from its top a finger takes the sheet down
- * again. From half its height down it is swiped away, which is Base UI's.
+ * again. From half its height down it is swiped away, which is Base UI's. One whose whole list has room before the top of
+ * the screen only gets higher: with a list a few pixels longer than half the screen, those few would turn its shape.
  *
- * `data-pulls`: there is more than half the screen shows. `data-up`: it is up. `--rise`: how far it is on its way, for
- * its corners and edges. Called with the sheet in the page, answers with what ends it.
+ * `data-pulls`: there is more than half the screen shows. `data-up`: it is up, and with `data-floats` not at the edges,
+ * as is decided when it is pulled up. `data-pulled`: a finger or the spring has its height, so no transition has; written
+ * as a `style` it would be gone once the finger is, as Base UI puts back there what it found. `--rise`: how far it is on
+ * its way, for its corners and edges. Called with the sheet in the page, answers with what ends it.
  */
 export function pullUp(sheet: HTMLElement): () => void {
   const list = () => sheet.querySelector<HTMLElement>(LIST)
@@ -40,9 +49,7 @@ export function pullUp(sheet: HTMLElement): () => void {
   /** While it is held or on its way. */
   let held: { low: number; high: number; height: number } | undefined
   let frame = 0
-  let finger:
-    | { x: number; y: number; from: number; last: number; at: number; speed: number; isOurs?: boolean }
-    | undefined
+  let finger: { x: number; y: number; from: number; at: number; speed: number; isOurs?: boolean } | undefined
 
   const look = () => {
     if (held || isUp() || hasKeyboard()) return
@@ -51,38 +58,51 @@ export function pullUp(sheet: HTMLElement): () => void {
     sheet.toggleAttribute("data-pulls", isLong && rows.scrollHeight > rows.clientHeight + 1)
   }
 
-  const draw = (height: number) => {
+  /** Past its ends it keeps its height and moves as a whole. */
+  const draw = (to: number) => {
     const { low, high } = held!
-    held!.height = height
+    const height = Math.min(high, Math.max(low, to))
+    held!.height = to
+    sheet.style.translate = to === height ? "" : `0 ${height - to}px`
     sheet.style.height = sheet.style.maxHeight = `${height}px`
-    sheet.style.setProperty("--rise", String(Math.min(1, Math.max(0, (height - low) / (high - low || 1)))))
+    if (!sheet.hasAttribute("data-floats"))
+      sheet.style.setProperty("--rise", String((height - low) / (high - low || 1)))
   }
   /** Both heights, measured without what is written on it. */
   const hold = () => {
     cancelAnimationFrame(frame)
     if (held) return
     const wasUp = isUp()
-    sheet.style.transition = "none"
+    sheet.setAttribute("data-pulled", "")
     sheet.removeAttribute("data-up")
     const low = sheet.offsetHeight
     sheet.setAttribute("data-up", "")
+    if (!wasUp) {
+      sheet.setAttribute("data-floats", "")
+      const rows = list()
+      if (rows && rows.scrollHeight > rows.clientHeight + 1) sheet.removeAttribute("data-floats")
+    }
     const high = sheet.offsetHeight
     held = { low, high, height: wasUp ? high : low }
     draw(held.height)
   }
   const rest = (up: boolean) => {
     held = undefined
-    for (const name of ["height", "max-height", "--rise"]) sheet.style.removeProperty(name)
+    for (const name of ["height", "max-height", "translate", "--rise"]) sheet.style.removeProperty(name)
     sheet.toggleAttribute("data-up", up)
     void sheet.offsetHeight // it is there already: no transition to it
-    sheet.style.removeProperty("transition")
+    sheet.removeAttribute("data-pulled")
     look()
   }
-  const letGo = (speed: number, to = restOf(held!.height, speed, held!.low, held!.high)) => {
+  /** `since`: when it was last drawn. */
+  const letGo = (speed: number, since = performance.now(), to = restOf(held!.height, speed, held!.low, held!.high)) => {
     const target = held![to]
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return rest(to === "high")
-    let velocity = speed
-    let before = performance.now()
+    // As quick as it was, but hardly more than the spring can stop.
+    const way = target - held!.height
+    const most = Math.abs(way) * Math.sqrt(STIFFNESS) + LEFT_OVER
+    let velocity = speed * way < 0 ? speed : Math.sign(way) * Math.min(Math.abs(speed), most)
+    let before = since
     const step = (now: number) => {
       // In steps of 4ms at most, or a frame that comes late would throw it.
       for (let left = Math.min(64, Math.max(0, now - before)); left > 0; left -= 4) {
@@ -91,7 +111,7 @@ export function pullUp(sheet: HTMLElement): () => void {
         held!.height += velocity * time
       }
       before = now
-      if (Math.abs(target - held!.height) < 0.5 && Math.abs(velocity) < 0.02) return rest(to === "high")
+      if (Math.abs(target - held!.height) < 0.3 && Math.abs(velocity) < 0.02) return rest(to === "high")
       draw(held!.height)
       frame = requestAnimationFrame(step)
     }
@@ -106,7 +126,7 @@ export function pullUp(sheet: HTMLElement): () => void {
     finger = undefined
     if (!touch || second || !(target instanceof Node) || !sheet.contains(target)) return
     if (!canPull() || hasKeyboard()) return
-    finger = { x: touch.clientX, y: touch.clientY, from: 0, last: touch.clientY, at: e.timeStamp, speed: 0 }
+    finger = { x: touch.clientX, y: touch.clientY, from: 0, at: e.timeStamp, speed: 0 }
     // Caught on its way.
     if (held) {
       cancelAnimationFrame(frame)
@@ -123,31 +143,37 @@ export function pullUp(sheet: HTMLElement): () => void {
       finger.isOurs = e.cancelable && pulls(by, isUp(), (list()?.scrollTop ?? 0) <= 0)
       if (finger.isOurs) {
         hold()
+        // From here, and not from where it touched: the browser keeps the first few px to itself, and it would leap by them.
         finger.from = held!.height
+        finger.y = touch.clientY
       }
     }
     if (!finger.isOurs || !held) return
     // Neither the list nor Base UI, which listens on the document, gets it.
     if (e.cancelable) e.preventDefault()
     e.stopPropagation()
+    const { low, high, height: before } = held
+    const wanted = finger.from + finger.y - touch.clientY
+    const end = Math.min(high, Math.max(low, wanted))
+    draw(end + beyond(wanted - end))
     const time = e.timeStamp - finger.at
-    if (time > 0) finger.speed = 0.6 * ((finger.last - touch.clientY) / time) + 0.4 * finger.speed
-    finger.last = touch.clientY
+    if (time > 0) finger.speed = 0.6 * ((held.height - before) / time) + 0.4 * finger.speed
     finger.at = e.timeStamp
-    draw(Math.min(held.high, Math.max(held.low, finger.from + finger.y - touch.clientY)))
   }
   const onEnd = (e: TouchEvent) => {
     const { isOurs, speed = 0, at = 0 } = finger ?? {}
     finger = undefined
-    // It lay still before it was lifted.
-    if (isOurs && held) letGo(e.timeStamp - at > 80 ? 0 : speed)
+    if (!isOurs || !held) return
+    const layStill = e.timeStamp - at > 80
+    if (layStill) letGo(0)
+    else letGo(speed, at)
   }
   /** On the handle, as on iOS. */
   const onClick = (e: MouseEvent) => {
     if (!(e.target instanceof Element) || !e.target.closest(HANDLE) || !canPull() || held) return
     const to = isUp() ? "low" : "high"
     hold()
-    letGo(0, to)
+    letGo(0, undefined, to)
   }
 
   const sizes = new ResizeObserver(look)

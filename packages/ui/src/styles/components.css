@@ -1065,17 +1065,28 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     );
   }
 }
-[data-slot="drawer-popup"][data-dialog][data-up] {
+/* All but the way back from a swipe, which goes on. */
+[data-slot="drawer-popup"][data-pulled] {
+  transition-property: transform;
+}
+/* One whose whole list has room keeps its shape, and only gets higher. */
+[data-slot="drawer-popup"][data-dialog][data-up][data-floats] {
+  max-height: calc(
+    100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px) -
+      var(--drawer-inset)
+  );
+}
+[data-slot="drawer-popup"][data-dialog][data-up]:not([data-floats]) {
   --rise: 1;
-  /* Under Safari's bar it goes on. */
-  --drawer-bleed-background: var(--popover);
-  --bleed: calc(var(--drawer-below, 0px) + 3rem);
   border-bottom-left-radius: calc(var(--corner-low) * (1 - var(--rise)));
   border-bottom-right-radius: calc(var(--corner-low) * (1 - var(--rise)));
   max-height: calc(
     100dvh - max(1rem, var(--stack-safe-top, env(safe-area-inset-top, 0px))) - var(--keyboard-inset, 0px)
   );
   &::after {
+    /* Under Safari's bar it goes on. Told here and not on the sheet: all that is in it would be styled anew for them. */
+    --drawer-bleed-background: var(--popover);
+    --bleed: calc(var(--drawer-below, 0px) + 3rem);
     inset-inline: -1px; /* its border too */
   }
 }

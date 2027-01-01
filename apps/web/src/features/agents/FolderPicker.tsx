@@ -414,12 +414,14 @@ function useFolderFilter({
     [folder, words],
   )
 
-  const navItems: NavItem[] = [
-    ...(target ? [{ id: pathRowId(target), kind: "path" as const, target }] : []),
-    ...filteredRecent.map((one) => ({ id: recentRowId(one.path), kind: "recent" as const, path: one.path })),
-    ...filteredFolders.map((one) => ({ id: one.id, kind: "folder" as const, path: one.path })),
-  ]
-  const ids = navItems.map((one) => one.id)
+  const { navItems, ids } = useMemo(() => {
+    const navItems: NavItem[] = [
+      ...(target ? [{ id: pathRowId(target), kind: "path" as const, target }] : []),
+      ...filteredRecent.map((one) => ({ id: recentRowId(one.path), kind: "recent" as const, path: one.path })),
+      ...filteredFolders.map((one) => ({ id: one.id, kind: "folder" as const, path: one.path })),
+    ]
+    return { navItems, ids: navItems.map((one) => one.id) }
+  }, [target, filteredRecent, filteredFolders])
   const { chosen, choose, step, field: ariaField, listId, optionId } = useChoice(ids, canPoint && hasQuery)
 
   const focusSearch = () => {
@@ -624,17 +626,18 @@ function FolderRows({
   forFinger?: boolean
   naming?: boolean
 }) {
-  const { filteredFolders, chosen, optionId, point, navigate, rows } = filter
+  const { filteredFolders, chosen: active, optionId, point, navigate, rows } = filter
   if (!filteredFolders.length) return null
   return (
     <VirtualList
       inListbox
       ref={rows}
-      items={filteredFolders.map((one) => ({ ...one, chosen: chosen === undefined ? undefined : one.id === chosen }))}
+      items={filteredFolders}
       samples={forFinger ? fingerSample : buttonSample}
       height={(_item, _width, by) => by.row}
     >
-      {({ id, name, path, ranges, chosen }, index) => {
+      {({ id, name, path, ranges }, index) => {
+        const chosen = active === undefined ? undefined : id === active
         const hands = { id: optionId(id), rowId: id, onPointerMove: point(id), onClick: () => navigate(path) }
         const label = <Marked text={name} ranges={ranges} />
         if (!forFinger)

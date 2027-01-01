@@ -13,7 +13,7 @@ import {
 } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 import { ChevronDownIcon } from "lucide-react"
-import { useState } from "react"
+import { memo, useMemo, useState } from "react"
 
 import { useFocusesUnasked } from "../../shell/keys-free"
 import { useRowChoice } from "../../shell/use-row-choice"
@@ -59,22 +59,26 @@ export function ChatPicker({ chats, value, onChange }: ChatPickerProps) {
 function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string) => void }) {
   const focuses = useFocusesUnasked()
   const [text, setText] = useState("")
-  const words = wordsIn(text)
-  const found = chats
-    .filter(({ title, cwd, noFolder }) => {
-      const about = folded(noFolder ? title : `${title}\n${folderName(cwd)}`)
-      return words.every((word) => about.includes(word))
-    })
-    .toSorted((a, b) => b.updatedAt - a.updatedAt)
-  const rows: { id: string; session?: Session }[] = [
-    ...(words.length === 0 ? [{ id: NEW }] : []),
-    ...found.map((session) => ({ id: session.id, session })),
-  ]
-  const { field, forget, chosen, point, list } = useRowChoice(
-    "Chats",
-    rows.map(({ id }) => id),
-    onChoose,
+  const words = useMemo(() => wordsIn(text), [text])
+  const filtering = words.length > 0
+  const ordered = useMemo(() => chats.toSorted((a, b) => b.updatedAt - a.updatedAt), [chats])
+  const names = useMemo(
+    () =>
+      filtering
+        ? ordered.map(({ title, cwd, noFolder }) => folded(noFolder ? title : `${title}\n${folderName(cwd)}`))
+        : undefined,
+    [ordered, filtering],
   )
+  const { rows, ids } = useMemo(() => {
+    const rows: { id: string; session?: Session }[] = []
+    if (!names) rows.push({ id: NEW })
+    for (const [i, session] of ordered.entries()) {
+      if (names && !words.every((word) => names[i]!.includes(word))) continue
+      rows.push({ id: session.id, session })
+    }
+    return { rows, ids: rows.map(({ id }) => id) }
+  }, [ordered, names, words])
+  const { field, forget, chosen, point, list } = useRowChoice("Chats", ids, onChoose)
   return (
     <div className="flex min-h-0 flex-col gap-6">
       <DialogHeader>
@@ -100,22 +104,9 @@ function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string)
         {rows.length === 0 ? (
           <p className="grid h-full place-items-center text-sm text-muted-foreground">No chat matches</p>
         ) : (
-          <VirtualList
-            {...list}
-            items={rows.map((row) => ({ ...row, chosen: row.id === chosen }))}
-            samples={samples}
-            height={(_row, _width, by) => by.row}
-          >
-            {({ id, session, chosen: isChosen }) => (
-              <ChatRow
-                icon={session ? <SessionIcon session={session} size={20} /> : <Sticker kind="calendar" size={20} />}
-                title={session?.title ?? "A new chat each time"}
-                detail={session && !session.noFolder ? folderName(session.cwd) : undefined}
-                path={session && !session.noFolder ? session.cwd : undefined}
-                chosen={isChosen}
-                onPointerMove={point(id)}
-                onClick={() => onChoose(id)}
-              />
+          <VirtualList {...list} items={rows} samples={samples} height={(_row, _width, by) => by.row}>
+            {({ id, session }) => (
+              <Choice id={id} session={session} chosen={chosen === id} point={point} onChoose={onChoose} />
             )}
           </VirtualList>
         )}
@@ -123,3 +114,29 @@ function Choices({ chats, onChoose }: { chats: Session[]; onChoose: (id: string)
     </div>
   )
 }
+
+const Choice = memo(function Choice({
+  id,
+  session,
+  chosen,
+  point,
+  onChoose,
+}: {
+  id: string
+  session: Session | undefined
+  chosen: boolean
+  point: ReturnType<typeof useRowChoice>["point"]
+  onChoose: (id: string) => void
+}) {
+  return (
+    <ChatRow
+      icon={session ? <SessionIcon session={session} size={20} /> : <Sticker kind="calendar" size={20} />}
+      title={session?.title ?? "A new chat each time"}
+      detail={session && !session.noFolder ? folderName(session.cwd) : undefined}
+      path={session && !session.noFolder ? session.cwd : undefined}
+      chosen={chosen}
+      onPointerMove={point(id)}
+      onClick={() => onChoose(id)}
+    />
+  )
+})

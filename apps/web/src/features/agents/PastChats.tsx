@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type { PastSession, Results } from "@veynode/protocol"
 import { Button, Spinner, dateOf } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
-import { type PointerEvent, type ReactNode, useEffect, useState } from "react"
+import { memo, type PointerEvent, type ReactNode, useEffect, useState } from "react"
 
 import { Disconnected } from "../../data/link"
 import type { Place } from "../../data/nodes"
@@ -54,9 +54,10 @@ export function useImport(place: Place, agent: string, onImported: () => void) {
       )
     },
   })
+  const { mutate } = bring
   const choose = (id: string) =>
     // Not in the options above: who has closed the list is not to be taken elsewhere.
-    bring.mutate(
+    mutate(
       { agent, id },
       {
         onSuccess: (session) => {
@@ -80,36 +81,49 @@ type PastChatsProps = Pick<ReturnType<typeof useRowChoice>, "chosen" | "point" |
 
 export function PastChats({ place, chats, importing, onChoose, onNearEnd, chosen, point, list }: PastChatsProps) {
   return (
-    <VirtualList
-      {...list}
-      // A row is drawn again only when its item is another one.
-      items={chats.map((chat) => ({
-        ...chat,
-        importing: importing === chat.id,
-        disabled: importing !== undefined,
-        isChosen: chosen === chat.id,
-      }))}
-      samples={samples}
-      height={(_chat, _width, by) => by.row}
-      onNearEnd={onNearEnd}
-    >
-      {({ id, title, cwd, updatedAt, importing, disabled, isChosen }) => (
-        <ChatRow
-          icon={
-            importing ? <Spinner className="size-5" /> : <FolderIcon place={place} path={cwd} size={20} flat={false} />
-          }
-          title={title || "Untitled chat"}
-          detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dateOf(updatedAt)}` : "")}
-          path={cwd}
-          disabled={disabled}
-          chosen={isChosen}
-          onPointerMove={point(id)}
-          onClick={() => onChoose(id)}
+    <VirtualList {...list} items={chats} samples={samples} height={(_chat, _width, by) => by.row} onNearEnd={onNearEnd}>
+      {(chat) => (
+        <PastRow
+          chat={chat}
+          place={place}
+          importing={importing}
+          chosen={chosen === chat.id}
+          point={point}
+          onChoose={onChoose}
         />
       )}
     </VirtualList>
   )
 }
+
+const PastRow = memo(function PastRow({
+  chat,
+  place,
+  importing,
+  chosen,
+  point,
+  onChoose,
+}: Pick<PastChatsProps, "place" | "importing" | "point" | "onChoose"> & { chat: PastSession; chosen: boolean }) {
+  const { id, title, cwd, updatedAt } = chat
+  return (
+    <ChatRow
+      icon={
+        importing === id ? (
+          <Spinner className="size-5" />
+        ) : (
+          <FolderIcon place={place} path={cwd} size={20} flat={false} />
+        )
+      }
+      title={title || "Untitled chat"}
+      detail={folderName(cwd) + (updatedAt > 0 ? ` · ${dateOf(updatedAt)}` : "")}
+      path={cwd}
+      disabled={importing !== undefined}
+      chosen={chosen}
+      onPointerMove={point(id)}
+      onClick={() => onChoose(id)}
+    />
+  )
+})
 
 type RowProps = {
   icon?: ReactNode

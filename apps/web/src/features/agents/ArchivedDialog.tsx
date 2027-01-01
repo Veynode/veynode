@@ -2,6 +2,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogHeader, DialogScroll, DialogTitle, dateOf } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 import { ArchiveRestoreIcon } from "lucide-react"
+import { useMemo } from "react"
 
 import { useNodes } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
@@ -15,9 +16,8 @@ import { isArchived, unarchive } from "./use-archive"
 export const ArchivedDialog: OverlayComponent = ({ close }) => {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
-  const chats = useNodes()
-    .sessions.filter(isArchived)
-    .toSorted((a, b) => b.archivedAt! - a.archivedAt!)
+  const { sessions } = useNodes()
+  const chats = useMemo(() => sessions.filter(isArchived).sort((a, b) => b.archivedAt! - a.archivedAt!), [sessions])
   return (
     <>
       <DialogHeader>

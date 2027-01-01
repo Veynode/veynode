@@ -145,10 +145,49 @@ const wholeConfig = (config: Config): Config => ({
 })
 
 const isListed = ({ parentSessionId, run }: Session) => parentSessionId === undefined && !run
-const inLists = (all: Session[]) => ({
-  sessions: all.filter(isListed).toSorted((a, b) => b.createdAt - a.createdAt),
-  sides: all.filter((session) => !isListed(session)),
-})
+function inLists(all: Session[]) {
+  const sessions: Session[] = []
+  const sides: Session[] = []
+  for (const session of all) {
+    if (isListed(session)) sessions.push(session)
+    else sides.push(session)
+  }
+  sessions.sort((a, b) => b.createdAt - a.createdAt)
+  return { sessions, sides }
+}
+
+/** Lookups from the visible cards share the index of this list until the node changes it. */
+const indexed = new WeakMap<Session[], Map<string, Session>>()
+export function sessionIn(all: Session[], id: string | undefined): Session | undefined {
+  if (id === undefined || !all.length) return undefined
+  let index = indexed.get(all)
+  if (!index) {
+    index = new Map()
+    for (let i = all.length - 1; i >= 0; i--) index.set(all[i]!.id, all[i]!)
+    indexed.set(all, index)
+  }
+  return index.get(id)
+}
+
+/** Only a chat that moves between the two lists changes both. A tie goes to the newest announcement. */
+function updated({ sessions, sides }: NodeView, id: string, one?: Session) {
+  const without = (all: Session[]) => (all.some((item) => item.id === id) ? all.filter((item) => item.id !== id) : all)
+  if (!one) return { sessions: without(sessions), sides: without(sides) }
+  if (!isListed(one)) return { sessions: without(sessions), sides: [one, ...sides.filter((item) => item.id !== id)] }
+  // Drop old entries and insert the new one in a single pass, before any ties.
+  const listed: Session[] = []
+  let inserted = false
+  for (const item of sessions) {
+    if (item.id === id) continue
+    if (!inserted && item.createdAt <= one.createdAt) {
+      listed.push(one)
+      inserted = true
+    }
+    listed.push(item)
+  }
+  if (!inserted) listed.push(one)
+  return { sessions: listed, sides: without(sides) }
+}
 
 /** What an event of a node that this page understands changes in its view. Undefined: nothing. */
 export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | undefined {
@@ -189,13 +228,10 @@ export function told(known: NodeView, event: NodeEvent): Partial<NodeView> | und
         global: event.global,
         running: event.running,
       }
-    case "session": {
-      const { session } = event
-      const { sessions, sides } = known
-      return inLists([session, ...[...sessions, ...sides].filter(({ id }) => id !== session.id)])
-    }
+    case "session":
+      return updated(known, event.session.id, event.session)
     case "session_removed":
-      return inLists([...known.sessions, ...known.sides].filter(({ id }) => id !== event.sessionId))
+      return updated(known, event.sessionId)
     case "running": {
       const { running } = event
       return { running: [...(known.running ?? []).filter((one) => one.sessionId !== running.sessionId), running] }

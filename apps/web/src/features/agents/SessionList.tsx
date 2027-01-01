@@ -67,9 +67,9 @@ import { AllowComputerUse } from "./AllowComputerUse"
 import { BusyFor } from "./BusyFor"
 import { chatIconAtom } from "./chat-icon"
 import { ON_COMPUTERS } from "./folder-name"
-import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, underIn } from "./folders"
+import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, sourcesOf, underIn } from "./folders"
 import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
-import { byEnd, closedAtom, inOrder, movedTo, nested, orderAtom, reordered, unfoldedAtom } from "./order"
+import { byEnd, closedAtom, inOrder, movedTo, stepped, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { hasSticker, SessionIcon } from "./SessionIcon"
@@ -129,7 +129,7 @@ type Hands = {
   over: (list: string, id: string, place: number) => void
   drop: (list: string, keep: boolean) => void
   /** One place up (-1) or down. */
-  step: (list: string, id: string, by: number) => void
+  step: (list: string, id: string, by: -1 | 1) => void
   /** Shows those that a chat began, or hides them. */
   unfold: (id: string) => void
   /** Says whether it is away now. */
@@ -183,58 +183,90 @@ export function SessionList() {
     }
   })
 
+  const { sources, sourceOf, branches } = sourcesOf(sessions, places)
+  const queries = useMemo(
+    () => places.map((place, i) => pullsQuery(place, branches[i]!, wide)),
+    [places, branches, wide],
+  )
   const pulls = useQueries({
-    queries: places.map((place) => {
-      const branches = place.view.sessions.flatMap((one) =>
-        one.branch ? [`${one.id}:${one.branch}:${one.endedAt}`] : [],
-      )
-      return pullsQuery(place, branches.join(" "), wide)
-    }),
+    queries,
     combine: (all) => Object.assign({}, ...all.map(({ data }) => data)) as Record<string, Pull>,
   })
-  const { placeOf, used, byKey, keys, folders, comings } = useMemo(() => {
-    const placeOf = new Map(places.flatMap((place) => place.view.sessions.map(({ id }) => [id, place] as const)))
-    /** The computers that agents use, by the chat. */
-    const used = new Map(
-      places.toReversed().flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
-    )
-    const byKey = new Map<string, { place: Place | undefined; inside: Session[]; under: ReadonlyMap<string, string> }>()
+  /** The computers that agents use, by the chat. */
+  const used = useMemo(
+    () =>
+      new Map(
+        places
+          .toReversed()
+          .flatMap((place) => computerUsers(place).map(({ sessionId }) => [sessionId, place] as const)),
+      ),
+    [places],
+  )
+  const { byKey, names, archived } = useMemo(() => {
+    let archived = 0
+    const byKey = new Map<
+      string,
+      Pick<Folder, "inside" | "under"> & { source: number | undefined; byId: Map<string, Session> }
+    >()
     for (const session of sessions) {
-      if (isArchived(session)) continue
-      const place = placeOf.get(session.id)!
-      const key = keyOf(place, session)
-      const folder = byKey.get(key)
-      if (folder) folder.inside.push(session)
-      else byKey.set(key, { place, inside: [session], under: new Map() })
+      if (isArchived(session)) {
+        archived++
+        continue
+      }
+      const source = sourceOf.get(session.id)!
+      const key = keyOf(sources[source]!, session)
+      let folder = byKey.get(key)
+      if (!folder) {
+        folder = { source, inside: [], under: new Map(), byId: new Map() }
+        byKey.set(key, folder)
+      }
+      folder.inside.push(session)
+      folder.byId.set(session.id, session)
     }
     const top: Session[] = []
+    const pinnedById = new Map<string, Session>()
     const underTop = new Map<string, string>()
     for (const [key, folder] of byKey) {
-      const under = underIn(new Map(folder.inside.map((session) => [session.id, session])))
+      const under = underIn(folder.byId)
       const pinned = pinnedOf(folder.inside, under)
-      const inside = folder.inside.filter(({ id }) => !pinned.has(id))
-      for (const session of folder.inside) if (pinned.has(session.id)) top.push(session)
+      if (!pinned.size) {
+        folder.under = under
+        continue
+      }
+      const inside: Session[] = []
+      for (const session of folder.inside) {
+        if (pinned.has(session.id)) {
+          top.push(session)
+          pinnedById.set(session.id, session)
+          folder.byId.delete(session.id)
+        } else inside.push(session)
+      }
       for (const [id, by] of under) if (pinned.has(id) && pinned.has(by)) underTop.set(id, by)
       if (inside.length === 0) byKey.delete(key)
       else byKey.set(key, { ...folder, inside, under: new Map([...under].filter(([id]) => !pinned.has(id))) })
     }
+    const names = [...byKey.keys()]
+    if (top.length) byKey.set(PINNED, { source: undefined, inside: top, under: underTop, byId: pinnedById })
+    return { byKey, names, archived }
+  }, [sources, sourceOf, sessions])
+
+  const { keys, folders, comings } = useMemo(() => {
     const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
-    const keys = inOrder([...byKey.keys()], dragged(FOLDERS) ?? order.folders)
-    if (top.length > 0) byKey.set(PINNED, { place: undefined, inside: top, under: underTop })
-    const comings = new Map<string, number>()
-    const folders = (top.length > 0 ? [PINNED, ...keys] : keys).map((key) => {
-      const { place, inside, under } = byKey.get(key)!
-      const byId = new Map(inside.map((session) => [session.id, session]))
-      const came = comingsOf(key, inside, under, isHeld ? held : undefined)
-      if (key !== PINNED) for (const [id, at] of came) comings.set(id, at)
+    const keys = inOrder(names, dragged(FOLDERS) ?? order.folders)
+    // Only the start of a hold needs a snapshot across all folders.
+    const comings = isHeld && !held ? new Map<string, number>() : undefined
+    const folders = (byKey.has(PINNED) ? [PINNED, ...keys] : keys).map((key) => {
+      const { source, inside, under, byId } = byKey.get(key)!
       const lifted = dragged(key)
-      const ids = nested(lifted ? inOrder([...byId.keys()], lifted) : byEnd(came, order.chats[key]), under)
-      const folder = { key, place, placeOf, under, inside: ids.map((id) => byId.get(id)!) }
+      const came = lifted && !comings ? undefined : comingsOf(key, inside, under, isHeld ? held : undefined)
+      if (comings && came && key !== PINNED) for (const [id, at] of came) comings.set(id, at)
+      const ids = nested(lifted ? inOrder(byId, lifted) : byEnd(came!, order.chats[key]), under)
+      const folder = { key, source, under, byId, inside: ids.map((id) => byId.get(id)!) }
       return { ...folder, started: childrenOf(folder) }
     })
 
-    return { placeOf, used, byKey, keys, folders, comings }
-  }, [places, sessions, drag, order, held, isHeld])
+    return { keys, folders, comings }
+  }, [byKey, names, drag, order, held, isHeld])
 
   if (isHeld !== (held !== undefined)) setHeld(isHeld ? comings : undefined)
 
@@ -242,43 +274,54 @@ export function SessionList() {
     if (name === FOLDERS) return setOrder({ ...order, folders: reordered(order.folders, ids) })
     // Of the chats and not of this device's clock: their computer may have another time.
     const { inside, under } = byKey.get(name) ?? { inside: [], under: new Map<string, string>() }
-    const at = Math.max(0, ...comingsOf(name, inside, under).values())
+    let at = 0
+    for (const time of comingsOf(name, inside, under).values()) at = Math.max(at, time)
     setOrder({ ...order, chats: { ...order.chats, [name]: { at, ids } } })
   }
-  /** One whose page is open is there in any case. */
-  const shownIn = ({ inside, under }: Folder) =>
-    under.size ? inside.filter(({ id }) => !under.has(id) || id === open || unfolded.includes(under.get(id)!)) : inside
+  const expanded = useMemo(() => new Set(unfolded), [unfolded])
+  const folded = useMemo(() => new Set(closed), [closed])
+  // Only opening a child can make another row appear in a collapsed group.
+  const child = open !== undefined && folders.some(({ under }) => under.has(open)) ? open : undefined
+  const rows = useMemo(
+    () =>
+      folders.map((folder) => {
+        const { inside, under } = folder
+        const shown = under.size
+          ? inside.filter(({ id }) => !under.has(id) || id === child || expanded.has(under.get(id)!))
+          : inside
+        return { folder, shown, ids: shown.map(({ id }) => id) }
+      }),
+    [folders, child, expanded],
+  )
   const close = (key: string, closes: boolean) =>
     setClosed([...closed.filter((one) => one !== key), ...(closes ? [key] : [])])
   // Rows glide when their order changes, not when the page around them does. A lift measures them all again.
-  const layout = JSON.stringify([
-    drag?.list,
-    folders.map((folder) => [folder.key, shownIn(folder).map(({ id }) => id)]),
-  ])
+  const layout = useMemo(
+    () => JSON.stringify([drag?.list, rows.map(({ folder, ids }) => [folder.key, ids])]),
+    [drag?.list, rows],
+  )
   const idsIn = (name: string) =>
-    name === FOLDERS
-      ? keys
-      : folders.filter(({ key }) => key === name).flatMap((one) => shownIn(one).map(({ id }) => id))
-  const move = (name: string, id: string, place: number) =>
-    movedTo(idsIn(name), id, place, folders.find(({ key }) => key === name)?.under)
+    name === FOLDERS ? keys : (rows.find(({ folder }) => folder.key === name)?.ids ?? [])
+  const underOf = (name: string) => folders.find(({ key }) => key === name)?.under
   const unfold = (id: string) =>
     setUnfolded(
       unfolded.includes(id)
         ? unfolded.filter((one) => one !== id)
-        : [...unfolded.filter((one) => placeOf.has(one)), id],
+        : [...unfolded.filter((one) => sourceOf.has(one)), id],
     )
   const archive = useArchiving()
-  const drawn = useRef({ idsIn, move, keep, unfold, archive, close })
+  const drawn = useRef({ idsIn, underOf, keep, unfold, archive, close })
   useLayoutEffect(() => {
-    drawn.current = { idsIn, move, keep, unfold, archive, close }
+    drawn.current = { idsIn, underOf, keep, unfold, archive, close }
   })
   const [hands] = useState((): Hands => ({
     close: (key, closes) => drawn.current.close(key, closes),
     lift: (name) => setDrag({ list: name, ids: drawn.current.idsIn(name) }),
     order: (ids) => setDrag({ list: FOLDERS, ids }),
     over: (name, id, place) => {
-      const now = drawn.current.move(name, id, place)
-      if (now.join() !== drawn.current.idsIn(name).join()) setDrag({ list: name, ids: now })
+      const ids = drawn.current.idsIn(name)
+      const now = movedTo(ids, id, place, drawn.current.underOf(name))
+      if (now !== ids) setDrag({ list: name, ids: now })
     },
     drop: (name, kept) => {
       setDrag(undefined)
@@ -286,23 +329,29 @@ export function SessionList() {
     },
     step: (name, id, by) => {
       const ids = drawn.current.idsIn(name)
-      // Past those under it, or under the next one.
-      for (let place = ids.indexOf(id) + by; place >= 0 && place < ids.length; place += by) {
-        const now = drawn.current.move(name, id, place)
-        if (now.join() !== ids.join()) return drawn.current.keep(name, now)
-      }
+      const now = stepped(ids, id, by, drawn.current.underOf(name))
+      if (now !== ids) drawn.current.keep(name, now)
     },
     unfold: (id) => drawn.current.unfold(id),
     archive: (session) => drawn.current.archive(session),
   }))
+  const live = useMemo(() => {
+    const placeOf = (id: string) => places[sourceOf.get(id)!]
+    return folders.map((folder) => ({
+      ...folder,
+      place: folder.source === undefined ? undefined : places[folder.source],
+      placeOf,
+    }))
+  }, [places, folders, sourceOf])
+  const hasOwn = places.some(({ id }) => id === undefined)
   const showComputer = places.length > 1
   const lookupPreview = (id: string): SessionPreview | undefined => {
-    for (const folder of folders) {
-      const session = folder.inside.find((one) => one.id === id)
+    for (const folder of live) {
+      const session = folder.byId.get(id)
       if (session)
         return {
           session,
-          place: folder.placeOf.get(id)!,
+          place: folder.placeOf(id)!,
           showComputer,
           started: folder.started.get(id)?.length ?? 0,
           open: open === id,
@@ -317,14 +366,15 @@ export function SessionList() {
         <SidebarMenu
           render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
         >
-          {folders.map((folder) => (
+          {live.map((folder, index) => (
             <FolderGroup
               key={folder.key}
               folder={folder}
-              shown={shownIn(folder)}
-              unfolded={unfolded}
-              open={wide && folder.inside.some(({ id }) => id === open) ? open : undefined}
-              closed={closed.includes(folder.key)}
+              shown={rows[index]!.shown}
+              ids={rows[index]!.ids}
+              unfolded={expanded}
+              open={wide && open !== undefined && folder.byId.has(open) ? open : undefined}
+              closed={folded.has(folder.key)}
               hasOthers={showComputer}
               list={list}
               layout={layout}
@@ -332,11 +382,11 @@ export function SessionList() {
               linkTo={linkTo}
               used={used}
               pulls={pulls}
-              hasOwn={places.some(({ id }) => id === undefined)}
+              hasOwn={hasOwn}
             />
           ))}
         </SidebarMenu>
-        <ArchivedRow count={sessions.filter(isArchived).length} />
+        <ArchivedRow count={archived} />
         <FirstTalk />
       </Scroller>
       {wide && <SessionHoverCard lookup={lookupPreview} />}
@@ -368,8 +418,9 @@ const FolderGroup = memo(function FolderGroup(props: {
   folder: Folder & { started: Map<string, Session[]> }
   /** Those of its chats that have a row. */
   shown: Session[]
+  ids: string[]
   /** The chats that show those they began. */
-  unfolded: string[]
+  unfolded: ReadonlySet<string>
   /** The session whose page is open. */
   open: string | undefined
   closed: boolean
@@ -385,14 +436,11 @@ const FolderGroup = memo(function FolderGroup(props: {
   /** One of the computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
 }) {
-  const { folder, layout, hands, closed } = props
+  const { folder, layout, hands, closed, ids } = props
   const { place, placeOf, inside, under } = folder
   // Where all are on one computer, and none is the page's own, its name in each row would say nothing.
-  const saysWhere = !place && (props.hasOwn || new Set(inside.map(({ id }) => placeOf.get(id))).size > 1)
-  const computerOf = (id: string) => {
-    const at = placeOf.get(id)!
-    return saysWhere && at.id !== undefined ? at.name : undefined
-  }
+  const first = inside[0] && placeOf(inside[0].id)
+  const saysWhere = !place && (props.hasOwn || inside.some(({ id }) => placeOf(id) !== first))
   const chats = useRef<HTMLDivElement>(null)
   const lift = useLift({
     axis: "y",
@@ -400,7 +448,6 @@ const FolderGroup = memo(function FolderGroup(props: {
     onLift: () => hands.lift(FOLDERS),
     onDrop: (keep) => hands.drop(FOLDERS, keep),
   })
-  const ids = props.shown.map(({ id }) => id)
   return (
     <SidebarMenuItem
       // On a phone it hides what comes above it until it has slid down off that.
@@ -444,30 +491,36 @@ const FolderGroup = memo(function FolderGroup(props: {
                 />
               }
             >
-              <VirtualList
-                items={props.shown.map((session) => ({
-                  id: session.id,
-                  session,
-                  isUnder: under.has(session.id),
-                  ...startedIn(placeOf, folder.started.get(session.id), props.open),
-                  isUnfolded: props.unfolded.includes(session.id),
-                  node: placeOf.get(session.id)!.node,
-                  online: placeOf.get(session.id)!.view.status === "online",
-                  canPin: takesPins(placeOf.get(session.id)!),
-                  isHeld: isPlaceHeld(placeOf.get(session.id)!),
-                  computer: computerOf(session.id),
-                  open: props.open === session.id,
-                  folder: folder.key,
-                  // Its own page says it, when that is beside the list.
-                  uses: props.open === session.id ? undefined : props.used.get(session.id),
-                  when: session.updatedAt > 0 ? whenOf(session.updatedAt) : undefined,
-                  pull: props.pulls[session.id],
-                  layout,
-                }))}
-                samples={samples}
-                height={(_chat, _width, by) => by.chat}
-              >
-                {(chat) => <SessionRow {...chat} count={ids.length} list={chats} hands={hands} linkTo={props.linkTo} />}
+              <VirtualList items={props.shown} samples={samples} height={(_chat, _width, by) => by.chat}>
+                {(session) => {
+                  // Only the rows the list draws need presentation data, especially the formatted time.
+                  const { id, updatedAt } = session
+                  const at = placeOf(id)!
+                  const open = props.open === id
+                  return (
+                    <SessionRow
+                      session={session}
+                      isUnder={under.has(id)}
+                      {...startedIn(placeOf, folder.started.get(id), props.open)}
+                      isUnfolded={props.unfolded.has(id)}
+                      node={at.node}
+                      online={at.view.status === "online"}
+                      canPin={takesPins(at)}
+                      isHeld={isPlaceHeld(at)}
+                      computer={saysWhere && at.id !== undefined ? at.name : undefined}
+                      open={open}
+                      folder={folder.key}
+                      uses={open ? undefined : props.used.get(id)}
+                      when={updatedAt > 0 ? whenOf(updatedAt) : undefined}
+                      pull={props.pulls[id]}
+                      layout={layout}
+                      count={ids.length}
+                      list={chats}
+                      hands={hands}
+                      linkTo={props.linkTo}
+                    />
+                  )
+                }}
               </VirtualList>
             </SidebarMenuSub>
           </div>
@@ -478,8 +531,9 @@ const FolderGroup = memo(function FolderGroup(props: {
 })
 
 /** Index the children once for both the sidebar and its previews. */
-function childrenOf({ inside, under }: Folder) {
+function childrenOf({ inside, under }: Pick<Folder, "inside" | "under">) {
   const children = new Map<string, Session[]>()
+  if (!under.size) return children
   for (const session of inside) {
     const parent = under.get(session.id)
     if (parent === undefined) continue
@@ -564,7 +618,7 @@ const SessionRow = memo(function SessionRow(props: {
   const icon = useHop(online ? Number(session.status === "waiting") : undefined)
   // As a tab of the bench is moved, but up and down.
   const key = (e: KeyboardEvent) => {
-    const by = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    const by = ({ ArrowUp: -1, ArrowDown: 1 } as const)[e.key]
     if (!by || renaming || !e.shiftKey || !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
     hands.step(folder, session.id, by)

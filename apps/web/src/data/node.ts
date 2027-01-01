@@ -31,7 +31,7 @@ import type { KeptChats } from "./kept-chats"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, openLink } from "./link-key"
-import { type NodeView, nothingYet, told } from "./node-view"
+import { type NodeView, nothingYet, sessionIn, told } from "./node-view"
 import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
 import type { OpenSessions } from "./open-sessions"
 import { Parts } from "./parts"
@@ -203,12 +203,16 @@ export class NodeStore {
   /** Whether the session is on this node, also one that is being taken away, or what the tabs in Global are of. */
   has(sessionId: string): boolean {
     const { sessions, sides, global } = this.#known
-    return global?.session.id === sessionId || [sessions, sides].some((all) => all.some(({ id }) => id === sessionId))
+    return (
+      global?.session.id === sessionId ||
+      sessionIn(sessions, sessionId) !== undefined ||
+      sessionIn(sides, sessionId) !== undefined
+    )
   }
 
   #agentOf(sessionId: string): string | undefined {
     const { sessions, sides } = this.#known
-    return [...sessions, ...sides].find(({ id }) => id === sessionId)?.agent
+    return (sessionIn(sessions, sessionId) ?? sessionIn(sides, sessionId))?.agent
   }
 
   /** Has its computer change to the newest version, or answers with the chats that this would break into. */
@@ -654,7 +658,8 @@ export class NodeStore {
   }
 
   closeTabs(sessionId: string, tabIds: string[]): Promise<null> {
-    this.#showTabs(sessionId, (tabs) => tabs.filter(({ id }) => !tabIds.includes(id)))
+    const closing = new Set(tabIds)
+    this.#showTabs(sessionId, (tabs) => tabs.filter(({ id }) => !closing.has(id)))
     return this.request("bench/close", { sessionId, tabIds })
   }
 
@@ -996,6 +1001,5 @@ export function useNameOf(): (of: string) => string | undefined {
 /** A chat by its id, also one that is in no list. */
 export function useAnySession(sessionId: string): Session | undefined {
   const { sessions, sides } = usePlace(sessionId).view
-  const isIt = ({ id }: Session) => id === sessionId
-  return sessions.find(isIt) ?? sides.find(isIt)
+  return sessionIn(sessions, sessionId) ?? sessionIn(sides, sessionId)
 }

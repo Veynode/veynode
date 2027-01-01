@@ -29,3 +29,11 @@ test("a chat that asks comes up, with the one it is under, stays there once answ
   expect(came()).toEqual({ a: 10, b: 40, b1: 40, c: 30 })
   expect(came(new Map([["c", 5]]))).toEqual({ a: 10, b: 40, b1: 40, c: 5 })
 })
+
+test("descendants arriving first keep their order under a pinned ancestor", () => {
+  expect(pinned(chat("c", { startedBy: "b" }), chat("b", { startedBy: "a" }), chat("a", { pinnedAt: 1 }))).toEqual([
+    "c",
+    "b",
+    "a",
+  ])
+})

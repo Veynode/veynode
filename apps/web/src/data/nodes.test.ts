@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
 import { type Computer, defaultConfig, type NodeMessage, PROTOCOL_VERSION, type Session } from "@veynode/protocol"
 
-import type { KeptChats } from "./kept-chats"
+import { type KeptChats, keptChats } from "./kept-chats"
 import { NodeStore } from "./node"
 import { isOwnHost, Nodes } from "./nodes"
 
@@ -218,6 +218,22 @@ test("a page that is loaded while a computer is away has its chats as they were,
   expect(nodes.view().sessions.map(({ id }) => id)).toEqual(["e", "d", "c"])
 })
 
+test("activity restores an erased offline listing without hiding later changes to what is kept", () => {
+  const { nodes, sockets } = setup()
+  nodes.subscribe(() => {})
+  sockets[""]![0]!.hello("Laptop", [], [mini(true)])
+  const remote = sockets.mini![0]!
+  const chat = session("a", 1)
+  remote.hello("mini.local", [chat])
+  keptChats.only([])
+  expect(keptChats.of("mini").sessions).toEqual([])
+  remote.say({ event: "session", session: { ...chat, status: "running", updatedAt: 3 } })
+  expect(keptChats.of("mini").sessions).toEqual([chat])
+  const renamed = { ...chat, title: "New title", pinnedAt: 4 }
+  remote.say({ event: "session", session: renamed })
+  expect(keptChats.of("mini").sessions).toEqual([renamed])
+})
+
 test("a computer that is away still has its own icon, and is known to be a server without a desktop", () => {
   const icon = { kind: "server", color: "teal" }
   const first = setup()
@@ -288,4 +304,34 @@ test("a computer is found by the id that the others know it by, also the one the
   expect(nodes.at("mini")).toMatchObject({ id: "mini", isControlled: false })
   own.say({ event: "computers", computers: [{ ...mini(true), controlled: true }], here: "laptop" })
   expect(nodes.at("mini")?.isControlled).toBe(true)
+})
+
+test("another computer's settings leave the combined list intact while its chat updates still get through", () => {
+  const { nodes, sockets } = setup()
+  nodes.subscribe(() => {})
+  sockets[""]![0]!.hello("Laptop", [session("a", 1)], [mini(true)])
+  const remote = sockets.mini![0]!
+  remote.hello("mini.local", [session("b", 1)])
+  const before = nodes.view().sessions
+  remote.say({ event: "config", config: { ...defaultConfig, name: "Studio" } })
+  expect(nodes.of("b").name).toBe("Studio")
+  expect(nodes.view().sessions).toBe(before)
+  remote.say({ event: "session", session: { ...session("c", 2), parentSessionId: "b", full: true, status: "running" } })
+  const after = nodes.view().sessions
+  expect(after[0]).toBe(before[0])
+  expect(after[1]).toMatchObject({ id: "b", status: "running" })
+  expect(before[1]?.status).toBe("idle")
+})
+
+test("chats with the same time stay in computer order when lists are merged", () => {
+  const { nodes, sockets } = setup()
+  nodes.subscribe(() => {})
+  const other = { ...mini(true), id: "extra", name: "Extra" }
+  sockets[""]![0]!.hello("Laptop", [session("a", 2), session("old", 1)], [mini(true), other])
+  sockets.mini![0]!.hello("Mac", [session("b", 2), session("c", 2)])
+  sockets.extra![0]!.hello("Extra", [session("d", 2), session("new", 3)])
+  const ids = () => nodes.view().sessions.map(({ id }) => id)
+  expect(ids()).toEqual(["new", "a", "b", "c", "d", "old"])
+  sockets.mini![0]!.say({ event: "session", session: session("c", 2) })
+  expect(ids()).toEqual(["new", "a", "c", "b", "d", "old"])
 })

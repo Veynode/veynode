@@ -56,3 +56,36 @@ test("has the link for its place where only the address it leads to has the word
   expect(found("where", "map")).toEqual(["map"])
   expect(found("nowhere")).toEqual([])
 })
+
+test("a limit stops at the next separate hit, after all overlaps of the last match", () => {
+  expect(placesIn("abcdefg abc", ["ef", "a", "bc", "cde", "g", ""], 2)).toEqual([
+    [0, 1],
+    [1, 6],
+  ])
+  expect(placesIn("word".repeat(MOST + 1), ["word"], MOST)).toHaveLength(MOST)
+})
+
+test("matches in one text node keep their own ranges when a different word is added", () => {
+  document.body.innerHTML = "<article>word and word again</article>"
+  const row = document.querySelector("article")!
+  const last = placesOrLinks(row, ["word"])
+  const next = placesOrLinks(row, ["and", "word"], last)
+  expect(next.map((one) => one.toString())).toEqual(["word", "and", "word"])
+  expect(next[0]).toBe(last[0])
+  expect(next[2]).toBe(last[1])
+})
+
+test("a changed paragraph leaves the hits before and after it in order", async () => {
+  document.body.innerHTML = "<article><p>word</p><p>word</p><p>word</p></article>"
+  const row = document.querySelector("article")!
+  const drawn = Promise.withResolvers<void>()
+  const marks = markWords(document.body, "article", ["word"], () => false, drawn.resolve)
+  const [first, , last] = marks.rangesOf(row)
+  row.children[1]!.textContent = "word word"
+  await drawn.promise
+  const after = marks.rangesOf(row)
+  expect(after).toHaveLength(4)
+  expect(after[0]).toBe(first)
+  expect(after[3]).toBe(last)
+  marks.stop()
+})

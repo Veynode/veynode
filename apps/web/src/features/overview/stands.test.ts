@@ -54,3 +54,14 @@ test("a chat that failed stands behind the questions until they have opened it, 
   expect(standsOf(seen, stands)).toBe(stands)
   expect(ids(seen, standsOf(seen, NOBODY))).toEqual(["asks", "", "failed-late failed opened done"])
 })
+
+test("a missing card leaves room in the order for its return", () => {
+  const a = chat("a", "idle", 3)
+  const b = chat("b", "idle", 2)
+  const c = chat("c", "idle", 1)
+  const more = chat("new", "idle", 4)
+  const before = standsOf([a, b, c], NOBODY)
+  const after = standsOf([more, a, c], before)
+  expect(ids([more, c, a], after)).toEqual(["", "", "a c new"])
+  expect(ids([more, c, b, a], after)).toEqual(["", "", "a b c new"])
+})

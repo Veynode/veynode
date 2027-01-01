@@ -16,7 +16,7 @@ import {
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
 import { ArchiveIcon } from "lucide-react"
-import { type PointerEvent, type ReactNode, useEffect, useMemo, useState } from "react"
+import { memo, type PointerEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 
 import { useNodes } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
@@ -24,7 +24,7 @@ import { useAppNavigator } from "../../navigation"
 import { useFocusesUnasked } from "../../shell/keys-free"
 import { orElse, savedAtom } from "../../shell/use-saved"
 import { useListQuery } from "./use-list-query"
-import { chosenLook, useRowChoice } from "../../shell/use-row-choice"
+import { chosenLook, useRowAction, useRowChoice } from "../../shell/use-row-choice"
 import { findAt } from "../bench/chat/find-at"
 import { type FoundFile, notesOnFiles, useFoundFiles } from "../bench/disk/found"
 import { canBrowse } from "../bench/disk/queries"
@@ -54,7 +54,7 @@ const searchesFilesAtom = savedAtom("searches-files", orElse<boolean>(false))
 type Row = {
   id: string
   session: Session
-  line: string
+  line: string | undefined
   at: number
   words: string
   seq?: number | undefined
@@ -65,6 +65,15 @@ type FileRow = { id: string; words: string; head?: string } & (
   | { file: FoundFile }
   | { does: "search" | "all"; title: string; line: string }
 )
+
+/** The session carries its own words. The names supplied by its computer can change separately. */
+type IndexedChat = {
+  session: Session
+  agent: string
+  computer: string
+  about: string
+  last: string | undefined
+}
 
 /**
  * The chats and the files of all computers with these words, archived chats too. Files are found by their names. Chats whose title, folder or agent has them are there
@@ -98,42 +107,74 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const isShort = words.length > 0 && !isEnough(words)
   const goesOn = isEnough(words) && (isFetching || files.isLooking || isLast)
 
-  const { chats, all } = useMemo(() => {
-    const chats = places.flatMap((place) => {
-      const nameOf = new Map([...place.view.agents, ...place.view.removedAgents].map(({ id, name }) => [id, name]))
-      const { sessions, sides } = place.view
-      return [...sessions, ...sides.filter(({ full }) => full)].map((session) => ({
-        session,
-        line: where(session) || NO_FOLDER,
-        last: session.said && folded(session.said),
-        about: aboutChat(session, nameOf.get(session.agent ?? "") ?? "", searchedName(place)),
-      }))
-    })
-    const all = new Map(chats.map((chat) => [chat.session.id, chat]))
-    return { chats, all }
-  }, [places, where])
+  const [index] = useState(() => new WeakMap<Session, IndexedChat>())
+  const chats = useMemo(() => {
+    const chats: IndexedChat[] = []
+    for (const place of places) {
+      const { sessions, sides, agents, removedAgents } = place.view
+      const computer = searchedName(place)
+      const names = new Map([...agents, ...removedAgents].map(({ id, name }) => [id, name]))
+      const include = (session: Session) => {
+        const agent = names.get(session.agent ?? "") ?? ""
+        let chat = index.get(session)
+        if (!chat || chat.agent !== agent || chat.computer !== computer) {
+          chat = {
+            session,
+            agent,
+            computer,
+            about: aboutChat(session, agent, computer),
+            last: session.said && folded(session.said),
+          }
+          index.set(session, chat)
+        }
+        chats.push(chat)
+      }
+      for (const session of sessions) include(session)
+      for (const session of sides) if (session.full) include(session)
+    }
+    return chats
+  }, [places, index])
+  // Only previous search hits need to be checked against a chat by id.
+  const hasHits = !!data?.found.length
+  const all = useMemo(() => {
+    if (!hasHits) return
+    const about = new Map<string, string>()
+    for (const chat of chats) about.set(chat.session.id, chat.about)
+    return about
+  }, [chats, hasHits])
   const shownWords = words.join(" ")
   const { called, inside } = useMemo(() => {
-    const has = (about: string) => words.every((word) => about.includes(word))
     /** Whether a line that was found for other words fits these too. */
     const stillFits = (about: string | undefined, line: string) =>
-      has(`${about}\n${line}`) && words.some((word) => line.includes(word))
+      words.every((word) => String(about).includes(word) || line.includes(word)) &&
+      words.some((word) => line.includes(word))
     const said = new Map(
       (isEnough(words) ? (data?.found ?? []) : [])
-        .filter((one) => !isLast || stillFits(all.get(one.sessionId)?.about, folded(one.text)))
+        .filter((one) => !isLast || stillFits(all?.get(one.sessionId), folded(one.text)))
         .map((one) => [one.sessionId, one]),
     )
     const called: Row[] = []
     const inside: Row[] = []
-    for (const { session, about, line, last } of chats) {
+    for (const { session, about, last } of chats) {
       const { id, updatedAt } = session
-      const found = said.get(id)
-      if (has(about)) {
+      const found = said.size ? said.get(id) : undefined
+      // Only words missing from the title, folder and names need a match in the last message.
+      let named = true
+      let matches = true
+      for (const word of words) {
+        if (about.includes(word)) continue
+        named = false
+        if (found || !last?.includes(word)) {
+          matches = false
+          break
+        }
+      }
+      if (named) {
         // The time is the chat's, even when a line of it is shown.
-        called.push({ id, session, line: found?.text ?? line, at: updatedAt, words: shownWords, seq: found?.seq })
+        called.push({ id, session, line: found?.text, at: updatedAt, words: shownWords, seq: found?.seq })
       } else if (found) {
         inside.push({ id, session, line: found.text, at: found.at, words: shownWords, seq: found.seq })
-      } else if (session.said && has(`${about}\n${last}`)) {
+      } else if (matches && session.said) {
         inside.push({ id, session, line: session.said, at: updatedAt, words: shownWords })
       }
     }
@@ -141,38 +182,45 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
     inside.sort((a, b) => b.at - a.at)
     return { called, inside }
   }, [chats, all, words, data, isLast, shownWords])
-  const fitting = isEnough(words)
-    ? files.found.filter(({ path }) => words.every((word) => folded(fileName(path)).includes(word)))
-    : []
   const isAll = allOf === text.trim()
-  const fileRows: FileRow[] = (isAll || fitting.length === FEW_FILES + 1 ? fitting : fitting.slice(0, FEW_FILES)).map(
-    (file) => ({
-      id: `file ${file.id}`,
-      file,
-      words: shownWords,
-    }),
-  )
-  if (isEnough(words) && !searchesFiles && places.some(canBrowse))
-    fileRows.push({
-      ...{ id: "files", does: "search", words: "" },
-      title: "Search files too",
-      line: "By their names, on all your computers",
-    })
-  else if (fitting.length > fileRows.length)
-    fileRows.push({
-      ...{ id: "files", does: "all", words: "" },
-      title: `Show ${files.more ? "the first" : "all"} ${fitting.length} files`,
-      line: "On all your computers",
-    })
-  const rows: (Row | FileRow)[] = [
-    // Without words it is the list of all chats, which needs no name.
-    ...called.map((row, i) => (i === 0 && words.length > 0 ? { ...row, head: "Chats" } : row)),
-    ...fileRows.map((row, i) => (i === 0 ? { ...row, head: "Files" } : row)),
-    ...inside.map((row, i) => (i === 0 ? { ...row, head: "Messages" } : row)),
-  ]
+  const { found, more } = files
+  const { rows, ids } = useMemo(() => {
+    const fitting = isEnough(words)
+      ? found.filter(({ path }) => {
+          const name = folded(fileName(path))
+          return words.every((word) => name.includes(word))
+        })
+      : []
+    const fileRows: FileRow[] = (isAll || fitting.length === FEW_FILES + 1 ? fitting : fitting.slice(0, FEW_FILES)).map(
+      (file) => ({
+        id: `file ${file.id}`,
+        file,
+        words: shownWords,
+      }),
+    )
+    if (isEnough(words) && !searchesFiles && places.some(canBrowse))
+      fileRows.push({
+        ...{ id: "files", does: "search", words: "" },
+        title: "Search files too",
+        line: "By their names, on all your computers",
+      })
+    else if (fitting.length > fileRows.length)
+      fileRows.push({
+        ...{ id: "files", does: "all", words: "" },
+        title: `Show ${more ? "the first" : "all"} ${fitting.length} files`,
+        line: "On all your computers",
+      })
+    const rows: (Row | FileRow)[] = [
+      // Without words it is the list of all chats, which needs no name.
+      ...called.map((row, i) => (i === 0 && words.length > 0 ? { ...row, head: "Chats" } : row)),
+      ...fileRows.map((row, i) => (i === 0 ? { ...row, head: "Files" } : row)),
+      ...inside.map((row, i) => (i === 0 ? { ...row, head: "Messages" } : row)),
+    ]
+    return { rows, ids: rows.map(({ id }) => id) }
+  }, [called, inside, words, shownWords, found, more, isAll, searchesFiles, places])
   const notes = asked && isEnough(words) ? [...notesOn(places, data), ...notesOnFiles(files)] : []
 
-  const choose = (row: Row | FileRow) => {
+  const choose = useRowAction((row: Row | FileRow) => {
     if ("does" in row) {
       if (row.does === "search") setSearchesFiles(true)
       else setAllOf(text.trim())
@@ -188,11 +236,9 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
     if (seq !== undefined) findAt(session, text.trim(), seq, focuses)
     close()
     navigator.navigate(linkTo(id))
-  }
-  const { field, forget, chosen, point, list } = useRowChoice(
-    "Found",
-    rows.map(({ id }) => id),
-    (id) => choose(rows.find((row) => row.id === id)!),
+  })
+  const { field, forget, chosen, point, list } = useRowChoice("Found", ids, (id) =>
+    choose(rows.find((row) => row.id === id)!),
   )
   return (
     <div className="flex min-h-0 flex-col gap-6">
@@ -219,19 +265,18 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
       >
         <VirtualList
           {...list}
-          items={rows.map((row) => ({ ...row, chosen: row.id === chosen }))}
+          items={rows}
           samples={samples}
           height={({ head }, _width, by) => (head ? by.first : by.row)}
         >
           {(row) => (
-            <>
-              {row.head && <Head>{row.head}</Head>}
-              {"session" in row ? (
-                <FoundRow {...row} onPointerMove={point(row.id)} onClick={() => choose(row)} />
-              ) : (
-                <FoundFileRow {...row} onPointerMove={point(row.id)} onClick={() => choose(row)} />
-              )}
-            </>
+            <Result
+              row={row}
+              folder={"session" in row && row.line === undefined ? where(row.session) : undefined}
+              chosen={row.id === chosen}
+              point={point}
+              choose={choose}
+            />
           )}
         </VirtualList>
         <div
@@ -265,9 +310,35 @@ function notesOn(places: Place[], data: { failed: string[]; more: boolean } | un
   ]
 }
 
+const Result = memo(function Result({
+  row,
+  folder,
+  chosen,
+  point,
+  choose,
+}: {
+  row: Row | FileRow
+  folder: string | undefined
+  chosen: boolean
+  point: ReturnType<typeof useRowChoice>["point"]
+  choose: (row: Row | FileRow) => void
+}) {
+  const hands = { chosen, onPointerMove: point(row.id), onClick: () => choose(row) }
+  return (
+    <>
+      {row.head && <Head>{row.head}</Head>}
+      {"session" in row ? (
+        <FoundRow {...row} line={row.line ?? (folder || NO_FOLDER)} {...hands} />
+      ) : (
+        <FoundFileRow {...row} {...hands} />
+      )}
+    </>
+  )
+})
+
 type Hands = { chosen?: boolean; onPointerMove?: (event: PointerEvent) => void; onClick?: () => void }
 
-function FoundRow({ session, line, at, words, ...hands }: Row & Hands) {
+function FoundRow({ session, line, at, words, ...hands }: Row & { line: string } & Hands) {
   const all = words.split(" ")
   return (
     <RowFrame

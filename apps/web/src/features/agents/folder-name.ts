@@ -1,7 +1,7 @@
-import { useCallback } from "react"
+import { useCallback, useSyncExternalStore } from "react"
 import type { Session } from "@veynode/protocol"
 
-import { useNodes } from "../../data/node"
+import { nodes, useNodes } from "../../data/node"
 import type { Place } from "../../data/nodes"
 
 /** A folder's own name, as people call it. */
@@ -14,16 +14,21 @@ export const computerName = ({ isHere, name }: Place) => (isHere ? "This compute
 /** The same within a sentence. */
 export const computerInWords = ({ isHere, name }: Place) => (isHere ? "this computer" : name)
 
+function whereOf(places: Place[], { id, cwd, noFolder }: Session): string {
+  const place = places.find(({ node }) => node.has(id))
+  return [noFolder ? "" : folderName(cwd), place?.id === undefined ? "" : place.name].filter(Boolean).join(" · ")
+}
+
+/** A single card only needs to hear when its label changes. */
+export function useSessionWhere(session: Session): string {
+  const read = () => whereOf(nodes.view().places, session)
+  return useSyncExternalStore(nodes.subscribe, read, read)
+}
+
 /** Where a session works, in a word or two: its folder if it has one, and the computer if that is another one. */
 export function useWhere(): (session: Session) => string {
   const { places } = useNodes()
-  return useCallback(
-    ({ id, cwd, noFolder }: Session) => {
-      const place = places.find(({ node }) => node.has(id))
-      return [noFolder ? "" : folderName(cwd), place?.id === undefined ? "" : place.name].filter(Boolean).join(" · ")
-    },
-    [places],
-  )
+  return useCallback((session: Session) => whereOf(places, session), [places])
 }
 
 /** What the menus of a folder call the card with its project on each computer. */

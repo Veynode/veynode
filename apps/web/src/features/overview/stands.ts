@@ -21,36 +21,53 @@ export const NOBODY: Stands = new Map()
  * the end: nothing moves under the person's finger. The very same as before when nobody came.
  */
 export function standsOf(sessions: Session[], before: Stands): Stands {
-  const coming = sessions.filter(({ id }) => !before.has(id))
+  const asks: Session[] = []
+  const failed: Session[] = []
+  const working: Session[] = []
+  const finished: Session[] = []
+  for (const session of sessions) {
+    if (before.has(session.id)) continue
+    const status = doingOf(session)
+    if (status === "waiting") asks.push(session)
+    else if (status === "running") working.push(session)
+    else if (session.failed && session.unseen) failed.push(session)
+    // A terminal is never done, and a chat without a title was never begun.
+    else if (session.agent !== undefined && session.title !== "") finished.push(session)
+  }
+  if (!asks.length && !failed.length && !working.length && !finished.length) return before
+
   const next = new Map(before)
+  const ends: [number, number, number] = [0, 0, 0]
+  for (const { column, at } of before.values()) ends[column] = Math.max(ends[column], at + 1)
   const add = (column: Column, chats: Session[]) => {
-    const last = Math.max(0, ...[...before.values()].filter((one) => one.column === column).map(({ at }) => at + 1))
-    chats.forEach(({ id }, nth) => next.set(id, { column, at: last + nth }))
+    for (const { id } of chats) next.set(id, { column, at: ends[column]++ })
   }
   const askedAt = ({ asking, updatedAt }: Session) => asking?.at ?? updatedAt
   const latest = (a: Session, b: Session) => b.updatedAt - a.updatedAt
-  const needing = coming.filter(needsPerson)
-  const asks = needing.filter((one) => doingOf(one) === "waiting").toSorted((a, b) => askedAt(a) - askedAt(b))
   // An agent that asks is held up, and one that failed is not.
-  add(0, [...asks, ...needing.filter((one) => !asks.includes(one)).toSorted(latest)])
+  add(
+    0,
+    asks.sort((a, b) => askedAt(a) - askedAt(b)),
+  )
+  add(0, failed.sort(latest))
   add(
     1,
-    coming.filter((one) => doingOf(one) === "running").toSorted((a, b) => a.updatedAt - b.updatedAt),
+    working.sort((a, b) => a.updatedAt - b.updatedAt),
   )
-  // A terminal is never done, and a chat without a title was never begun.
-  const isFinished = (one: Session) => doingOf(one) === "idle" && one.agent !== undefined && one.title !== ""
-  add(2, coming.filter((one) => !next.has(one.id) && isFinished(one)).toSorted(latest))
-  return next.size === before.size ? before : next
+  add(2, finished.filter((one) => !next.has(one.id)).sort(latest))
+  return next
 }
 
-/** The chats of each column, one under the other. */
+/** A missing computer leaves holes in the saved order. Only the visible cards take up space. */
 export function columnsOf(sessions: Session[], stands: Stands): [Session[], Session[], Session[]] {
-  const columns: [Session[], Session[], Session[]] = [[], [], []]
-  const at = ({ id }: Session) => stands.get(id)!.at
+  const columns: [(Session | Session[])[], (Session | Session[])[], (Session | Session[])[]] = [[], [], []]
   for (const session of sessions) {
     const stand = stands.get(session.id)
-    if (stand) columns[stand.column].push(session)
+    if (!stand) continue
+    const column = columns[stand.column]
+    const previous = column[stand.at]
+    if (Array.isArray(previous)) previous.push(session)
+    else column[stand.at] = previous ? [previous, session] : session
   }
-  for (const column of columns) column.sort((a, b) => at(a) - at(b))
-  return columns
+  return [columns[0].flat(), columns[1].flat(), columns[2].flat()]
 }

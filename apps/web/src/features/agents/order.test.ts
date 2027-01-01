@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { byEnd, inOrder, movedTo, nested, readOrder, reordered } from "./order"
+import { byEnd, inOrder, movedTo, nested, readOrder, reordered, stepped } from "./order"
 
 test("what was never placed comes first, and what is gone leaves no gap", () => {
   expect(inOrder(["new", "a", "b", "c"], ["c", "gone", "a", "b"])).toEqual(["new", "c", "a", "b"])
@@ -17,6 +17,19 @@ test("the chat that was done last comes first, also before those the person has 
   const placed = { at: 3, ids: ["a", "b", "c"] }
   expect(byEnd(ends, placed)).toEqual(["a", "b", "c"])
   expect(byEnd(new Map([...ends, ["c", 4]]), placed)).toEqual(["c", "a", "b"])
+})
+
+test("ties keep their input order ahead of unchanged placements, skipping missing chats", () => {
+  const ends = new Map([
+    ["a", 3],
+    ["b", 1],
+    ["c", 3],
+    ["d", 2],
+    ["e", 1],
+  ])
+  const placed = { at: 2, ids: ["e", "c", "gone", "d", "a"] }
+  expect(byEnd(ends)).toEqual(["a", "c", "d", "b", "e"])
+  expect(byEnd(ends, placed)).toEqual(["a", "c", "b", "e", "d"])
 })
 
 test("the folders of a computer that is away keep their place when others are moved", () => {
@@ -55,4 +68,17 @@ test("an order that cannot be read is none", () => {
     folders: [],
     chats: { a: { at: 2, ids: ["x"] } },
   })
+})
+
+test("keyboard moves skip child rows and stop at the last sibling", () => {
+  const ids = ["a", "a1", "a2", "b", "b1"]
+  const under = new Map([
+    ["a1", "a"],
+    ["a2", "a"],
+    ["b1", "b"],
+  ])
+  expect(stepped(ids, "a", 1, under)).toEqual(["b", "b1", "a", "a1", "a2"])
+  expect(stepped(ids, "b", -1, under)).toEqual(["b", "b1", "a", "a1", "a2"])
+  expect(stepped(ids, "a2", 1, under)).toBe(ids)
+  expect(stepped(ids, "a2", -1, under)).toEqual(["a", "a2", "a1", "b", "b1"])
 })

@@ -2,7 +2,7 @@ import { useMode, usePage } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { CheckIcon, PlusIcon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { memo, type ReactNode, useEffect, useState } from "react"
 
 import { useNode, useNodes } from "../../data/node"
 import { isHeld, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
@@ -15,7 +15,7 @@ import { Page } from "../../shell/Page"
 import { Computers } from "../bench/Computers"
 import { Apps } from "./Apps"
 import { CARD, ChatCard } from "./ChatCard"
-import { keyOf, type Offered, offeredBy, rowOf } from "./offered"
+import { type Offered, offeredBy, refreshed, rowOf } from "./offered"
 import { columnsOf, needsPerson, NOBODY, standsOf } from "./stands"
 import "./overview.css"
 
@@ -65,13 +65,7 @@ export function OverviewPage() {
         <p>{nothing}</p>
       ) : (
         <div data-part="list">
-          <VirtualList
-            items={chats.map((session) => ({ id: session.id, session, now, hasAsked }))}
-            samples={samples}
-            height={(_chat, _width, by) => by.chat}
-          >
-            {({ id: _id, ...chat }) => <ChatCard {...chat} />}
-          </VirtualList>
+          <Cards chats={chats} now={now} hasAsked={hasAsked} />
         </div>
       )}
     </section>
@@ -113,6 +107,26 @@ export function OverviewPage() {
     </div>
   )
 }
+
+/** An update to one column need not measure the lists beside it. */
+const Cards = memo(
+  function Cards({ chats, now, hasAsked }: { chats: Session[]; now: number; hasAsked: boolean }) {
+    return (
+      <VirtualList
+        items={chats.map((session) => ({ id: session.id, session, now, hasAsked }))}
+        samples={samples}
+        height={(_chat, _width, by) => by.chat}
+      >
+        {({ id: _id, ...chat }) => <ChatCard {...chat} />}
+      </VirtualList>
+    )
+  },
+  (a, b) =>
+    a.now === b.now &&
+    a.hasAsked === b.hasAsked &&
+    a.chats.length === b.chats.length &&
+    a.chats.every((chat, i) => chat === b.chats[i]),
+)
 
 /** The place of the computer that comes next, with the way to add it. */
 function NextComputer() {
@@ -178,7 +192,7 @@ function useApps(places: Place[], isSettled: boolean): Offered[] {
   const hasBegun = kept !== undefined || places.some(({ view }) => view.status === "online")
   const row = isSettled && hasBegun ? rowOf(now, kept) : undefined
   if (row !== kept) setKept(row)
-  return row?.map((one) => now.find((other) => keyOf(other) === keyOf(one)) ?? one) ?? now
+  return row ? refreshed(row, now) : now
 }
 
 /** The chats of each column. Who stands where stays so once it is settled: what changes then, changes in its place. */

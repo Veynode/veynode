@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import type { McpServerInfo } from "@veynode/protocol"
 
 import type { Place } from "../../data/nodes"
-import { type Offered, offeredBy, rowOf } from "./offered"
+import { type Offered, offeredBy, refreshed, rowOf } from "./offered"
 
 const server = (name: string, title: string, more: Partial<McpServerInfo> = {}): McpServerInfo => ({
   name,
@@ -45,4 +45,10 @@ test("in the row that is there each App keeps its place, and those of a computer
   expect(words(rowOf(offeredBy([mini, mac]), before))).toEqual(["A/", "B/"])
   expect(words(rowOf(offeredBy([mini]), before))).toEqual(["A/", "B/"])
   expect(rowOf(before, [])).toEqual([])
+})
+
+test("an app keeps its old title while away and takes the new one in the same place on return", () => {
+  const before = offeredBy([place("Mac", [server("a", "A"), server("b", "B")])])
+  const now = offeredBy([place("Mac", [server("b", "New B")])])
+  expect(words(refreshed(before, now))).toEqual(["A/", "New B/"])
 })

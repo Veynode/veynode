@@ -51,18 +51,20 @@ const UPPER = /^\p{Lu}$/u
 const LOWER_OR_DIGIT = /^[\p{Ll}\p{Nd}]$/u
 const LETTER_OR_DIGIT = /^[\p{L}\p{Nd}]$/u
 
-/**
- * Matches a folder name against a search query, returning its match rank and character ranges (in NFC form) to
- * highlight. Prefers exact, prefix, word/camelCase boundary, substring, and finally multi-segment initial matches.
- */
-export function matchFolder(name: string, query: string): FolderMatch | undefined {
-  const words = wordsIn(query)
-  if (words.length === 0) return { rank: 0, ranges: [] }
+function searchFor(query: string) {
+  const trimmed = query.trim()
+  const compact = folded(trimmed)
+  const words = wordsIn(trimmed)
+  const initials = words.length === 1 && !/\s/.test(trimmed) && compact.length >= 2 ? [...compact] : undefined
+  return { compact, words, initials }
+}
 
+/** Segment boundaries and offsets depend on the name, not the words being typed. */
+function indexName(name: string) {
   const text = name.normalize("NFC")
-  const chars = [...text]
-  const places: Range[] = []
-  let low = ""
+  const places: Range[] | undefined = /^\p{ASCII}*$/u.test(text) ? undefined : []
+  const chars = places ? [...text] : text
+  let low = places ? "" : text.toLowerCase()
   let offset = 0
   const segmentStarts: number[] = []
 
@@ -70,7 +72,7 @@ export function matchFolder(name: string, query: string): FolderMatch | undefine
     const ch = chars[i]!
     const prev = i > 0 ? chars[i - 1]! : ""
     const next = i + 1 < chars.length ? chars[i + 1]! : ""
-    const startOfFolded = low.length
+    const startOfFolded = places ? low.length : i
     const isBoundary =
       i === 0 ||
       (SEPARATOR.test(prev) && LETTER_OR_DIGIT.test(ch)) ||
@@ -78,20 +80,48 @@ export function matchFolder(name: string, query: string): FolderMatch | undefine
       (UPPER.test(ch) && UPPER.test(prev) && LOWER_OR_DIGIT.test(next))
     if (isBoundary) segmentStarts.push(startOfFolded)
 
+    if (!places) continue
     const piece = folded(ch)
     for (let k = 0; k < piece.length; k++) places.push([offset, offset + ch.length])
     low += piece
     offset += ch.length
   }
 
-  const compact = folded(query.trim())
+  return { name, low, places, segmentStarts }
+}
+
+type Indexed = ReturnType<typeof indexName>
+const names = new WeakMap<Folder["folders"][number], Indexed>()
+function indexOf(folder: Folder["folders"][number]) {
+  const known = names.get(folder)
+  if (known?.name === folder.name) return known
+  const index = indexName(folder.name)
+  names.set(folder, index)
+  return index
+}
+
+/**
+ * Matches a folder name against a search query, returning its match rank and character ranges (in NFC form) to
+ * highlight. Prefers exact, prefix, word/camelCase boundary, substring, and finally multi-segment initial matches.
+ */
+export function matchFolder(name: string, query: string): FolderMatch | undefined {
+  return match(indexName(name), searchFor(query))
+}
+
+function match(
+  { low, places, segmentStarts }: Indexed,
+  { words, compact, initials }: ReturnType<typeof searchFor>,
+): FolderMatch | undefined {
+  if (words.length === 0) return { rank: 0, ranges: [] }
+  const range = (i: number, length: number): Range =>
+    places ? [places[i]![0], places[i + length - 1]![1]] : [i, i + length]
   const allFound = words.every((word) => low.includes(word))
 
   if (allFound) {
     const ranges: Range[] = []
     for (const word of words) {
       for (let i = low.indexOf(word); i >= 0; i = low.indexOf(word, i + word.length)) {
-        ranges.push([places[i]![0], places[i + word.length - 1]![1]])
+        ranges.push(range(i, word.length))
       }
     }
     const merged = mergeRanges(ranges)
@@ -103,11 +133,10 @@ export function matchFolder(name: string, query: string): FolderMatch | undefine
   }
 
   // Acronym / segment-initial match (e.g. "odc" -> "openDataContext", "nm" -> "node_modules", "ds" -> "docs-site").
-  if (words.length === 1 && !/\s/.test(query.trim()) && compact.length >= 2 && segmentStarts.length >= compact.length) {
-    const tokens = [...compact]
-    const picked = pickInitials(low, segmentStarts, tokens)
+  if (initials && segmentStarts.length >= compact.length) {
+    const picked = pickInitials(low, segmentStarts, initials)
     if (picked) {
-      const ranges = mergeRanges(picked.map((at) => places[at]!))
+      const ranges = mergeRanges(picked.map((at) => range(at, 1)))
       return { rank: 4, ranges }
     }
   }
@@ -135,9 +164,9 @@ function pickInitials(low: string, starts: readonly number[], tokens: readonly s
 }
 
 /** Merges overlapping or adjacent highlight ranges in sorted order. */
-function mergeRanges(ranges: readonly Range[]): Range[] {
-  if (ranges.length <= 1) return [...ranges]
-  const sorted = [...ranges].toSorted((a, b) => a[0] - b[0] || a[1] - b[1])
+function mergeRanges(ranges: Range[]): Range[] {
+  if (ranges.length <= 1) return ranges
+  const sorted = ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const merged: Range[] = [sorted[0]!]
   for (let i = 1; i < sorted.length; i++) {
     const [from, to] = sorted[i]!
@@ -166,13 +195,13 @@ export function highlightPieces(text: string, ranges: readonly Range[]): { text:
 /** Filters and ranks subfolders of the current directory, preserving original order within each rank. */
 export function filterFolders(folders: readonly Folder["folders"][number][], query: string): FilteredFolder[] {
   if (!query.trim()) return folders.map((one) => ({ ...one, ranges: [] }))
-  return folders
-    .flatMap((one, index) => {
-      const hit = matchFolder(one.name, query)
-      return hit ? [{ ...one, ranges: hit.ranges, rank: hit.rank, index }] : []
-    })
-    .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ path, name, ranges }) => ({ path, name, ranges }))
+  const search = searchFor(query)
+  const ranks: FilteredFolder[][] = [[], [], [], [], []]
+  for (const folder of folders) {
+    const hit = match(indexOf(folder), search)
+    if (hit) ranks[hit.rank]!.push({ path: folder.path, name: folder.name, ranges: hit.ranges })
+  }
+  return ranks.flat()
 }
 
 /**
@@ -180,25 +209,21 @@ export function filterFolders(folders: readonly Folder["folders"][number][], que
  * below home so folders sharing a name can be told apart without ancestor names hijacking single-word filters.
  */
 export function filterRecent(recent: readonly string[], query: string): FilteredRecent[] {
-  const words = wordsIn(query)
+  const search = searchFor(query)
+  const { words } = search
   if (words.length === 0) return recent.map((path) => ({ path, name: folderName(path), ranges: [] }))
-  const allowParentPath = words.length >= 2
-  return recent
-    .flatMap((path, index): (FilteredRecent & { rank: number; index: number })[] => {
-      const name = folderName(path)
-      const byName = matchFolder(name, query)
-      if (byName) return [{ path, name, ranges: byName.ranges, rank: byName.rank, index }]
-      if (!allowParentPath) return []
+  const ranks: FilteredRecent[][] = [[], [], [], [], [], []]
+  for (const path of recent) {
+    const name = folderName(path)
+    const hit = match(indexName(name), search)
+    if (hit) ranks[hit.rank]!.push({ path, name, ranges: hit.ranges })
+    else if (words.length >= 2) {
       const belowHome = folded(path.replace(HOME_PREFIX, ""))
-      if (words.every((word) => belowHome.includes(word))) {
-        return [{ path, name, ranges: [], detail: shortPath(path), rank: 5, index }]
-      }
-      return []
-    })
-    .toSorted((a, b) => a.rank - b.rank || a.index - b.index)
-    .map(({ path, name, ranges, detail }) =>
-      detail === undefined ? { path, name, ranges } : { path, name, ranges, detail },
-    )
+      if (words.every((word) => belowHome.includes(word)))
+        ranks[5]!.push({ path, name, ranges: [], detail: shortPath(path) })
+    }
+  }
+  return ranks.flat()
 }
 
 const shortPath = (path: string) => path.replace(HOME_PREFIX, "~")

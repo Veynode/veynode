@@ -10,7 +10,7 @@ import { busyFor } from "../agents/busy-for"
 import { SessionIcon } from "../agents/SessionIcon"
 import { StatusMark } from "../agents/StatusMark"
 import { doingOf, markOf } from "../agents/folders"
-import { useWhere } from "../agents/folder-name"
+import { useSessionWhere } from "../agents/folder-name"
 import { useSessionLink } from "../agents/session-link"
 import { useAnswer, useAnswered } from "../agents/use-answer"
 import { needsPerson } from "./stands"
@@ -38,7 +38,7 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const waits = status === "waiting"
   const hasFailed = status === "idle" && failed === true
   const { ref, isCut } = useCut(asking?.text)
-  const where = useWhere()(session)
+  const where = useSessionWhere(session)
   const words = waits ? asking?.text : said
   return (
     <div data-slot={CARD.row}>

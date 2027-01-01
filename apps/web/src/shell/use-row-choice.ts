@@ -1,6 +1,15 @@
 import { useChoice, useMediaQuery } from "@veynode/ui"
 import type { VirtualListHandle } from "@veynode/virtual-list"
-import { type KeyboardEvent, type PointerEvent, useRef } from "react"
+import { type KeyboardEvent, type PointerEvent, useCallback, useLayoutEffect, useRef } from "react"
+
+/** Rows keep the same click handler as the selection moves, but act on the latest committed search. */
+export function useRowAction<T>(take: (row: T) => void) {
+  const current = useRef(take)
+  useLayoutEffect(() => {
+    current.current = take
+  }, [take])
+  return useCallback((row: T) => current.current(row), [])
+}
 
 /**
  * A long list under the field that searches it: the arrows go through its rows and Enter takes the one they are at, while
@@ -15,9 +24,12 @@ export function useRowChoice(label: string, ids: readonly string[], onTake: (id:
     /** Other words: it begins at the first one again. */
     forget: () => choose(undefined),
     /** For the `onPointerMove` of a row. A list that moves under a mouse that rests does not choose. */
-    point: (id: string) => (event: PointerEvent) => {
-      if (event.pointerType !== "touch" && (event.movementX !== 0 || event.movementY !== 0)) choose(id)
-    },
+    point: useCallback(
+      (id: string) => (event: PointerEvent) => {
+        if (event.pointerType !== "touch" && (event.movementX !== 0 || event.movementY !== 0)) choose(id)
+      },
+      [choose],
+    ),
     /** For the list. */
     list: { ref: rows, choice: { listId, label, chosen, optionId } },
     /** For the field. */

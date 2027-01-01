@@ -321,3 +321,18 @@ test("a path on a share of Windows stays there", () => {
   const share: Folder = { ...sampleFolder, path: "//server/share" }
   expect(pathTarget("a/b", share)?.path).toBe("//server/share/a/b")
 })
+
+test("successive filters keep offsets in the original name and follow a rename", () => {
+  const folder = { name: "🎨Café-Tools", path: "/work/tools" }
+  expect(filterFolders([folder], "cafe tools")[0]?.ranges).toEqual([
+    [2, 6],
+    [7, 12],
+  ])
+  expect(filterFolders([folder], "é")[0]?.ranges).toEqual([[5, 6]])
+  folder.name = "NewProject"
+  expect(filterFolders([folder], "cafe")).toEqual([])
+  expect(filterFolders([folder], "np")[0]?.ranges).toEqual([
+    [0, 1],
+    [3, 4],
+  ])
+})

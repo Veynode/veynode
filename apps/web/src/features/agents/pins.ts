@@ -8,8 +8,12 @@ export const PINNED = "pinned"
 
 /** Those that are pinned, with what they began in the same folder. `under`: as in the folder. */
 export const pinnedOf = (inside: Session[], under: ReadonlyMap<string, string>): Set<string> => {
-  const own = new Set(inside.flatMap(({ id, pinnedAt }) => (pinnedAt === undefined ? [] : [id])))
-  return new Set(inside.flatMap(({ id }) => (own.has(id) || own.has(under.get(id) ?? "") ? [id] : [])))
+  const own = new Set<string>()
+  for (const { id, pinnedAt } of inside) if (pinnedAt !== undefined) own.add(id)
+  if (!own.size || !under.size) return own
+  const pinned = new Set<string>()
+  for (const { id } of inside) if (own.has(id) || own.has(under.get(id) ?? "")) pinned.add(id)
+  return pinned
 }
 
 /** When a chat came into its list: it is behind those that came later. A pinned one stays where it is when it works. */
@@ -26,13 +30,15 @@ export function comingsOf(
   under: ReadonlyMap<string, string>,
   held?: ReadonlyMap<string, number>,
 ): Map<string, number> {
-  const came = new Map(inside.map((one) => [one.id, cameAt(key, one)]))
+  const came = new Map<string, number>()
+  for (const one of inside) came.set(one.id, cameAt(key, one))
   if (key === PINNED) return came
-  for (const { id, askedAt = 0 } of inside) {
-    const top = under.get(id)
-    if (top !== undefined) came.set(top, Math.max(came.get(top) ?? 0, askedAt))
-  }
-  for (const id of came.keys()) if (held?.has(id)) came.set(id, held.get(id)!)
+  if (under.size)
+    for (const { id, askedAt = 0 } of inside) {
+      const top = under.get(id)
+      if (top !== undefined) came.set(top, Math.max(came.get(top) ?? 0, askedAt))
+    }
+  if (held) for (const id of came.keys()) if (held.has(id)) came.set(id, held.get(id)!)
   return came
 }
 

@@ -27,6 +27,84 @@ export type KeptChats = {
 /** Where those of a computer are in `localStorage`, by its id. */
 const PREFIX = `${KEPT_AS}chats-`
 
+const rowOf = ({
+  id,
+  agent,
+  onlyTabs,
+  cwd,
+  noFolder,
+  title,
+  icon,
+  createdAt,
+  endedAt,
+  askedAt,
+  archivedAt,
+  pinnedAt,
+  startedBy,
+}: Session) => ({
+  id,
+  agent,
+  onlyTabs,
+  cwd,
+  noFolder,
+  title,
+  icon,
+  createdAt,
+  endedAt,
+  askedAt,
+  archivedAt,
+  pinnedAt,
+  startedBy,
+})
+
+// A status update normally replaces just one session, and none of what is kept about it.
+const encoded = new WeakMap<KeptChats, string>()
+function sameListing(now: KeptChats, last: KeptChats) {
+  let changed = false
+  return (
+    now.folderIcons === last.folderIcons &&
+    now.config.icon === last.config.icon &&
+    now.config.name === last.config.name &&
+    now.hasDesktop === last.hasDesktop &&
+    now.system === last.system &&
+    now.form === last.form &&
+    now.macModel === last.macModel &&
+    now.machineHash === last.machineHash &&
+    now.sessions.length === last.sessions.length &&
+    now.sessions.every((one, i) => {
+      const was = last.sessions[i]!
+      if (one === was) return true
+      // A fresh list from the node is cheaper to encode once than to compare row by row.
+      if (changed || one.id !== was.id) return false
+      changed = true
+      return JSON.stringify(rowOf(one)) === JSON.stringify(rowOf(was))
+    })
+  )
+}
+
+function listingOf({
+  sessions,
+  folderIcons,
+  config: { icon, name },
+  hasDesktop,
+  system,
+  form,
+  macModel,
+  machineHash,
+}: KeptChats) {
+  return JSON.stringify({
+    sessions: sessions.map(rowOf),
+    folderIcons,
+    icon,
+    name,
+    hasDesktop,
+    system,
+    form,
+    macModel,
+    machineHash,
+  })
+}
+
 /**
  * The chats of the other computers as each said them last, in this browser: so they are in the list of a page that is
  * loaded while their computer is away. Storage may be off or full. Then they are not.
@@ -41,44 +119,14 @@ export const keptChats = {
   },
 
   /** What a chat does is left out: nobody knows that while its computer is away. */
-  keep(computerId: string, { sessions, folderIcons, config: { icon, name }, ...computer }: KeptChats): void {
-    const { hasDesktop, system, form, macModel, machineHash } = computer
-    const rows = sessions.map(
-      ({
-        id,
-        agent,
-        onlyTabs,
-        cwd,
-        noFolder,
-        title,
-        icon,
-        createdAt,
-        endedAt,
-        askedAt,
-        archivedAt,
-        pinnedAt,
-        startedBy,
-      }) => ({
-        id,
-        agent,
-        onlyTabs,
-        cwd,
-        noFolder,
-        title,
-        icon,
-        createdAt,
-        endedAt,
-        askedAt,
-        archivedAt,
-        pinnedAt,
-        startedBy,
-      }),
-    )
+  keep(computerId: string, now: KeptChats, last: KeptChats): void {
     try {
-      localStorage.setItem(
-        PREFIX + computerId,
-        JSON.stringify({ sessions: rows, folderIcons, icon, name, hasDesktop, system, form, macModel, machineHash }),
-      )
+      const prior = encoded.get(last)
+      const text = prior && sameListing(now, last) ? prior : listingOf(now)
+      // Another tab may have cleared or replaced the entry since our last write.
+      localStorage.setItem(PREFIX + computerId, text)
+      encoded.delete(last)
+      encoded.set(now, text)
     } catch {
       // As it was before.
     }

@@ -1,5 +1,6 @@
 import { type BackgroundTask, type BenchTab, canRun, type Localhost, type Session } from "@veynode/protocol"
 
+import { sessionIn } from "../data/node-view"
 import { isPlaceHeld, type Place } from "../data/nodes"
 
 /** What runs beside one chat, with its side chats, or among the tabs that belong to none. */
@@ -41,7 +42,7 @@ export function runningOn(places: Place[], here?: Place): RunningGroup[] {
         tabs: open.map((tab) => ({ sessionId: id, tab })),
       })
     }
-    const find = (id: string | undefined) => [...sessions, ...sides].find((one) => one.id === id)
+    const find = (id: string | undefined) => sessionIn(sessions, id) ?? sessionIn(sides, id)
     for (const { sessionId, tasks, tabs } of running) {
       const own = find(sessionId)
       // It is gone, or is being taken away.
@@ -56,8 +57,8 @@ export function runningOn(places: Place[], here?: Place): RunningGroup[] {
   for (const page of here?.view.localhosts ?? []) {
     const place = places.find(({ device }) => device === page.computer) ?? here!
     const { sessions, sides, global } = place.view
-    const own = [...sessions, ...sides].find(({ id }) => id === page.sessionId)
-    const session = sessions.find(({ id }) => id === own?.parentSessionId) ?? own
+    const own = sessionIn(sessions, page.sessionId) ?? sessionIn(sides, page.sessionId)
+    const session = sessionIn(sessions, own?.parentSessionId) ?? own
     const id = session?.id ?? global?.session.id ?? page.computer
     let group = session ? byChat.get(id) : alone.find((one) => one.id === id)
     if (!group) {

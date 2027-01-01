@@ -39,3 +39,15 @@ test("the tabs of Global are nobody's before the node has said whose", () => {
   const global = { session: session("g", 1), bench: { tabs: [], canReopen: true } }
   expect(told({ ...nothingYet, global }, { event: "global", bench })).toEqual({ global: { ...global, bench } })
 })
+
+test("a new announcement wins a tie and only moving to another list changes both", () => {
+  const known = { ...nothingYet, sessions: [session("a", 2), session("b", 2)] }
+  const latest = { ...known, ...told(known, { event: "session", session: session("b", 2) }) }
+  expect(idsOf(latest.sessions)).toEqual(["b idle", "a idle"])
+  expect(latest.sides).toBe(known.sides)
+  const side = { ...latest, ...told(latest, { event: "session", session: session("b", 2, { parentSessionId: "a" }) }) }
+  expect(idsOf(side.sessions)).toEqual(["a idle"])
+  expect(idsOf(side.sides)).toEqual(["b idle"])
+  expect(told(side, { event: "session_removed", sessionId: "b" })?.sessions).toBe(side.sessions)
+  expect(told(side, { event: "session", session: session("b", 2) })).toEqual({ sessions: latest.sessions, sides: [] })
+})

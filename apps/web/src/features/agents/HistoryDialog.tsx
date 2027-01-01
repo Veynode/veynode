@@ -1,12 +1,12 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogHeader, DialogScroll, DialogTitle, SearchInput, Spinner } from "@veynode/ui"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { OWN, type Place } from "../../data/nodes"
 import { Missing } from "../../shell/Missing"
 import { useFocusesUnasked } from "../../shell/keys-free"
 import { usePlaceOf } from "../../shell/use-place-of"
-import { useRowChoice } from "../../shell/use-row-choice"
+import { useRowAction, useRowChoice } from "../../shell/use-row-choice"
 import { PastChats, useImport, usePastChats } from "./PastChats"
 
 const PAGE = 50
@@ -29,11 +29,9 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
   const goesOn = found !== undefined && ((found.more && limit < MOST) || found.reading)
   const name = place.view.agents.find(({ id }) => id === agent)?.name ?? "this agent"
   const { choose, importing } = useImport(place, agent, close)
-  const { field, forget, ...rows } = useRowChoice(
-    "Earlier chats",
-    found?.sessions.map(({ id }) => id) ?? [],
-    (id) => importing === undefined && choose(id),
-  )
+  const ids = useMemo(() => found?.sessions.map(({ id }) => id) ?? [], [found?.sessions])
+  const onChoose = useRowAction(choose)
+  const { field, forget, ...rows } = useRowChoice("Earlier chats", ids, (id) => importing === undefined && choose(id))
   return (
     <div className="flex min-h-0 flex-col gap-6">
       <DialogHeader>
@@ -83,7 +81,7 @@ function History({ place, agent, close }: { place: Place; agent: string; close: 
               place={place}
               chats={found.sessions}
               importing={importing}
-              onChoose={choose}
+              onChoose={onChoose}
               // It is told all of them again, so each time twice as many.
               onNearEnd={() => goesOn && setLimit(Math.min(limit * 2, MOST))}
             />

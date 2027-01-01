@@ -52,11 +52,50 @@ function atRest(sessions: Row[]): Row[] {
   return all
 }
 
+/** Both lists put the newest first. A tie stays with the earlier computer in the list of places. */
+function merge(left: Row[], right: Row[]): Row[] {
+  const rows: Row[] = []
+  rows.length = left.length + right.length
+  let a = 0
+  let b = 0
+  let at = 0
+  while (a < left.length && b < right.length) {
+    rows[at++] = left[a]!.createdAt >= right[b]!.createdAt ? left[a++]! : right[b++]!
+  }
+  while (a < left.length) rows[at++] = left[a++]!
+  while (b < right.length) rows[at++] = right[b++]!
+  return rows
+}
+
+/** Lists from an older browser cache may not yet be in order. */
+function newestFirst(rows: Row[]) {
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i - 1]!.createdAt < rows[i]!.createdAt) return rows.toSorted((a, b) => b.createdAt - a.createdAt)
+  }
+  return rows
+}
+
+function combined(lists: Row[][]): Row[] {
+  let level = lists.filter((list) => list.length).map(newestFirst)
+  // Merge neighbours in pairs so a long first list isn't copied once per computer.
+  while (level.length > 1) {
+    const next: Row[][] = []
+    for (let i = 0; i < level.length; i += 2) {
+      const left = level[i]!
+      const right = level[i + 1]
+      next.push(right ? merge(left, right) : left)
+    }
+    level = next
+  }
+  return level[0] ?? []
+}
+
 /** Whether what is known of it is still shown: it is connected, or was until just now and is tried again. */
-export const isHeld = ({ status, reach, understood }: NodeView): boolean =>
+export const isHeld = ({ status, reach, understood }: Pick<NodeView, "status" | "reach" | "understood">): boolean =>
   status === "online" || (understood && (reach === "lapse" || reach === "reconnecting"))
 /** The same, where another computer is reached through the one this page comes from. */
-export const isPlaceHeld = ({ view, reach }: Place): boolean => isHeld({ ...view, reach })
+export const isPlaceHeld = ({ view, reach }: Place): boolean =>
+  isHeld({ status: view.status, understood: view.understood, reach })
 
 /** Whether its screen can be shown here: the person is not in front of it, and it has one. */
 export const showsDesktop = ({ isHere, view }: Place): boolean => !isHere && view.hasDesktop !== false
@@ -107,6 +146,7 @@ export class Nodes {
   /** The others as this computer named them last. */
   #known: Computer[] | undefined
   #view: View
+  #lists: Row[][] | undefined
   /** For what is still on the page when the last computer goes. */
   readonly #nowhere: Place
 
@@ -200,8 +240,8 @@ export class Nodes {
           now.form !== last.form ||
           now.macModel !== last.macModel ||
           now.machineHash !== last.machineHash
+        if (isNew && now.status === "online") keptChats.keep(id, now, last)
         last = now
-        if (isNew && now.status === "online") keptChats.keep(id, now)
         this.#tell()
       })
       this.#others.set(id, { node, isThere, leave })
@@ -248,7 +288,12 @@ export class Nodes {
     // The nodes give them the same, for the agents.
     const names = distinctNames(all.map(({ device, name }) => ({ id: device, name })))
     const places = all.map((one, i) => place(one, names[i]!))
-    const sessions = places.flatMap((one) => (isGone(one) ? atRest(rowsOf(one.view)) : rowsOf(one.view)))
-    return { places, sessions: sessions.toSorted((a, b) => b.createdAt - a.createdAt) }
+    const lists = places.map((one) => (isGone(one) ? atRest(rowsOf(one.view)) : rowsOf(one.view)))
+    // Other news about a computer leaves its chats, and their order across computers, alone.
+    const previous = this.#lists
+    if (previous?.length === lists.length && lists.every((list, i) => list === previous[i]))
+      return { places, sessions: this.#view.sessions }
+    this.#lists = lists
+    return { places, sessions: combined(lists) }
   }
 }

@@ -115,6 +115,9 @@ export const codeHighlighter: CodePlugin = {
     if (known) return known
     void colourLater(ext, code, isIncomplete).then((coloured) => {
       if (!coloured) return
+      // Several mounted blocks can share the same answer.
+      const ready = done.get(key)
+      if (ready) return callback?.(ready)
       const result = shown(code, (_, i) =>
         (tokensOf(coloured, i) ?? []).map(({ content, color }) => ({ content, color })),
       )

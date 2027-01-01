@@ -34,6 +34,7 @@ import {
   drawnAt,
   Heights,
   indexOfKey,
+  survivingOption,
   ESTIMATE,
   type Key,
   movedInView,
@@ -175,6 +176,9 @@ interface Options<T, S extends Samples> {
   readonly onPositionChange?: ((position: VirtualListPosition | undefined) => void) | undefined;
   /** One row of it can be chosen with the keys, while the focus is in a field: it is a listbox for a screen reader. */
   readonly choice?: VirtualListChoice | undefined;
+  /** For a filtered listbox: keep the active option mounted while scrolling and anchor to
+   * a surviving option if the filter removes the top one. */
+  readonly activeIndex?: number | undefined;
   /** A section of a listbox: the scroll area owns the role and each child draws its own option. */
   readonly inListbox?: boolean | undefined;
   readonly ref?: Ref<VirtualListHandle> | undefined;
@@ -241,6 +245,7 @@ function List<T, S extends Samples = {}>(
   const drawnSamples = useRef<HTMLDivElement>(null);
   const rows = useRef<VirtualListHandle>(null);
   const opened = useRef(false);
+  const openingHeights = useRef<{ at: At<S>; heights: Heights<T>; props: typeof props }>(undefined);
   // Asked for before there are rows, as when a page opens at one of them.
   const asked = useRef<(to: VirtualListHandle) => void>(undefined);
   // The elements themselves: when React shows a page again, the rows are back before the ref to the list is.
@@ -285,13 +290,18 @@ function List<T, S extends Samples = {}>(
       // As high as it will be, before the scroll area around it puts back where it was scrolled to.
       const heights = heightsAt(height, found, estimate);
       const start = opensAt(items, keyOf, anchor, defaultPosition);
-      heights.fill(items, start, BUDGET_MS);
-      const upTo = (count: number): number =>
-        items.slice(0, count).reduce((sum, item) => sum + heights.size(item) + gap, 0);
-      el.style.height = `${upTo(items.length) - gap}px`;
+      // Hand a completed pass to Rows only if it opens with the same props and samples.
+      if (heights.fill(items, start, BUDGET_MS)) openingHeights.current = { at: found, heights, props };
+      let total = 0;
+      let before = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (i === start) before = total;
+        total = total + heights.size(items[i]!) + gap;
+      }
+      el.style.height = `${total - gap}px`;
       if (defaultPosition && items[start] && keyOf(items[start]) === defaultPosition.key)
         around.scrollTop =
-          offsetIn(around, el) + upTo(start) - topAt(defaultPosition, heights.size(items[start]), el.offsetWidth);
+          offsetIn(around, el) + before - topAt(defaultPosition, heights.size(items[start]), el.offsetWidth);
       else if (anchor === "end") around.scrollTop = around.scrollHeight;
     }
     setPlace({ area: around, list: el, top: around.scrollTop, tall: around.clientHeight });
@@ -351,8 +361,10 @@ function List<T, S extends Samples = {}>(
       hold: (element, up, options) => rows.current?.hold(element, up, options),
     };
   }, []);
+  const opening = openingHeights.current;
   const ready = place !== undefined && at !== undefined;
   useBeforePaint(() => {
+    if (ready) openingHeights.current = undefined;
     if (ready && rows.current) asked.current?.(rows.current);
     asked.current = undefined;
   }, [ready]);
@@ -379,6 +391,7 @@ function List<T, S extends Samples = {}>(
         <Rows<T, S>
           {...props}
           handle={rows}
+          initialHeights={opening && opening.at === at && opening.props === props ? opening.heights : undefined}
           keyOf={keyOf}
           estimate={estimate}
           gap={gap}
@@ -425,6 +438,7 @@ const heightsAt = <T, S extends Samples>(height: Options<T, S>["height"], at: At
 
 interface RowsProps<T, S extends Samples> extends Omit<Options<T, S>, "ref"> {
   readonly handle: Ref<VirtualListHandle>;
+  readonly initialHeights: Heights<T> | undefined;
   readonly keyOf: (item: T) => Key;
   readonly estimate: number | undefined;
   readonly gap: number;
@@ -447,7 +461,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   const latest = useRef(props);
   // A `height` written in place is another function with every render, and says the same.
   const heights = useMemo(
-    () => heightsAt(height, at, estimate),
+    () => props.initialHeights ?? heightsAt(height, at, estimate),
     // oxlint-disable-next-line react/preserve-manual-memoization -- the React Compiler leaves this component as it is
     [typeof height === "number" ? height : 0, at, estimate],
   );
@@ -547,7 +561,9 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
   /** Rows came before the reader's, until these are measured. */
   const cameInFront = useRef(false);
 
-  // A new `getItemKey` makes the engine lay out all rows again, around the one the reader is at.
+  // A new getItemKey makes the engine lay out every row. While a visible answer
+  // grows in place its ResizeObserver already reports the size to the engine.
+  const layout = useRef<{ items: readonly T[]; heights: Heights<T>; getItemKey: (i: number) => Key }>(undefined);
   const rows = useMemo(() => {
     const near = engine.current?.range?.startIndex ?? engine.start;
     // Rows may have come before it.
@@ -564,13 +580,36 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     if (last.current !== heights)
       for (const item of items)
         if (heights.knows(item) && !drawn.current.has(keyOf(item))) measured?.delete(keyOf(item));
+    const prior = layout.current;
+    let keep = complete && prior?.heights === heights && prior.items.length === items.length;
     for (const item of replaced.current) {
-      if (heights.given(item) !== undefined && !drawn.current.has(keyOf(item))) measured?.delete(keyOf(item));
-      if (heights.asked(item)) replaced.current.delete(item);
+      const mounted = drawn.current.has(keyOf(item));
+      if (!mounted && heights.given(item) !== undefined) {
+        measured?.delete(keyOf(item));
+        keep = false;
+      }
+      // Once the pass is complete, only mounted rows can still be awaiting a height.
+      if (heights.asked(item) || (complete && !mounted)) replaced.current.delete(item);
     }
+    if (keep && prior) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]!;
+        if (item === prior.items[i]) continue;
+        const key = keyOf(item);
+        if (
+          key !== prior.getItemKey(i) ||
+          (!measured?.has(key) && heights.size(item) !== engine.current?.measurementsCache[i]?.size)
+        ) {
+          keep = false;
+          break;
+        }
+      }
+    }
+    const getItemKey = keep && prior ? prior.getItemKey : (i: number) => keyOf(items[i]!);
+    layout.current = complete ? { items, heights, getItemKey } : undefined;
     return {
       complete,
-      getItemKey: (i: number) => keyOf(items[i]!),
+      getItemKey,
       estimateSize: (i: number) => heights.size(items[i]!),
     };
   }, [items, heights, filled]);
@@ -643,6 +682,7 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
         return Math.abs(outermost - at(other)) < SELECTED ? outermost : inView;
       });
       const kept = [...(focus === undefined ? [] : [at(focus)]), ...between(ends, SELECTED)];
+      if (props.activeIndex !== undefined) kept.push(props.activeIndex);
       away.current = awayAt(v.scrollOffset ?? area.scrollTop);
       const sizeAt = (i: number): number => v.measurementsCache[i]?.size ?? estimate ?? ESTIMATE;
       const next = rowsToDraw(view, sizeAt, aheadNow() - away.current, kept, before);
@@ -688,6 +728,12 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
 
   engine.current ??= new Virtualizer<HTMLElement, HTMLElement, Key>(options);
   const v: Virtualizer<HTMLElement, HTMLElement, Key> = engine.current;
+  const survivor =
+    props.activeIndex !== undefined && v.range && rows.getItemKey !== v.options.getItemKey && !displaced.current
+      ? survivingOption(v.measurementsCache, v.range, area.scrollTop, area.clientHeight, (key, near) =>
+          indexOfKey(items.length, rows.getItemKey, key, near),
+        )
+      : undefined;
   v.setOptions(options);
   if (viewHeight() > 0) tall.current = viewHeight();
   const visible = v.getVirtualItems();
@@ -996,6 +1042,15 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
     } else previousOffset.current = undefined;
     list.style.height = `${total}px`;
     v._willUpdate();
+    if (survivor) {
+      const row = v.measurementsCache[survivor.index];
+      if (row && Math.abs(row.start - survivor.top - area.scrollTop) >= 1) {
+        v.scrollToOffset(row.start - survivor.top);
+        v.cancelScroll();
+        v.scrollOffset = area.scrollTop;
+        redraw();
+      }
+    }
     if (visible.length > 0) below.current = area.scrollHeight - offset.current - total;
     const found = [...fresh.current].map((key) => [key, heightNow(drawn.current.get(key))] as const);
     fresh.current.clear();
@@ -1287,6 +1342,11 @@ function Rows<T, S extends Samples>(given: RowsProps<T, S>): ReactNode {
           }
           if (smooth) glideFrom(v.getOffsetForIndex(index, where)?.[0]);
           v.scrollToIndex(index, { align: where, behavior: smooth ? "smooth" : "auto" });
+          if (now.activeIndex !== undefined && !smooth && v.scrollOffset !== area.scrollTop) {
+            v.cancelScroll();
+            v.scrollOffset = area.scrollTop;
+            redraw();
+          }
         },
         scrollToEnd({ smooth = false, onJump } = {}) {
           clearTimeout(arriving.current);

@@ -49,13 +49,9 @@ export function carried(tokens: readonly Token[], line: string): Token[] | undef
  * The colours of a text while it is written in, from when it was coloured last: the lines before and after what has
  * changed since have the same ones, wherever they are now, and those between them as far as they fit.
  */
-export function colourer(
-  coloured: Coloured,
-  before: readonly string[],
-  now: readonly string[],
-): (line: number) => readonly Token[] | undefined {
+export function lineSources(coloured: Coloured, before: readonly string[], now: readonly string[]) {
   const least = Math.min(before.length, now.length)
-  let start = 0
+  let start = before === now ? least : 0
   while (start < least && before[start] === now[start]) start++
   let end = 0
   while (end < least - start && before[before.length - 1 - end] === now[now.length - 1 - end]) end++
@@ -71,13 +67,32 @@ export function colourer(
     const indent = text.slice(0, text.length - rest.length)
     return [...(indent ? [{ content: indent }] : []), ...cut(tokens, was.length - rest.length, was.length).map(plain)]
   }
-  return (line) => {
+  const from = (line: number) => {
+    if (line >= now.length - end) return line - now.length + before.length
+    return line < before.length - end ? line : undefined
+  }
+  return { coloured, from, splitOff }
+}
+
+export function coloursAt(coloured: Coloured, from: number | undefined, text: string): Token[] | undefined {
+  const tokens = from === undefined ? undefined : tokensOf(coloured, from)
+  return tokens && carried(tokens, text)
+}
+
+/** Only unchanged source lines that are still in view keep their decoded tokens. */
+type Visible = { previous: ReadonlyMap<number, Token[]>; drawn: Map<number, Token[]> }
+
+export function colourer(coloured: Coloured, before: readonly string[], now: readonly string[]) {
+  const { from, splitOff } = lineSources(coloured, before, now)
+  return (line: number, visible?: Visible) => {
     const tail = splitOff(line)
     if (tail) return tail
-    const isAfter = line >= now.length - end
-    const from = isAfter ? line - now.length + before.length : line
-    if (!isAfter && from >= before.length - end) return undefined
-    const tokens = tokensOf(coloured, from)
-    return tokens && carried(tokens, now[line] ?? "")
+    const source = from(line)
+    if (source === undefined) return
+    const text = now[line] ?? ""
+    if (!visible || before[source] !== text) return coloursAt(coloured, source, text)
+    const tokens = visible.previous.get(source) ?? coloursAt(coloured, source, text)
+    if (tokens) visible.drawn.set(source, tokens)
+    return tokens
   }
 }

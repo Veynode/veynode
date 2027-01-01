@@ -50,3 +50,25 @@ test("an emoji typed beside another is not cut in half", () => {
   const colours = carried([{ content: "x = 😀", color: "1" }], "x = 😂😀")!
   expect(colours.map(({ content }) => content)).toEqual(["x = ", "😂", "😀"])
 })
+
+test("cached colours follow the source line and never replace edits on it", () => {
+  const coloured: Coloured = {
+    text: "one\ntwo",
+    looks: [{ color: "red" }, { color: "blue" }],
+    starts: Uint32Array.of(0, 4),
+    upTo: Uint32Array.of(1, 2),
+    pieces: Uint32Array.of(3, 0, 7, 1),
+  }
+  const lines = ["one", "two"]
+  const original = colourer(coloured, lines, lines)
+  const previous = new Map([[1, original(1)!]])
+  const shifted = colourer(coloured, lines, ["extra", ...lines])
+  const visible = { previous, drawn: new Map() }
+  expect(shifted(2, visible)).toBe(previous.get(1))
+  const edited = colourer(coloured, lines, ["one", "two!"])
+  expect(
+    edited(1, visible)
+      ?.map((token) => token.content)
+      .join(""),
+  ).toBe("two!")
+})

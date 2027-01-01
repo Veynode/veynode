@@ -86,11 +86,14 @@ export async function colour(extension: string, text: string, theme?: ThemeSourc
     }
     return state
   }
+  let nextMark = 0
   let rested = whole.text.length
   while (whole.text.length < last) {
     const at = whole.text.length
     // Where the text before had a mark, if the rest is the same: it may stand there as it did then.
-    const mark = known?.marks.find((one) => one.at + longer > Math.max(at, end))
+    const through = Math.max(at, end) - longer
+    while (known && nextMark < known.marks.length && known.marks[nextMark]!.at <= through) nextMark++
+    const mark = known?.marks[nextMark]
     const to = Math.min(text.indexOf("\n", Math.min(at + STEP, last - 1)) + 1, mark ? mark.at + longer : last)
     // Without its last break: that would be another line, an empty one.
     const state = paint(text.slice(at, to).replace(/\r?\n$/, ""))
@@ -99,8 +102,10 @@ export async function colour(extension: string, text: string, theme?: ThemeSourc
     if (known && mark && mark.at + longer === to && shiki.isSame(mark.state, state)) {
       const by = whole.colouring.lines - mark.lines
       whole.colouring.take(known.colouring, mark.lines, known.marks.at(-1)!.lines, longer)
-      for (const one of known.marks)
-        if (one.at > mark.at) whole.marks.push({ ...one, at: one.at + longer, lines: one.lines + by })
+      for (let i = nextMark + 1; i < known.marks.length; i++) {
+        const one = known.marks[i]!
+        whole.marks.push({ ...one, at: one.at + longer, lines: one.lines + by })
+      }
       whole.text = text.slice(0, last)
     }
     if (whole.text.length < last && to - rested >= PART && typeof document !== "undefined") {
@@ -137,9 +142,14 @@ let before: Whole | undefined
 function begun(name: string, theme: string | undefined, known: Whole | undefined, text: string): Whole {
   const colouring = new Colouring()
   if (!known) return { name, theme, all: "", text: "", colouring, marks: [] }
+  // Only whole stretches ending at a grammar checkpoint can be reused.
+  const marks: Mark[] = []
   let same = 0
-  while (same < known.text.length && known.text[same] === text[same]) same++
-  const marks = known.marks.filter(({ at }) => at <= same)
+  for (const mark of known.marks) {
+    if (!text.startsWith(known.text.slice(same, mark.at), same)) break
+    marks.push(mark)
+    same = mark.at
+  }
   const { at, lines } = marks.at(-1) ?? { at: 0, lines: 0 }
   colouring.take(known.colouring, 0, lines, 0)
   return { name, theme, all: "", text: text.slice(0, at), colouring, marks }
@@ -149,6 +159,11 @@ function begun(name: string, theme: string | undefined, known: Whole | undefined
 function alikeAtEnd(one: string, other: string, from: number): number {
   const most = Math.min(one.length, other.length) - from
   let same = 0
+  while (
+    same + STEP <= most &&
+    one.endsWith(other.slice(other.length - same - STEP, other.length - same), one.length - same)
+  )
+    same += STEP
   while (same < most && one[one.length - 1 - same] === other[other.length - 1 - same]) same++
   return same
 }

@@ -36,32 +36,50 @@ function lookOf(look: Look): number {
 export class Colouring {
   #starts: number[] = []
   #upTo: number[] = []
-  #pieces: number[] = []
+  // Each token occupies two words. Reserve room for a batch so unchanged
+  // stretches can be copied directly when an edit keeps their offsets.
+  #pieces = new Uint32Array(0)
+  #used = 0
+
+  #reserve(more: number): void {
+    const needed = this.#used + more
+    if (needed <= this.#pieces.length) return
+    const next = new Uint32Array(Math.max(needed + 1024, this.#pieces.length * 2))
+    next.set(this.#pieces.subarray(0, this.#used))
+    this.#pieces = next
+  }
 
   add(line: { end: number; look: Look }[], start: number): void {
     this.#starts.push(start)
-    for (const { end, look } of line) this.#pieces.push(end, lookOf(look))
-    this.#upTo.push(this.#pieces.length / 2)
+    this.#reserve(line.length * 2)
+    for (const { end, look } of line) {
+      this.#pieces[this.#used++] = end
+      this.#pieces[this.#used++] = lookOf(look)
+    }
+    this.#upTo.push(this.#used / 2)
   }
 
   /** Of another text the lines from there to before there, which are `by` characters further on in this one. */
   take(other: Colouring, from: number, to: number, by: number): void {
     const first = other.#upTo[from - 1] ?? 0
-    const more = this.#pieces.length / 2 - first
+    const more = this.#used / 2 - first
     for (let line = from; line < to; line++) {
       const start = other.#starts[line]!
       // An empty one has none.
       this.#starts.push(start && start + by)
       this.#upTo.push(other.#upTo[line]! + more)
     }
-    for (let i = 2 * first; i < 2 * (other.#upTo[to - 1] ?? 0); i += 2)
-      this.#pieces.push(other.#pieces[i]! + by, other.#pieces[i + 1]!)
+    const pieces = other.#pieces.subarray(2 * first, 2 * (other.#upTo[to - 1] ?? 0))
+    this.#reserve(pieces.length)
+    this.#pieces.set(pieces, this.#used)
+    if (by) for (let i = this.#used; i < this.#used + pieces.length; i += 2) this.#pieces[i] = this.#pieces[i]! + by
+    this.#used += pieces.length
   }
 
   /** Forgets all but so many of the lines. */
   cut(lines: number): void {
     this.#starts.length = this.#upTo.length = lines
-    this.#pieces.length = 2 * (this.#upTo.at(-1) ?? 0)
+    this.#used = 2 * (this.#upTo.at(-1) ?? 0)
   }
 
   get lines(): number {
@@ -69,7 +87,11 @@ export class Colouring {
   }
 
   get colours(): Colours {
-    const [starts, upTo, pieces] = [this.#starts, this.#upTo, this.#pieces].map((list) => Uint32Array.from(list))
-    return { looks, starts: starts!, upTo: upTo!, pieces: pieces! }
+    return {
+      looks,
+      starts: Uint32Array.from(this.#starts),
+      upTo: Uint32Array.from(this.#upTo),
+      pieces: this.#pieces.slice(0, this.#used),
+    }
   }
 }

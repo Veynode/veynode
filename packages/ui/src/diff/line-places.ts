@@ -7,24 +7,27 @@ type Known = { of: Measure | undefined; heights: Map<string, number> }
 
 const SAMPLE = "W".repeat(20)
 
-/** A line with nothing in it but this text, as `CodeLine` has it. */
-function lineOf(text: string): { line: HTMLElement; box: HTMLElement } {
+/** The same gutter and text width as a CodeLine. */
+function grid(): { line: HTMLElement; box: HTMLElement } {
   const line = document.createElement("div")
   line.dataset.slot = "code-line"
-  const box = document.createElement("span")
+  const box = document.createElement("div")
   box.dataset.slot = "code-text"
-  const words = document.createElement("span")
-  words.textContent = text || "\u200b"
-  box.append(words)
   line.append(document.createElement("span"), box)
   return { line, box }
 }
 
+function wordsOf(text: string) {
+  const words = document.createElement("span")
+  words.textContent = text || "\u200b"
+  return words
+}
+
 /** Has the browser lay lines out where nobody sees them, and reads that at once. */
-function laidOut<T>(among: HTMLElement, lines: HTMLElement[], read: () => T): T {
+function laidOut<T>(among: HTMLElement, line: HTMLElement, read: () => T): T {
   const host = document.createElement("div")
   host.style.cssText = "position:absolute;inset-inline:0;top:0;height:0;overflow:hidden;visibility:hidden"
-  host.append(...lines)
+  host.append(line)
   among.append(host)
   const found = read()
   host.remove()
@@ -32,8 +35,9 @@ function laidOut<T>(among: HTMLElement, lines: HTMLElement[], read: () => T): T 
 }
 
 function measure(among: HTMLElement): Measure | undefined {
-  const { line, box } = lineOf(SAMPLE)
-  return laidOut(among, [line], () => {
+  const { line, box } = grid()
+  box.append(wordsOf(SAMPLE))
+  return laidOut(among, line, () => {
     const room = box.getBoundingClientRect().width
     const letter = box.firstElementChild!.getBoundingClientRect().width / SAMPLE.length
     // Out of sight it has no width.
@@ -54,9 +58,12 @@ function placesOf(
 ) {
   const before = last.get("places")
   const places = new Float64Array(lines.length + 1)
+  const starts = new Uint32Array(lines.length + 1)
   const unknown = new Set<string>()
   const height = by?.height ?? 20
-  for (const [i, line] of lines.entries()) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    starts[i + 1] = starts[i]! + line.length + 1
     let own = height
     if (by && !(line.length * by.letter <= by.room && NARROW.test(line) && lengthOf(line) * by.letter <= by.room)) {
       // What is known of another width does not count.
@@ -69,7 +76,7 @@ function placesOf(
     }
     places[i + 1] = places[i]! + own
   }
-  return { places, unknown }
+  return { places, starts, unknown }
 }
 
 /**
@@ -84,7 +91,7 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
   /** The places given last. No state: nothing is drawn anew for them. */
   const [last] = useState(() => new Map<"places", Float64Array>())
 
-  const { places, unknown } = useMemo(() => placesOf(lines, by, known, last), [lines, by, known, last])
+  const { places, starts, unknown } = useMemo(() => placesOf(lines, by, known, last), [lines, by, known, last])
 
   const look = useCallback(() => {
     if (!among.current) return
@@ -114,8 +121,19 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
   useLayoutEffect(() => {
     if (unknown.size === 0 || !among.current) return
     const texts = [...unknown]
-    const drawn = texts.map((text) => lineOf(text).line)
-    const heights = laidOut(among.current, drawn, () => drawn.map((line) => line.getBoundingClientRect().height))
+    // Share the gutter and grid across the batch. Keep the inline span inside
+    // each block: WebKit can wrap the same text differently without it.
+    const { line, box } = grid()
+    // The box supplies the font and wrapping rules. Keep thousands of temporary
+    // descendants out of the page's selector matching and mutation observers.
+    const root = box.attachShadow({ mode: "closed" })
+    const drawn = texts.map((text) => {
+      const row = document.createElement("div")
+      row.append(wordsOf(text))
+      root.append(row)
+      return row
+    })
+    const heights = laidOut(among.current, line, () => drawn.map((row) => row.getBoundingClientRect().height))
     // While it is hidden nothing has a height.
     if (heights.includes(0)) return
     const found = known.of === by ? known.heights : new Map<string, number>()
@@ -123,16 +141,16 @@ export function useLinePlaces(lines: readonly string[], among: RefObject<HTMLEle
     setKnown({ of: by, heights: found })
   }, [unknown, known, by, among])
 
-  return { places, by, ready: by !== undefined && unknown.size === 0 }
+  return { places, starts, by, ready: by !== undefined && unknown.size === 0 }
 }
 
-/** The line that is there, from 0: the last one that begins before it. */
-export function lineAt(places: Float64Array, px: number): number {
+/** The line at a pixel or character offset, from 0. The final entry is past the last line. */
+export function lineAt(places: Float64Array | Uint32Array, offset: number): number {
   let from = 0
   let to = places.length - 2
   while (from < to) {
     const middle = (from + to + 1) >> 1
-    if (places[middle]! <= px) from = middle
+    if (places[middle]! <= offset) from = middle
     else to = middle - 1
   }
   return Math.max(0, from)

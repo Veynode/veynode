@@ -14,6 +14,7 @@ export function useChoice(ids: readonly string[], beginsAtFirst = true) {
   const optionId = (id: string) => `${listId}-${id.replace(/\s/g, "_")}`
   return {
     chosen,
+    index,
     choose: setAt,
     listId,
     optionId,

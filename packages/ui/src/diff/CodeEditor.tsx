@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  memo,
   type Ref,
   useEffect,
   useEffectEvent,
@@ -11,7 +12,7 @@ import {
 } from "react"
 
 import { Textarea } from "../primitives/textarea"
-import { colourer } from "./carried-colours"
+import { coloursAt, lineSources } from "./carried-colours"
 import { onReturnInCode, stepOf } from "./code-indent"
 import { CodeLine } from "./CodeLine"
 import type { Coloured, Token } from "./coloured"
@@ -31,15 +32,11 @@ const REST_MS = 200
 const extensionIn = (path: string) => path.split(".").pop()!.toLowerCase()
 
 /** Until the text is coloured again its lines keep the colours they had. */
-function useColours(
-  path: string,
-  text: string,
-  lines: readonly string[],
-): ((line: number) => readonly Token[] | undefined) | undefined {
+function useColours(path: string, text: string, lines: readonly string[]) {
   const theme = useCodeTheme()
-  const [last, setLast] = useState<{ coloured: Coloured; lines: string[] } | undefined>(() => {
+  const [last, setLast] = useState<{ coloured: Coloured; lines: readonly string[] } | undefined>(() => {
     const coloured = colouredBefore(extensionIn(path), text, theme?.source)
-    return coloured && { coloured, lines: text.split("\n") }
+    return coloured && { coloured, lines }
   })
   const isFirst = last === undefined
   useEffect(() => {
@@ -48,7 +45,7 @@ function useColours(
     const timer = setTimeout(
       () =>
         void colourLater(extensionIn(path), text, false, theme?.source).then(
-          (coloured) => live && coloured && setLast({ coloured, lines: text.split("\n") }),
+          (coloured) => live && coloured && setLast({ coloured, lines }),
         ),
       isFirst ? 0 : REST_MS,
     )
@@ -56,9 +53,33 @@ function useColours(
       live = false
       clearTimeout(timer)
     }
-  }, [path, text, theme, isFirst])
-  return useMemo(() => last && colourer(last.coloured, last.lines, lines), [last, lines])
+  }, [path, text, lines, theme, isFirst])
+  return useMemo(() => last && lineSources(last.coloured, last.lines, lines), [last, lines])
 }
+
+/** A line keeps its tokens while the caret moves or somebody edits another line. */
+const WrittenLine = memo(function WrittenLine({
+  no,
+  text,
+  isNow,
+  coloured,
+  from,
+  split,
+}: {
+  no: number
+  text: string
+  isNow: boolean
+  coloured: Coloured | undefined
+  from: number | undefined
+  split: Token[] | undefined
+}) {
+  const tokens = useMemo(() => split ?? (coloured && coloursAt(coloured, from, text)), [split, coloured, from, text])
+  return (
+    <div data-row={no}>
+      <CodeLine no={no} text={text} tokens={tokens} isNow={isNow} />
+    </div>
+  )
+})
 
 /** As if it was typed: the only way that can be undone with ⌘Z. */
 function apply(field: HTMLTextAreaElement, change: Change | undefined): void {
@@ -125,11 +146,11 @@ const PART = 400
 export function CodeEditor(props: CodeEditorProps) {
   const { label, value, path = NOTES, placeholder, ref, handle, place, onPlace, onChange, onSave } = props
   const lines = useMemo(() => value.split("\n"), [value])
-  const coloursOf = useColours(path, value, lines)
+  const colours = useColours(path, value, lines)
   const own = useRef<HTMLTextAreaElement>(null)
   useImperativeHandle(ref, () => own.current!)
   const drawn = useRef<HTMLDivElement>(null)
-  const { places, by, ready } = useLinePlaces(lines, drawn)
+  const { places, starts, by, ready } = useLinePlaces(lines, drawn)
   useImperativeHandle(handle, () => ({ topOf: (line) => places[Math.min(line, places.length - 1) - 1] ?? 0 }), [places])
 
   const [part, setPart] = useState({ from: 0, to: 2 * PART })
@@ -196,14 +217,9 @@ export function CodeEditor(props: CodeEditorProps) {
   const [caret, setCaret] = useState<number>()
   const now = useMemo(() => {
     if (caret === undefined) return undefined
-    let line = 0
-    let from = 0
-    for (let at = value.indexOf("\n"); at >= 0 && at < caret; at = value.indexOf("\n", from)) {
-      line++
-      from = at + 1
-    }
-    return { line, from }
-  }, [value, caret])
+    const line = lineAt(starts, caret)
+    return { line, from: starts[line]! }
+  }, [starts, caret])
 
   /** What the field had last, and what was selected in it. */
   const last = useRef({ value, from: 0, to: 0 })
@@ -238,7 +254,7 @@ export function CodeEditor(props: CodeEditorProps) {
       const top = before.places[line]! - before.from
       return top >= 0 && top < before.height
     }
-    const written = value.slice(0, last.current.from).split("\n").length - 1
+    const written = lineAt(starts, last.current.from)
     const line = isIn(written) ? written : lineAt(before.places, Math.max(0, before.from))
     const most = Math.max(0, seen.view.clientHeight - by.height)
     // Of a line that begins over the view, something is still to be seen.
@@ -302,9 +318,15 @@ export function CodeEditor(props: CodeEditorProps) {
     <div data-slot="code-editor" data-safe-box="" data-keyboard-field="" data-prose={isMarkdown(path) ? "" : undefined}>
       <div ref={drawn} aria-hidden style={{ height: places.at(-1), paddingTop: places[first] }}>
         {lines.slice(first, end).map((line, i) => (
-          <div key={first + i} data-row={first + i + 1}>
-            <CodeLine no={first + i + 1} text={line} tokens={coloursOf?.(first + i)} isNow={first + i === now?.line} />
-          </div>
+          <WrittenLine
+            key={first + i}
+            no={first + i + 1}
+            text={line}
+            isNow={first + i === now?.line}
+            coloured={colours?.coloured}
+            from={colours?.from(first + i)}
+            split={colours?.splitOff(first + i)}
+          />
         ))}
       </div>
       <Textarea

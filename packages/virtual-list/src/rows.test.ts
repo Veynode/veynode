@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { between, drawnAt, Heights, indexOfKey, movedInView, rowsToDraw, steady, topAt } from "./rows";
+import { between, drawnAt, Heights, indexOfKey, movedInView, rowsToDraw, steady, survivingOption, topAt } from "./rows";
 
 describe("Heights", () => {
   const items = Array.from({ length: 1000 }, (_, i) => ({ i }));
@@ -58,6 +58,33 @@ describe("Heights", () => {
     expect(asked).toEqual([0, 1]);
   });
 
+  test("a shifted row that needs drawing stays pending between known heights", () => {
+    const heights = new Heights<{ i: number }>((item) => (item.i === 2 ? undefined : 24), 300);
+    const original = items.slice(0, 6);
+    heights.fill(original, 0, 1000);
+    const next = [{ i: 9 }, ...original, { i: 10 }];
+    expect(heights.fill(next, 4, -1)).toBe(false);
+    expect(heights.fill(next, 4, 1000)).toBe(true);
+    expect(heights.unsure(next, 0, 1).rows).toEqual([3]);
+    expect(heights.unsure(next, 7, 1).rows).toEqual([3]);
+    const exact = next.with(3, { i: 11 });
+    heights.fill(exact, 0, 1000);
+    expect(heights.unsure(exact, 4, 1).rows).toEqual([]);
+  });
+
+  test("a skipped row among dynamic rows is asked when it leaves the screen", () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({ i }));
+    const heights = new Heights<{ i: number }>((item) => (item.i % 4 === 0 ? undefined : 20), 300);
+    heights.fill(rows, 5, 1000, (item) => item.i === 5);
+    expect(heights.unsure(rows, 5, 5).rows).toEqual([5, 4, 8, 0]);
+    drawnAt(rows[4], 35, 300);
+    heights.fill(rows, 5, 1000);
+    expect(heights.given(rows[5]!)).toBe(20);
+    expect(heights.unsure(rows, 5, 5).rows).toEqual([8, 0]);
+    drawnAt(rows[4], 45, 400);
+    expect(heights.unsure(rows, 5, 5).rows).toEqual([4, 8, 0]);
+  });
+
   test("without time it knows the row the reader is at, guesses the rest from it, and goes on from there", () => {
     const heights = new Heights<{ i: number }>(() => 30, 300, 80);
     expect(heights.fill(items, 500, -1)).toBe(false);
@@ -65,6 +92,21 @@ describe("Heights", () => {
     expect(heights.given(items[0]!)).toBeUndefined();
     expect(heights.size(items[0]!)).toBe(30);
     expect(heights.fill(items, 500, 1000)).toBe(true);
+  });
+
+  test("resumes either side of the reader and returns to skipped rows before moving on", () => {
+    const rows = Array.from({ length: 7 }, (_, i) => ({ i }));
+    const asked: number[] = [];
+    const heights = new Heights<{ i: number }>((item) => {
+      asked.push(item.i);
+      return item.i % 2 ? undefined : 24;
+    }, 300);
+    expect(heights.fill(rows, 3, -1)).toBe(false);
+    expect(heights.fill(rows, 3, -1)).toBe(false);
+    expect(heights.fill(rows, 3, -1, (item) => item.i === 2)).toBe(false);
+    expect(heights.fill(rows, 3, 1000)).toBe(true);
+    expect(asked).toEqual([3, 4, 5, 2, 1, 6, 0]);
+    expect(heights.unsure(rows, 3, 4).rows).toEqual([3, 5, 1]);
   });
 
   test("rows that take long to work out do not take more than the time there is", () => {
@@ -230,6 +272,21 @@ describe("steady", () => {
     expect([items[0] === now[0], items[1] === before[0], items[2] === now[2]]).toEqual([true, true, true]);
   });
 
+  test("an edit before a move and one inside it each carry their own measurement once", () => {
+    const old = [row(0), ...before, row(4), row(5)];
+    const now = [old[0]!, row(1, true), row(4), row(3, true), row(2), row(6), old[5]!];
+    const changes: number[][] = [];
+    const items = steady(old, now, keyOf, (a, b) => changes.push([a.id, b.id]));
+    expect(changes).toEqual([
+      [1, 1],
+      [3, 3],
+    ]);
+    expect(items[2]).toBe(old[4]);
+    expect(items[4]).toBe(old[2]);
+    expect(items[5]).toBe(now[5]);
+    expect(now[2]).not.toBe(old[4]);
+  });
+
   test("a field that came or went is a change", () => {
     const now = [{ id: 1 }, { id: 2, open: undefined }, { id: 3, more: false }];
     expect(steady<{ id: number }>(before, now, keyOf).map((item, i) => item === now[i])).toEqual([true, true, true]);
@@ -245,4 +302,14 @@ test("topAt: as far into a tall row at another width, and where it was in one th
   const left = { top: -3000, size: 10_000, width: 700 };
   expect([topAt(left, 8000, 1000), topAt(left, 12_000, 700)]).toEqual([-2400, -3000]);
   expect(topAt({ top: 40, size: 10_000, width: 700 }, 8000, 1000)).toBe(40);
+});
+
+test("filtering anchors the first surviving whole option when the top one goes or is clipped", () => {
+  const before = ["a", "b", "c", "d"].map((key, i) => ({ key, start: i * 32, end: (i + 1) * 32 }));
+  const anchor = (top: number, left: string[]) =>
+    survivingOption(before, { startIndex: 0, endIndex: 3 }, top, 100, (key) => left.indexOf(String(key)));
+  expect(anchor(0, ["a", "b"])).toBeUndefined();
+  expect(anchor(0, ["b", "c"])).toEqual({ index: 0, top: 32 });
+  expect(anchor(8, ["a", "c"])).toEqual({ index: 1, top: 56 });
+  expect(anchor(8, ["d"])).toBeUndefined();
 });

@@ -4,13 +4,13 @@ import type { Coloured, Colours } from "./coloured"
 export type Question = { extension: string; text: string; theme?: ThemeSource | undefined }
 export type Answer = Colours | undefined
 /** `growing`: more of the text is coming. */
-type Job = Question & { growing: boolean; done: (coloured: Coloured | undefined) => void }
+type Job = Question & { growing: boolean; done: ((coloured: Coloured | undefined) => void)[] }
 
 let startWorker: (() => Worker) | undefined
 let worker: Worker | undefined
 /** What is being coloured now. The others wait here and not in the worker, where they could not be taken back. */
 let current: Job | undefined
-let waiting: Job[] = []
+const waiting: Job[] = []
 const REST_MS = 30_000
 let resting: ReturnType<typeof setTimeout> | undefined
 
@@ -37,13 +37,26 @@ export function colourLater(
   const known = colouredBefore(extension, text, theme)
   if (known) return Promise.resolve(known)
   return new Promise((done) => {
-    // Of a text that is being written only the last state counts: they come faster than they may be coloured.
-    waiting = waiting.filter((job) => {
-      const isBefore = job.growing && job.extension === extension && text.startsWith(job.text)
-      if (isBefore) job.done(undefined)
-      return !isBefore
-    })
-    waiting.push({ extension, text, growing, theme, done })
+    const same = (job: Job) => job.extension === extension && job.theme?.id === theme?.id && job.text === text
+    let shared = current && same(current) ? current : undefined
+    // Only a newer version of a growing block can supersede it. A file or
+    // finished block waiting for the same colours still needs its answer.
+    let count = 0
+    for (const job of waiting) {
+      if (same(job)) shared = job
+      else if (job.growing && job.extension === extension && job.theme?.id === theme?.id && text.startsWith(job.text)) {
+        for (const finish of job.done) finish(undefined)
+        continue
+      }
+      waiting[count++] = job
+    }
+    waiting.length = count
+    if (shared) {
+      shared.growing &&= growing
+      shared.done.push(done)
+      return
+    }
+    waiting.push({ extension, text, growing, theme, done: [done] })
     next()
   })
 }
@@ -72,11 +85,12 @@ function rest(): void {
 
 function answer(colours: Answer): void {
   const job = current
+  if (!job) return
   current = undefined
-  const coloured = job && colours && { ...colours, text: job.text }
+  const coloured = colours ? { ...colours, text: job.text } : undefined
   if (coloured && !job.growing)
     kept = [{ extension: job.extension, theme: job.theme?.id, coloured }, ...kept].slice(0, KEPT)
-  job?.done(coloured)
+  for (const finish of job.done) finish(coloured)
   next()
 }
 

@@ -37,12 +37,30 @@ export const ESTIMATE = 80;
 /** So many known rows say how high the others usually are. */
 const ENOUGH = 50;
 
+// A zero byte means an exact height. Only a skipped row still needs to be asked.
+const UNKNOWN = 1;
+const SKIPPED = 2;
+
 /** The rows' heights at one width, as far as they are known without drawing them. */
 export class Heights<T> {
   private readonly objects = new WeakMap<object, number | undefined>();
   private readonly others = new Map<T, number | undefined>();
   private sum = 0;
   private count = 0;
+  /** Outside this range each row gave a height. A DOM measurement alone can go stale. */
+  private pending: { items: readonly T[]; first: number; end: number; dynamic: Uint8Array | undefined } | undefined;
+  /** An interrupted pass can continue at the same distance from the reader. */
+  private paused:
+    | {
+        items: readonly T[];
+        from: number;
+        distance: number;
+        downFirst: boolean;
+        low: number;
+        high: number;
+        dynamic: Uint8Array | undefined;
+      }
+    | undefined;
   /** The average, from when all were asked: many rows go by it, and would all move with every new one. */
   private usual: number | undefined;
 
@@ -102,8 +120,13 @@ export class Heights<T> {
   }
 
   /** Whether the row will be as high as `size` says. A row that has to be drawn is, once it was at this width. */
-  private sure(item: T): boolean {
-    return this.given(item) !== undefined || typeof item !== "object" || item === null || this.wasDrawnHere(item);
+  private sure(item: T, state: number | undefined): boolean {
+    return (
+      (state !== UNKNOWN && this.given(item) !== undefined) ||
+      typeof item !== "object" ||
+      item === null ||
+      this.wasDrawnHere(item)
+    );
   }
 
   /**
@@ -114,16 +137,23 @@ export class Heights<T> {
     const rows: number[] = [];
     let later = false;
     if (typeof this.height !== "function") return { rows, later };
+    const pending = this.pending?.items === items ? this.pending : undefined;
+    const first = pending?.first ?? 0;
+    const end = pending?.end ?? items.length;
+    if (first >= end) return { rows, later };
     const settled = performance.now() - SETTLE_MS;
     const look = (index: number): void => {
+      const state = pending?.dynamic?.[index];
+      if (state === 0) return;
       const item = items[index];
-      if (item === undefined || this.sure(item)) return;
+      if (item === undefined || this.sure(item, state)) return;
       if ((seen.get(item as object)?.since ?? settled) > settled) later = true;
       else rows.push(index);
     };
-    for (let up = from, down = from + 1; (up >= 0 || down < items.length) && rows.length < count; up--, down++) {
-      look(up);
-      look(down);
+    const start = Math.max(first - 1, Math.min(from, end - 1));
+    for (let up = start, down = start + 1; (up >= first || down < end) && rows.length < count; up--, down++) {
+      if (up >= first) look(up);
+      if (down < end) look(down);
     }
     return { rows, later };
   }
@@ -137,10 +167,60 @@ export class Heights<T> {
     const { height } = this;
     if (typeof height !== "function") return true;
     const until = performance.now() + ms;
+    // Reuse exact heights on both sides of an edit, including rows shifted by a prepend.
+    const prior = this.pending;
+    let first = 0;
+    let end = items.length;
+    if (prior) {
+      const before = prior.items;
+      while (first < prior.first && first < end && before[first] === items[first]) first++;
+      let tail = before.length;
+      while (tail > prior.end && end > first && before[tail - 1] === items[end - 1]) {
+        tail--;
+        end--;
+      }
+    }
+    const resume = this.paused?.items === items && this.paused.from === from ? this.paused : undefined;
+    this.paused = undefined;
+    let low = resume?.low ?? items.length;
+    let high = resume?.high ?? 0;
+    // From the second dynamic row on, keep a byte per row so background
+    // passes skip exact heights between them without a WeakMap lookup.
+    let dynamic = resume?.dynamic;
+    let firstState = UNKNOWN;
+    const uncertain = (index: number, state = UNKNOWN) => {
+      if (dynamic) dynamic[index] = state;
+      else if (high > 0) {
+        dynamic = new Uint8Array(items.length);
+        dynamic[low] = firstState;
+        dynamic[index] = state;
+      } else firstState = state;
+      low = Math.min(low, index);
+      high = Math.max(high, index + 1);
+    };
     let asked = 0;
-    const ask = (item: T): boolean => {
+    let skipped = false;
+    const ask = (index: number): boolean => {
+      const item = items[index]!;
+      if (prior?.dynamic && prior.items[index] === item) {
+        const state = prior.dynamic[index];
+        if (state === 0) return true;
+        if (state === UNKNOWN) {
+          uncertain(index);
+          return true;
+        }
+      }
       const store = this.store(item);
-      if (store.has(item) || isMeasured?.(item)) return true;
+      if (store.get(item) !== undefined) return true;
+      if (store.has(item)) {
+        uncertain(index);
+        return true;
+      }
+      if (isMeasured?.(item)) {
+        skipped = true;
+        uncertain(index, SKIPPED);
+        return true;
+      }
       // After every one: a single long answer can take all of the time.
       if (asked > 0 && performance.now() > until) return false;
       asked++;
@@ -149,13 +229,25 @@ export class Heights<T> {
       if (given !== undefined) {
         this.sum += given;
         this.count++;
-      }
+      } else uncertain(index);
       return true;
     };
-    for (let up = from, down = from + 1; up >= 0 || down < items.length; up--, down++) {
-      if (up >= 0 && up < items.length && !ask(items[up]!)) return false;
-      if (down < items.length && !ask(items[down]!)) return false;
+    const start = Math.max(first - 1, Math.min(from, end - 1));
+    const pause = (distance: number, downFirst: boolean): false => {
+      // A mounted row may have left the screen by the next pass and need asking then.
+      if (!skipped) this.paused = { items, from, distance, downFirst, low, high, dynamic };
+      return false;
+    };
+    let downFirst = resume?.downFirst ?? false;
+    for (let distance = resume?.distance ?? 0; ; distance++) {
+      const up = start - distance;
+      const down = start + distance + 1;
+      if (up < first && down >= end) break;
+      if (!downFirst && up >= first && !ask(up)) return pause(distance, false);
+      if (down < end && !ask(down)) return pause(distance, true);
+      downFirst = false;
     }
+    this.pending = { items, first: low, end: high, dynamic };
     if (this.count >= ENOUGH) this.usual ??= this.sum / this.count;
     return true;
   }
@@ -184,18 +276,43 @@ export function steady<T>(
   replaced?: (before: T, now: T) => void,
 ): readonly T[] {
   if (before === now || before.length === 0) return now;
-  const known = new Set(before);
-  if (now.every((item) => known.has(item))) return now;
-  const old = new Map(before.map((item) => [keyOf(item), item]));
+  // Appending, prepending and editing a single row leave most references in place.
+  let start = 0;
+  const common = Math.min(before.length, now.length);
+  while (start < common && before[start] === now[start]) start++;
+  let end = 0;
+  while (end < common - start && before[before.length - end - 1] === now[now.length - end - 1]) end++;
+  if (start + end === common) return now;
+
+  // Only a change of order needs an index. Keys are unique, so everything
+  // already matched (including the tail) can stay out of it.
+  let old: Map<Key, T> | undefined;
+  let items: T[] | undefined;
   let changed = now.length !== before.length;
-  const items = now.map((item, i) => {
-    const last = known.has(item) ? item : old.get(keyOf(item));
-    const one = last !== undefined && (last === item || same(last, item)) ? last : item;
-    if (last !== undefined && one !== last) replaced?.(last, one);
-    changed ||= one !== before[i];
-    return one;
-  });
-  return changed ? items : before;
+  for (let i = start; i < now.length - end; i++) {
+    const item = now[i]!;
+    if (item === before[i]) continue;
+    if (!old && i >= before.length - end) break;
+    const key = keyOf(item);
+    if (!old && key !== keyOf(before[i]!)) {
+      // Filtering or sorting existing rows needs no key lookup for the rest.
+      if (i === start && now.length <= before.length) {
+        const known = new Set(before.slice(start, before.length - end));
+        let j = start;
+        while (j < now.length - end && known.has(now[j]!)) j++;
+        if (j === now.length - end) return now;
+      }
+      old = new Map();
+      for (let j = i; j < before.length - end; j++) old.set(keyOf(before[j]!), before[j]!);
+    }
+    const last = old ? old.get(key) : before[i];
+    if (last !== undefined && last !== item) {
+      if (same(last, item)) (items ??= now.slice())[i] = last;
+      else replaced?.(last, item);
+    }
+    changed ||= (items ?? now)[i] !== before[i];
+  }
+  return changed ? (items ?? now) : before;
 }
 
 /** Where `key` is now, looking around where it was. -1 if it is gone. */
@@ -205,6 +322,25 @@ export function indexOfKey(count: number, keyAt: (index: number) => Key, key: Ke
     if (down < count && keyAt(down) === key) return down;
   }
   return -1;
+}
+
+/** Filtering may remove or clip the top option. Keep the first fully visible survivor in place.
+ * When that is the top row itself, the engine already holds it. */
+export function survivingOption(
+  before: readonly { key: Key; start: number; end: number }[],
+  view: { startIndex: number; endIndex: number },
+  top: number,
+  height: number,
+  find: (key: Key, near: number) => number,
+): { index: number; top: number } | undefined {
+  for (let i = view.startIndex; i <= view.endIndex; i++) {
+    const was = before[i];
+    if (!was || was.end > top + height) break;
+    if (was.start < top) continue;
+    const index = find(was.key, i);
+    if (index >= 0) return i === view.startIndex ? undefined : { index, top: was.start - top };
+  }
+  return undefined;
 }
 
 /**

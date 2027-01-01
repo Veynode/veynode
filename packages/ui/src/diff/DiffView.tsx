@@ -143,13 +143,25 @@ type LinesProps = Picks & {
   onComment: ((place: number) => void) | undefined
 }
 
+/** A distant stretch can come into view without any of the preceding ones. */
+function pickAt(picks: readonly DiffPick[], place: number): number {
+  let lo = 0
+  let hi = picks.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (picks[mid]!.to <= place) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
 const Lines = memo(function Lines(props: LinesProps) {
   const { lines, from, to, sides, picks, onPick, note, versus, onComment } = props
   const own = lines.slice(from, to)
   const kind = own[0]?.kind
   const row = (line: DiffLine, i: number) => {
     const place = from + i
-    const at = line.kind === "context" || !picks ? -1 : picks.findIndex((pick) => place < pick.to)
+    const at = line.kind === "context" || !picks ? -1 : pickAt(picks, place)
     const pick = picks?.[at]
     const box = onPick && pick && pick.from === place && (
       <Checkbox
@@ -230,7 +242,6 @@ export function DiffView(props: DiffViewProps) {
   const diff = useMemo(() => model ?? fileDiff(oldText, newText), [model, oldText, newText])
   const [own, setOwn] = useState<ReadonlySet<number>>(() => new Set())
   const open = unfolded ?? own
-  const holds = (from: number, to: number) => under.some(({ place }) => place >= from && place < to)
   const tap = useTap(onComment)
   const openFold = (i: number) => {
     const next = new Set(open).add(i)
@@ -239,24 +250,34 @@ export function DiffView(props: DiffViewProps) {
   }
 
   const parts: ReactNode[] = []
+  // The ranges, picks and comments are all in file order. Consume each once,
+  // including when a long conflict has thousands of separate choices.
+  let nextPick = 0
+  let nextUnder = 0
+  const holds = (to: number) => nextUnder < under.length && under[nextUnder]!.place < to
   const show = (from: number, to: number) => {
-    const at = over ? (picks ?? []).findIndex((pick) => pick.from >= from && pick.from < to) : -1
-    if (at !== -1) {
-      const { from: place, to: next } = picks![at]!
-      showLines(from, place)
-      parts.push(
-        <div key={`over${at}`} data-slot="diff-over">
-          {over!(at)}
-        </div>,
-      )
-      showLines(place, next)
-      show(next, to)
-    } else showLines(from, to)
+    if (over && picks) {
+      while (nextPick < picks.length && picks[nextPick]!.from < to) {
+        const at = nextPick++
+        const pick = picks[at]!
+        if (pick.from < from) continue
+        showLines(from, pick.from)
+        parts.push(
+          <div key={`over${at}`} data-slot="diff-over">
+            {over(at)}
+          </div>,
+        )
+        showLines(pick.from, pick.to)
+        from = pick.to
+      }
+    }
+    showLines(from, to)
   }
   const showLines = (from: number, to: number) => {
     let start = from
-    for (const { place, key, is } of under) {
-      if (place < from || place >= to) continue
+    while (holds(to)) {
+      const { place, key, is } = under[nextUnder++]!
+      if (place < from) continue
       // Several may be under one line.
       if (place >= start) showStretches(start, place + 1)
       start = place + 1
@@ -289,25 +310,29 @@ export function DiffView(props: DiffViewProps) {
   const first = whole === undefined ? undefined : firstLines(diff)
   const until = whole || first === undefined ? diff.lines.length : first
   let end = 0
-  diff.hunks.forEach((hunk, i) => {
-    if (hunk.start >= until) return
+  for (let i = 0; i < last; i++) {
+    const hunk = diff.hunks[i]!
+    if (hunk.start >= until) break
     if (hunk.hiddenBefore) {
-      if (open.has(i) || holds(end, hunk.start)) show(end, hunk.start)
+      if (open.has(i) || holds(hunk.start)) show(end, hunk.start)
       else parts.push(<Fold key={`fold${i}`} count={hunk.hiddenBefore} onOpen={() => openFold(i)} />)
     }
     end = Math.min(hunk.start + hunk.lines.length, until)
     show(hunk.start, end)
-  })
+  }
   if (diff.hiddenAfter && until === diff.lines.length) {
-    if (open.has(last) || holds(end, diff.lines.length)) show(end, diff.lines.length)
+    if (open.has(last) || holds(diff.lines.length)) show(end, diff.lines.length)
     else parts.push(<Fold key="fold-end" count={diff.hiddenAfter} onOpen={() => openFold(last)} />)
   }
 
   /** All that are there once it is whole: without those in a fold that is closed. */
-  const count = diff.hunks.reduce(
-    (sum, { lines, hiddenBefore }, i) => sum + lines.length + (open.has(i) ? hiddenBefore : 0),
-    open.has(last) ? diff.hiddenAfter : 0,
-  )
+  const count =
+    first === undefined || whole
+      ? 0
+      : diff.hunks.reduce(
+          (sum, { lines, hiddenBefore }, i) => sum + lines.length + (open.has(i) ? hiddenBefore : 0),
+          open.has(last) ? diff.hiddenAfter : 0,
+        )
   const final = diff.lines.at(-1)
   const digits = String(Math.max(final?.oldNo ?? 0, final?.newNo ?? 0)).length
   return (

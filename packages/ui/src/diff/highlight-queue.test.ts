@@ -19,7 +19,8 @@ let number = 0
 async function queueWith(start?: () => FakeWorker) {
   const queue: typeof import("./highlight-queue") = await import(`./highlight-queue?${number++}`)
   if (start) queue.highlightWith(start as unknown as () => Worker)
-  return (text: string, growing = false) => queue.colourLater("json", text, growing)
+  return (text: string, growing = false, theme?: Question["theme"], extension = "json") =>
+    queue.colourLater(extension, text, growing, theme)
 }
 const spelled = (coloured: Coloured | undefined) =>
   coloured &&
@@ -53,6 +54,42 @@ test("texts are coloured one after the other, and of one that is being written o
   expect((await Promise.all(all)).map(spelled)).toEqual(["a", undefined, "x", undefined, "abcd", "y"])
 })
 
+test("readers share running and waiting jobs, and a finished copy survives the next edit", async () => {
+  const worker = new FakeWorker()
+  const colour = await queueWith(() => worker)
+  const first = colour("first", true)
+  const another = colour("first")
+  const growing = colour("a", true)
+  const saved = colour("a")
+  const edit = colour("ab", true)
+  worker.answer(lines("first"))
+  expect(await first).toBe(await another)
+  expect(await colour("first")).toBe(await first)
+  expect(worker.asked).toEqual(["first", "a"])
+  worker.answer(lines("a"))
+  worker.answer(lines("ab"))
+  expect(await growing).toBe(await saved)
+  expect(spelled(await edit)).toBe("ab")
+  expect(worker.asked).toEqual(["first", "a", "ab"])
+})
+
+test("matching text with another theme or language has its own answer", async () => {
+  const worker = new FakeWorker()
+  const colour = await queueWith(() => worker)
+  const theme = { id: "dark", source: {} }
+  const all = [
+    colour("a"),
+    colour("a", false, theme),
+    colour("a", false, { ...theme }),
+    colour("a", false, theme, "ts"),
+  ]
+  worker.answer(lines("a"))
+  worker.answer(undefined)
+  worker.answer(lines("a"))
+  expect(worker.asked).toHaveLength(3)
+  expect((await Promise.all(all)).map(spelled)).toEqual(["a", undefined, undefined, "a"])
+})
+
 test("without a worker, and when it fails, the page colours the code itself", async () => {
   const text = '{ "a": 1 }'
   expect(spelled(await (await queueWith())(text))).toBe(text)
@@ -62,9 +99,9 @@ test("without a worker, and when it fails, the page colours the code itself", as
   expect(spelled(await refused(text))).toBe(text)
   const worker = new FakeWorker()
   const colour = await queueWith(() => worker)
-  const all = [colour(text), colour("[2]")]
+  const all = [colour(text), colour(text), colour("[2]")]
   worker.dispatchEvent(new Event("error"))
-  expect((await Promise.all(all)).map(spelled)).toEqual([text, "[2]"])
+  expect((await Promise.all(all)).map(spelled)).toEqual([text, text, "[2]"])
   expect(worker.ended).toBe(true)
 })
 

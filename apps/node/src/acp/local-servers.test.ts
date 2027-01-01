@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { conversationOf, LocalServers, nearestTask, portsOfLsof, portsOfProc, taskOfOutput } from "./local-servers";
+import { conversationOf, LocalServers, portsOfLsof, portsOfProc, taskOfOutput, tasksOfLsof } from "./local-servers";
 
 test("reads which ports are listened on, the lowest of each process", () => {
   expect([...portsOfLsof("p12\nf3\nn*:9229\nf4\nn127.0.0.1:8787\np15\nf5\nn[::1]:5173\n")]).toEqual([
@@ -43,5 +43,8 @@ test("asks about a process once, and again about one that has been gone", async 
 test("takes the background command closest to a server", () => {
   // Listed by number, so the outer one comes first.
   const printed = "p10\nf1\nn/tmp/tasks/outer.output\np30\nf1\nn/tmp/tasks/inner.output\np40\nf1\nn/tmp/server.log\n";
-  expect(nearestTask([40, 30, 20, 10], printed)).toBe("inner");
+  const nearestTask = tasksOfLsof(printed);
+  expect(nearestTask([40, 30, 20, 10])).toBe("inner");
+  expect(nearestTask([50, 20, 10])).toBe("outer");
+  expect(nearestTask([60, 70])).toBeUndefined();
 });

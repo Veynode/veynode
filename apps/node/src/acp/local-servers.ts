@@ -27,6 +27,8 @@ const MARK = /(?:^|[\s\0])(?:CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID)=([\w-]+)/;
 const OUTPUT = /[\\/]tasks[\\/]([\w-]+)\.output$/;
 const ASKS_MS = 5000;
 const MOST_ABOVE = 12;
+/** Bound the list of process ids passed to lsof, even for unrelated servers. */
+const SERVERS_PER_BATCH = 64;
 
 export const conversationOf = (environment: string): string | undefined => MARK.exec(environment)?.[1];
 export const taskOfOutput = (path: string): string | undefined => OUTPUT.exec(path)?.[1];
@@ -35,7 +37,7 @@ export const taskOfOutput = (path: string): string | undefined => OUTPUT.exec(pa
  * The task of the nearest of these processes, itself first, whose output goes into the file of one, from `lsof -Fpn`.
  * One further up may be another: a node that was itself started as a background command.
  */
-export function nearestTask(above: number[], printed: string): string | undefined {
+export function tasksOfLsof(printed: string): (above: number[]) => string | undefined {
   const tasks = new Map<number, string>();
   let pid = 0;
   for (const line of printed.split("\n")) {
@@ -43,7 +45,13 @@ export function nearestTask(above: number[], printed: string): string | undefine
     const task = line.startsWith("n") ? taskOfOutput(line) : undefined;
     if (task) tasks.set(pid, task);
   }
-  return above.flatMap((one) => tasks.get(one) ?? [])[0];
+  return (above) => {
+    for (const one of above) {
+      const task = tasks.get(one);
+      if (task) return task;
+    }
+    return undefined;
+  };
 }
 
 /** Without the folders: they say little and take the room. */
@@ -112,17 +120,24 @@ const mac: System = {
         return [Number(pid), { parent: Number(parent), began: Date.parse(began.join(" ")) }];
       }),
     );
-    for (const { pid, command, conversation } of marked) {
-      const above = [pid];
-      while (above.length < MOST_ABOVE) {
-        const parent = processes.get(above.at(-1)!)?.parent;
-        if (!parent || parent === 1) break;
-        above.push(parent);
+    for (let start = 0; start < marked.length; start += SERVERS_PER_BATCH) {
+      const batch = marked.slice(start, start + SERVERS_PER_BATCH).map((one) => {
+        const above = [one.pid];
+        while (above.length < MOST_ABOVE) {
+          const parent = processes.get(above.at(-1)!)?.parent;
+          if (!parent || parent === 1) break;
+          above.push(parent);
+        }
+        return { ...one, above };
+      });
+      const ids = new Set(batch.flatMap(({ above }) => above));
+      const outputs = await printed(["/usr/sbin/lsof", "-a", "-p", [...ids].join(","), "-d", "1", "-Fpn"]);
+      const nearestTask = tasksOfLsof(outputs);
+      for (const { pid, command, conversation, above } of batch) {
+        const taskId = nearestTask(above);
+        const startedAt = processes.get(pid)?.began || undefined;
+        found.set(pid, { conversation, command: commandInWords(command.split(" ")), startedAt, taskId });
       }
-      const outputs = await printed(["/usr/sbin/lsof", "-a", "-p", above.join(","), "-d", "1", "-Fpn"]);
-      const taskId = nearestTask(above, outputs);
-      const startedAt = processes.get(pid)?.began || undefined;
-      found.set(pid, { conversation, command: commandInWords(command.split(" ")), startedAt, taskId });
     }
     return found;
   },

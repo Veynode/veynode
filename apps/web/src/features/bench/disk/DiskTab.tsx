@@ -79,7 +79,18 @@ import { marksAt } from "./marks"
 import { wasScrolled } from "../left"
 import { useFollowed } from "../queries"
 import { type Over, pullBand, startsBand, sweepOver } from "./band"
-import { type Chosen, choose, isToShow, listOf, NOTHING, step, stepRow, stillThere, useChosen } from "./chosen"
+import {
+  type Chosen,
+  choose,
+  isToShow,
+  listOf,
+  NOTHING,
+  selectionOf,
+  step,
+  stepRow,
+  stillThere,
+  useChosen,
+} from "./chosen"
 import { Crumbs } from "./Crumbs"
 import { diskParam } from "./dialogs"
 import { wantedName, type Written } from "./NameField"
@@ -299,20 +310,32 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       },
     )
   }
-  const chosen = useMemo(() => (data ? stillThere(kept, new Set(names)) : kept), [data, kept, names])
-  const pathsOf = (names: string[], folder = path) => topsOf(names).map((name) => childOf(folder, name))
-  const paths = pathsOf(chosen.names)
+  const available = useMemo(() => new Set(names), [names])
+  const chosen = useMemo(() => (data ? stillThere(kept, available) : kept), [data, kept, available])
+  const {
+    selected,
+    items: pickedEntries,
+    only,
+    several,
+    allFiles,
+    weight,
+  } = useMemo(() => selectionOf(entries, chosen.names), [entries, chosen.names])
+  const paths = useMemo(() => topsOf(chosen.names).map((name) => childOf(path, name)), [chosen.names, path])
   // Those of another chat are not known here, and Tabs is no chat.
   const project = projectOf(session, own)
   const isBeside = place === own && project !== undefined
-  const marks = marksAt(useGit(session.id, isBeside), session.cwd)
-  const seen = [
-    ...(view === "columns" ? wayTo(path, homeOf(place), place.name).map((one) => one.path) : [path]),
-    ...entries.flatMap(({ name, folder, isOpen }) =>
-      folder && (isOpen || (view === "columns" && name === chosen.last)) ? [childOf(path, name)] : [],
-    ),
-  ]
-  const ignored = useIgnored(session, isBeside ? seen : [])
+  const git = useGit(session.id, isBeside)
+  const marks = useMemo(() => marksAt(git, session.cwd), [git, session.cwd])
+  const column = view === "columns" ? chosen.last : undefined
+  const seen = useMemo(() => {
+    if (!isBeside) return []
+    const folders = view === "columns" ? wayTo(path, homeOf(place), place.name).map((one) => one.path) : [path]
+    for (const { name, folder, isOpen } of entries) {
+      if (folder && (isOpen || name === column)) folders.push(childOf(path, name))
+    }
+    return folders
+  }, [isBeside, view, path, place, entries, column])
+  const ignored = useIgnored(session, seen)
   const keptAs = (folder: string) => listOf(tab, on, folder)
   const list = useRef<ViewHandle>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -420,8 +443,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const openChosen = () => {
     if (paths.length < 2) return chosen.last !== undefined && open(chosen.last)
     if (paths.length > MOST_TABS) return tell(new Error(`Only ${MOST_TABS} open at once`))
-    const folders = entries.flatMap(({ name, folder }) => (folder ? [childOf(path, name)] : []))
-    void openMany({ held: { from: on, paths }, folders: paths.filter((one) => folders.includes(one)) })
+    const folders = new Set(pickedEntries.flatMap(({ name, folder }) => (folder ? [childOf(path, name)] : [])))
+    void openMany({ held: { from: on, paths }, folders: paths.filter((one) => folders.has(one)) })
   }
   /** With all folders in them, or closes all of these. */
   const unfoldAll = async (names: string[], to: boolean) => {
@@ -479,7 +502,6 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   const [looking, setLooking] = useAtom(lookingAtom)
   const isLooking = looking?.tab === tab && !looking.leaves
   // Of several that are chosen it goes through these, and they stay so.
-  const several = chosen.names.length > 1 ? names.filter((name) => chosen.names.includes(name)) : []
   const [among, goAmong] = useState<string>()
   const lookedAt = several.length === 0 ? chosen.last : (several.find((name) => name === among) ?? several[0])
   const looked = active && !phone ? entries.find(({ name }) => name === lookedAt) : undefined
@@ -543,8 +565,15 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
   /** Each beside the first one, which may be in a folder that is opened in place. */
   const twice = async () => {
     const made: string[] = []
-    for (const folder of new Set(paths.map((one) => parentOf(one) ?? one))) {
-      const those = paths.filter((one) => parentOf(one) === folder)
+    const byParent = new Map<string, string[]>()
+    for (const one of paths) {
+      const folder = parentOf(one)
+      if (folder === undefined) continue
+      const group = byParent.get(folder)
+      if (group) group.push(one)
+      else byParent.set(folder, [one])
+    }
+    for (const [folder, those] of byParent) {
       // oxlint-disable-next-line no-await-in-loop
       made.push(...(await put({ from: on, paths: those, copies: true }, { on, path: folder })))
     }
@@ -555,9 +584,18 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (paths.length > 0 && !inTrash) void toTrash(place, paths).catch(tell)
   }
   /** Those of the chosen that the system knows the way back of: all of them, or none. */
-  const returnable = paths.flatMap(
-    (one) => trashed.data?.items.find((item) => item.at === one && item.from !== undefined) ?? [],
-  )
+  const returnable = useMemo(() => {
+    if (!trashed.data || !paths.length) return []
+    if (paths.length === 1)
+      return paths.flatMap(
+        (one) => trashed.data?.items.find((item) => item.at === one && item.from !== undefined) ?? [],
+      )
+    const known = new Map<string, (typeof trashed.data.items)[number]>()
+    for (const item of trashed.data.items) {
+      if (item.from !== undefined && !known.has(item.at)) known.set(item.at, item)
+    }
+    return paths.flatMap((one) => known.get(one) ?? [])
+  }, [paths, trashed.data])
   const canReturn = paths.length > 0 && returnable.length === paths.length
   const giveBack = () =>
     void putBack(place, returnable)
@@ -675,9 +713,9 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         ),
       )
     const held = isOne ? there.names : [entry.name]
-    const folders = all.flatMap(({ name, folder: isFolder }) => (isFolder ? [childOf(folder, name)] : []))
-    const paths = pathsOf(held, folder)
-    return { held: { from: on, paths }, folders: paths.filter((path) => folders.includes(path)), tab }
+    const folders = new Set(all.flatMap(({ name, folder: isFolder }) => (isFolder ? [childOf(folder, name)] : [])))
+    const paths = topsOf(held).map((name) => childOf(folder, name))
+    return { held: { from: on, paths }, folders: paths.filter((path) => folders.has(path)), tab }
   }
   /** For a drag that chooses what it goes over in a folder. */
   const overOf = (folder: string, all: DiskEntry[], there: Chosen): Over => ({
@@ -697,6 +735,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     keptAs: keptAs(folder),
     folder: { on, path: folder },
     chosen: there,
+    selected: there === chosen ? selected : new Set(there.names),
     marks,
     ignored,
     // In a column before the last one what is chosen is only the way.
@@ -773,7 +812,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         return up !== undefined && openFolderTab(up)
       }
       if (isBoth && letter === "o") {
-        const folders = entries.filter(({ name, folder }) => folder && chosen.names.includes(name))
+        const folders = entries.filter(({ name, folder }) => folder && selected.has(name))
         return folders.slice(0, MOST_TABS).forEach(({ name }) => openFolderTab(childOf(path, name)))
       }
       if (isBoth && letter === "n") return paths.length > 0 && void makeFolder(true)
@@ -829,11 +868,11 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
         return enter(enters.current)
       }
       if (e.key === "ArrowRight" && view === "list") {
-        const folders = entries.flatMap(({ name, folder }) => (folder && chosen.names.includes(name) ? [name] : []))
+        const folders = entries.flatMap(({ name, folder }) => (folder && selected.has(name) ? [name] : []))
         return e.altKey ? void unfoldAll(folders, true) : unfold(folders, true)
       }
       if (e.key === "ArrowLeft" && view === "list") {
-        const isOpen = entries.flatMap((one) => (one.isOpen && chosen.names.includes(one.name) ? [one.name] : []))
+        const isOpen = entries.flatMap((one) => (one.isOpen && selected.has(one.name) ? [one.name] : []))
         if (isOpen.length > 0) return e.altKey ? void unfoldAll(isOpen, false) : unfold(isOpen, false)
         const up = chosen.last?.lastIndexOf("/") ?? -1
         return up > 0 && walk(choose(chosen, names, chosen.last!.slice(0, up), "only"))
@@ -876,14 +915,6 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
 
   /** What can be done with what is chosen, or with the folder itself. */
   const [about, setAbout] = useState<"chosen" | "folder">("folder")
-  const [only] = chosen.names.length === 1 ? entries.filter(({ name }) => name === chosen.names[0]) : []
-  const allFiles =
-    chosen.names.length > 0 &&
-    chosen.names.every((name) => {
-      const entry = entries.find((one) => one.name === name)
-      return entry !== undefined && !entry.folder
-    })
-  const weight = entries.reduce((sum, { name, bytes }) => (chosen.names.includes(name) ? sum + bytes : sum), 0)
   const canAct = canActOn(place) && !inTrash
   const onlyFile = only && !only.folder ? childOf(path, only.name) : undefined
   const apps = useQuery({
@@ -1016,7 +1047,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     setAbout(name === undefined ? "folder" : "chosen")
     if (name === undefined) {
       if (folder !== path || chosen.names.length > 0) pick(folder, NOTHING)
-    } else if (folder !== path || !chosen.names.includes(name)) pick(folder, { names: [name], last: name, from: name })
+    } else if (folder !== path || !selected.has(name)) pick(folder, { names: [name], last: name, from: name })
   }
 
   /** Such as of a disk that was taken out. What was in there is no use any more. */
@@ -1027,7 +1058,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
     if (!data && place.view.status !== "online") return <NotConnected place={place} />
     if (view === "columns" && !data?.isKept) {
       const way = wayTo(path, homeOf(place), place.name).map((one) => one.path)
-      return <DiskColumns ref={list} place={place} way={way} chosen={chosen} handsOf={handsOf} />
+      return <DiskColumns ref={list} place={place} way={way} chosen={chosen} picked={pickedEntries} handsOf={handsOf} />
     }
     if (inTrash && trashed.data?.closed)
       return (
@@ -1044,7 +1075,8 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       return <Empty title={data.entries.length > 0 ? "Only hidden files are here" : "Nothing here yet"} />
     const hands = handsOf(path, entries, chosen)
     if (view === "icons") return <DiskIcons ref={list} place={place} entries={entries} hands={hands} />
-    if (view === "gallery") return <DiskGallery ref={list} place={place} entries={entries} hands={hands} />
+    if (view === "gallery")
+      return <DiskGallery picked={pickedEntries} ref={list} place={place} entries={entries} hands={hands} />
     return (
       <>
         {!phone && <RowsHead />}

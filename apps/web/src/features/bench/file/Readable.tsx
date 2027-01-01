@@ -4,6 +4,7 @@ import type { ReactNode, RefObject } from "react"
 
 import { unsent } from "../../../data/unsent"
 import { useTalk } from "../use-talk"
+import { wholeLines } from "./places"
 
 type ReadableProps = {
   session: Session
@@ -18,8 +19,7 @@ type ReadableProps = {
 export function Readable({ session, path, text, area, children }: ReadableProps) {
   const talk = useTalk()
   const add = ({ lines }: { lines: readonly [number, number] | undefined }, words: string) => {
-    const whole = lines && text.split(/\r?\n/).slice(lines[0] - 1, lines[1])
-    unsent.addSelection(session.id, { path, lines, text: whole?.join("\n") ?? words })
+    unsent.addSelection(session.id, { path, lines, text: lines ? wholeLines(text, lines) : words })
     talk.show()
   }
   return (

@@ -39,7 +39,7 @@ import { FindInFile } from "./FindInFile"
 import { GoToLine } from "./GoToLine"
 import { HtmlFile } from "./HtmlFile"
 import { LINE, lineHeight, lineSamples } from "./line-heights"
-import { linesOf } from "./places"
+import { linesOf, startOfLine } from "./places"
 import { Readable } from "./Readable"
 import { useProsePlace } from "./prose-place"
 import { isSvg, svgSrc } from "./svg"
@@ -293,7 +293,7 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
               else if (field.current) {
                 // It goes on from what was found.
                 if (at) {
-                  const from = typed.split("\n", at.line - 1).reduce((sum, line) => sum + line.length + 1, at.from)
+                  const from = startOfLine(typed, at.line) + at.from
                   field.current.setSelectionRange(from, from)
                 }
                 field.current.focus({ preventScroll: true })
@@ -308,9 +308,6 @@ export function TextFile({ text, note, editing, there, ...file }: TextFileProps)
 
 /** What stands between two rules at the start is data about the file, no heading. */
 const withFrontMatter = (text: string) => text.replace(/^---\r?\n([\s\S]*?)\r?\n---\r?(?:\n|$)/, "```yaml\n$1\n```\n")
-
-/** `coloured`: the whole file, which the colours of its line are in. */
-type Line = { id: number; text: string; coloured: Coloured | undefined; pointed: boolean }
 
 /** Where each file was left, for as long as this page is there. */
 const left = new Map<string, VirtualListPosition>()
@@ -335,14 +332,8 @@ function Lines({ id, path, text, pointed, list }: LinesProps) {
   const [last, setLast] = useState<Coloured>()
   if (now && now !== last) setLast(now)
   const coloured = now ?? last
-  const lines = useMemo(
-    () =>
-      linesOf(text).map((line, i): Line => {
-        const no = i + 1
-        return { id: no, text: line, coloured, pointed: pointed ? no >= pointed.first && no <= pointed.last : false }
-      }),
-    [text, coloured, pointed],
-  )
+  // Colouring finishes after the file opens. Only drawn rows need its tokens.
+  const lines = useMemo(() => linesOf(text).map((line, i) => ({ id: i + 1, text: line })), [text])
   useEffect(() => {
     if (pointed) reached.add(pointed)
   }, [pointed])
@@ -370,8 +361,11 @@ function Lines({ id, path, text, pointed, list }: LinesProps) {
         defaultPosition={opensAt}
         onPositionChange={(at) => (at ? left.set(id, at) : left.delete(id))}
       >
-        {({ id, text, coloured, pointed }) => (
-          <div data-row={id} className={pointed ? "bg-primary/10" : undefined}>
+        {({ id, text }) => (
+          <div
+            data-row={id}
+            className={pointed && id >= pointed.first && id <= pointed.last ? "bg-primary/10" : undefined}
+          >
             <CodeLine no={id} text={text} tokens={coloured && tokensOf(coloured, id - 1)} />
           </div>
         )}

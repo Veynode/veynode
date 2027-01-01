@@ -1,5 +1,5 @@
 import type { DiskEntry } from "@veynode/protocol"
-import { type CSSProperties, Fragment, type PointerEvent, type Ref, useLayoutEffect, useRef, useState } from "react"
+import { type CSSProperties, Fragment, type PointerEvent, type Ref, useLayoutEffect, useRef } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { type Place, placeKey } from "../../../data/nodes"
@@ -22,6 +22,7 @@ export function DiskColumns({
   ref,
   place,
   way,
+  picked,
   chosen,
   handsOf,
 }: {
@@ -29,22 +30,17 @@ export function DiskColumns({
   place: Place
   /** The folders, down to the one the tab is at. */
   way: string[]
+  picked: DiskEntry[]
   chosen: Hands["chosen"]
   handsOf: HandsOf
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [{ column, widths }, setLayout] = useLayout()
-  // Draw while dragging, write to storage once on release.
-  const [drag, setDrag] = useState<{ key: string; width: number; all: boolean }>()
-  const usual = drag?.all ? drag.width : column
-  const widthAt = (folder: string) => {
-    const key = JSON.stringify([placeKey(place), folder])
-    return drag?.all ? undefined : drag?.key === key ? drag.width : widths[key]
-  }
+  const keyOf = (folder: string) => JSON.stringify([placeKey(place), folder])
+  const widthAt = (folder: string) => widths[keyOf(folder)]
   const path = way.at(-1)!
-  const { entries } = useShown(place, path)
-  const only = chosen.names.length === 1 ? entries.find(({ name }) => name === chosen.names[0]) : undefined
-  const several = chosen.names.length > 1 ? entries.filter(({ name }) => chosen.names.includes(name)) : []
+  const only = chosen.names.length === 1 ? picked[0] : undefined
+  const several = chosen.names.length > 1 ? picked : []
   const inside = only && childOf(path, only.name)
   const isSeveral = several.length > 1
   // What was chosen last is at the end.
@@ -62,7 +58,7 @@ export function DiskColumns({
     return () => sizes.disconnect()
   }, [path, inside, isSeveral])
   return (
-    <div ref={box} data-part="columns" data-scrolls-aside="" style={{ "--column": `${usual}px` } as CSSProperties}>
+    <div ref={box} data-part="columns" data-scrolls-aside="" style={{ "--column": `${column}px` } as CSSProperties}>
       {way.map((folder, i) => {
         const next = way[i + 1]
         const isLast = next === undefined
@@ -78,10 +74,8 @@ export function DiskColumns({
               wide={widthAt(folder)}
             />
             <Edge
-              onWide={(width, all, done) => {
-                const key = JSON.stringify([placeKey(place), folder])
-                if (!done) return setDrag({ key, width, all })
-                setDrag(undefined)
+              onWide={(width, all) => {
+                const key = keyOf(folder)
                 setLayout(all ? { column: width, widths: {} } : { widths: { ...widths, [key]: width } })
               }}
             />
@@ -167,15 +161,35 @@ function fitting(column: Element): number {
 
 const within = (wide: number) => Math.min(COLUMN.most, Math.max(COLUMN.least, wide))
 
+type Drag = { edge: HTMLDivElement; width: number; all: boolean }
+
+/** Only the boxes change during a drag. Clearing the inline width restores each saved width,
+ * including when Alt is released before the pointer. */
+function preview({ edge, width, all }: Drag, clear = false) {
+  const columns = edge.parentElement?.querySelectorAll<HTMLElement>(":scope > [data-part=column]")
+  if (!columns) return
+  const own = edge.previousElementSibling
+  for (const column of columns) {
+    column.style.width = !clear && (all || column === own) ? `${width}px` : ""
+  }
+}
+
 /** At the end of a column, to make it wider or narrower: with Alt all of them. Twice makes room for its names. */
-function Edge({ onWide }: { onWide: (to: number, isAll: boolean, done: boolean) => void }) {
-  const last = useRef<{ width: number; all: boolean }>(undefined)
+function Edge({ onWide }: { onWide: (to: number, isAll: boolean) => void }) {
+  const last = useRef<Drag>(undefined)
+  // The preview beside the last column may change while the pointer is held.
+  useLayoutEffect(() => {
+    if (last.current) preview(last.current)
+    return () => {
+      if (last.current) preview(last.current, true)
+    }
+  })
   return (
     <div
       data-part="edge"
       // It is no press beside the files, which would let go of what is chosen.
       onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => onWide(within(fitting(e.currentTarget.previousElementSibling!)), e.altKey, true)}
+      onDoubleClick={(e) => onWide(within(fitting(e.currentTarget.previousElementSibling!)), e.altKey)}
       onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
         e.stopPropagation()
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -184,11 +198,13 @@ function Edge({ onWide }: { onWide: (to: number, isAll: boolean, done: boolean) 
       onPointerMove={(e) => {
         if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
         const width = within(Number(e.currentTarget.dataset.from) + e.clientX)
-        last.current = { width, all: e.altKey }
-        onWide(width, e.altKey, false)
+        last.current = { edge: e.currentTarget, width, all: e.altKey }
+        preview(last.current)
       }}
       onLostPointerCapture={() => {
-        if (last.current) onWide(last.current.width, last.current.all, true)
+        if (!last.current) return
+        preview(last.current, true)
+        onWide(last.current.width, last.current.all)
         last.current = undefined
       }}
     />

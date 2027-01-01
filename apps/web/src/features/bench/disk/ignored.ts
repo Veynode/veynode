@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import type { FileListing, Session } from "@veynode/protocol"
+import { useMemo } from "react"
 
 import { listingQuery, useFollowed } from "../queries"
 import { childOf } from "./where"
@@ -26,12 +27,12 @@ const NONE: ReadonlySet<string> = new Set()
 
 /** Of what is in these folders of a chat's project, while they are seen. */
 export function useIgnored({ id, cwd }: Session, seen: readonly string[]): ReadonlySet<string> {
-  const folders = foldersIn(cwd, seen)
+  const folders = useMemo(() => foldersIn(cwd, seen), [cwd, seen])
   const { data } = useQuery({
     ...listingQuery(id, folders),
     ...useFollowed(),
     enabled: folders.length > 0,
     placeholderData: keepPreviousData,
   })
-  return data ? ignoredIn(cwd, data) : NONE
+  return useMemo(() => (data ? ignoredIn(cwd, data) : NONE), [cwd, data])
 }

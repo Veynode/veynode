@@ -84,6 +84,13 @@ export function DiskIcons({
     watch.observe(box.current!)
     return () => watch.disconnect()
   }, [])
+  const {
+    marks,
+    ignored,
+    selected,
+    naming,
+    folder: { path },
+  } = hands
   const rows = useMemo(
     () =>
       across === 0
@@ -93,6 +100,19 @@ export function DiskIcons({
             return { id: cells[0]!.name, cells }
           }),
     [entries, across],
+  )
+  // Choosing another icon or resizing the grid leaves Git status alone.
+  const marked = useMemo(
+    () =>
+      rows.map((row) => {
+        const paths = row.cells.map(({ name }) => childOf(path, name))
+        return {
+          ...row,
+          marks: paths.map((one) => marks.get(one) ?? "").join(),
+          ignored: paths.map((one) => (ignored.has(one) ? "1" : "0")).join(""),
+        }
+      }),
+    [rows, path, marks, ignored],
   )
   const scrollTo = (name: string) => {
     if (across === 0) return void (asked.current = name)
@@ -107,7 +127,16 @@ export function DiskIcons({
     scrollTo(name)
   })
   useEffect(() => showAsked(), [across])
-  const names = new Set(hands.chosen.names)
+  const items = useMemo(
+    () =>
+      marked.map((row) => ({
+        ...row,
+        room,
+        chosen: row.cells.map(({ name }) => (selected.has(name) ? "1" : "0")).join(""),
+        ...(naming && row.cells.some(({ name }) => name === naming.name) && { naming }),
+      })),
+    [marked, room, selected, naming],
+  )
   return (
     <div ref={box} data-part="list" role="listbox" aria-label="Files" aria-multiselectable>
       {/* It opens with its rows, or it could not open at one of them. */}
@@ -119,16 +148,7 @@ export function DiskIcons({
           keptAs={hands.keptAs}
           // In another width, or as a list, a row began with another one.
           rowOf={(name) => rows.find(({ cells }) => cells.some((one) => one.name === name))?.id}
-          items={rows.map((row) => ({
-            ...row,
-            room,
-            chosen: row.cells.map(({ name }) => (names.has(name) ? "1" : "0")).join(""),
-            marks: row.cells.map(({ name }) => hands.marks.get(childOf(hands.folder.path, name)) ?? "").join(),
-            ignored: row.cells
-              .map(({ name }) => (hands.ignored.has(childOf(hands.folder.path, name)) ? "1" : "0"))
-              .join(""),
-            ...(row.cells.some(({ name }) => name === hands.naming?.name) && { naming: hands.naming }),
-          }))}
+          items={items}
           samples={samples}
           height={(_row, _width, by) => by.row}
         >

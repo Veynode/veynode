@@ -7,6 +7,7 @@ import {
   isCopy,
   kindOf,
   orderBy,
+  orderedBy,
   parentOf,
   recentFolders,
   rowsOf,
@@ -58,6 +59,16 @@ test("on one disk things move, and to another one they are copied, unless the pe
   expect(goes("/p/b", "/q", { moves: true }, "ubuntu")).toBe("copy")
 })
 
+test("a nested disk takes precedence over its parent in either order", () => {
+  const paths = ["/media/drive/sub/a", "/media/drive/sub/b"]
+  const held = { from: "here", paths }
+  const disks = ["/media/drive", "/media/drive/sub"]
+  for (const order of [disks, disks.toReversed()]) {
+    expect(isCopy(held, { on: "here", path: "/media/drive/sub/next" }, order)).toBe(false)
+    expect(isCopy(held, { on: "here", path: "/media/drive/submarine" }, order)).toBe(true)
+  }
+})
+
 test("folders are among the files or first in every order, and hidden ones are only there when they are wanted", () => {
   const entries = [
     { name: "old", folder: true as const, bytes: 0, changed: 1 },
@@ -74,6 +85,14 @@ test("folders are among the files or first in every order, and hidden ones are o
   expect(names("name", false, true)).toEqual(["old", "src", ".env", "a", "b"])
   expect(names("name", true)).toEqual(["src", "old", "b", "a"])
   expect(names("name", false, false, false)).toEqual(["a", "b", "old", "src"])
+})
+
+test("kinds with the same numeric order share one name order in both directions", () => {
+  const entries = ["z.x2", "c.x02", "a.x2", "b.x02", "g.x3", "f.x3"].map((name) => ({ name, changed: 1, bytes: 0 }))
+  const names = (down: boolean) =>
+    shownOf(entries, { by: "kind", down }, { foldersFirst: true, showsHidden: false }).map((entry) => entry.name)
+  expect(names(false)).toEqual(["a.x2", "b.x02", "c.x02", "z.x2", "f.x3", "g.x3"])
+  expect(names(true)).toEqual(["f.x3", "g.x3", "a.x2", "b.x02", "c.x02", "z.x2"])
 })
 
 test("an order asked for again is turned round, and a kind is what the name ends with", () => {
@@ -93,6 +112,16 @@ test("a folder of several chats is there once, and the home folder is no project
     { on: "a", path: "/p" },
     { on: "b", path: "/p" },
   ])
+})
+
+test("a new directory listing replaces the old sort and other folders keep their order", () => {
+  const sort = orderedBy({ by: "name", down: false }, { showsHidden: false, foldersFirst: true })
+  const file = (name: string) => ({ name, bytes: 1, changed: 1 })
+  const entries = [file("b"), file("a")]
+  const first = sort(entries)
+  expect(sort([file("c"), ...entries]).map((entry) => entry.name)).toEqual(["a", "b", "c"])
+  expect(sort(entries)).toBe(first)
+  expect(entries[0]?.name).toBe("b")
 })
 
 test("a folder opened in place has its files under it, and one in a closed folder does not show", () => {
@@ -118,6 +147,7 @@ test("what is in a chosen folder goes with it, and not once more by itself", () 
 
 test("a new name is free, and letters find what begins with them or comes next", () => {
   expect(freeAmong(["Untitled Folder", "untitled folder 2"], "untitled folder")).toBe("untitled folder 3")
+  expect(typedOf(["z", "src/file02", "file2", "file10"], "e")).toBe("src/file02")
   const names = ["apple", "src/banana", "date"]
   expect(["b", "c", "z"].map((text) => typedOf(names, text))).toEqual(["src/banana", "date", "date"])
 })
@@ -128,6 +158,12 @@ test("a long name under an icon breaks after a word and loses the middle of its 
   expect(shortened("A rather long name.txt", fits)).toEqual(["A rather long", "name.txt"])
   expect(shortened("A rather long file name of it.txt", fits)).toEqual(["A rather long", "file na…it.txt"])
   expect(shortened("onewordwithoutanyspaceinit.png", fits)).toEqual(["onewordwithout", "anyspac…it.png"])
+})
+
+test("a joining sequence can fit even when a shorter prefix was wider", () => {
+  const name = "abc👩‍💻l.txt"
+  const fits = (text: string) => [...text.replace("👩‍💻", "x")].length <= 5 && !text.endsWith("👩")
+  expect(shortened(name, fits)).toEqual(["abc👩‍💻l", ".txt"])
 })
 
 test("the way into a Trash does not say where the system keeps it", () => {

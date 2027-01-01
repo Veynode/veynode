@@ -36,6 +36,7 @@ export function columnName(column: number): string {
 
 /** How many letters wide a text is: Chinese and the like count twice. */
 function lettersOf(text: string): number {
+  if (!/[\u2E80-\uFFFF]/.test(text)) return text.length
   let count = 0
   for (const letter of text) count += letter > "\u2E7F" ? 2 : 1
   return count
@@ -49,16 +50,36 @@ const LOOKED_AT = 200
 
 /** How wide each column is, in letters. One that the file makes too narrow for its numbers is wider: half a number is another. */
 export function widthsOf({ rows, columns, widths, merges }: Sheet): number[] {
-  const across = new Set(merges.filter((one) => one.columns > 1).map((one) => `${one.row}:${one.column}`))
-  return Array.from({ length: columns }, (_, column) => {
+  const across = new Set<number>()
+  for (const merge of merges) if (merge.columns > 1) across.add(merge.row * columns + merge.column)
+  const sizes = Array.from({ length: columns }, (_, column) => {
     const given = widths[column]
-    let most = given === undefined ? NARROWEST : Math.min(Math.max(given, 2), WIDEST * 2)
-    for (let row = 0; row < rows.length; row++) {
-      const cell = rows[row]?.[column]
-      if (!cell || across.has(`${row}:${column}`) || (!cell.isNumber && (given !== undefined || row >= LOOKED_AT)))
-        continue
-      most = Math.max(most, Math.min(lettersOf(cell.text.slice(0, WIDEST)), WIDEST))
-    }
-    return most
+    return given === undefined ? NARROWEST : Math.min(Math.max(given, 2), WIDEST * 2)
   })
+  // Walk populated rows once, including numbers beyond the sample.
+  for (let row = 0; row < rows.length; row++) {
+    const cells = rows[row]
+    if (!cells) continue
+    const end = Math.min(columns, cells.length)
+    for (let column = 0; column < end; column++) {
+      const cell = cells[column]
+      if (!cell || (!cell.isNumber && (row >= LOOKED_AT || widths[column] !== undefined))) continue
+      const most = sizes[column]!
+      if (most >= WIDEST || cell.text.length * 2 <= most || across.has(row * columns + column)) continue
+      sizes[column] = Math.max(most, Math.min(lettersOf(cell.text.slice(0, WIDEST)), WIDEST))
+    }
+  }
+  return sizes
+}
+
+/** A byte per cell only in rows with merges, instead of a string key for every covered cell. */
+export function coveredRows(merges: readonly Merge[], columns: number): Uint8Array[] {
+  const covered: Uint8Array[] = []
+  for (const merge of merges) {
+    for (let row = merge.row; row < merge.row + merge.rows; row++) {
+      const cells = (covered[row] ??= new Uint8Array(columns))
+      cells.fill(1, merge.column, merge.column + merge.columns)
+    }
+  }
+  return covered
 }

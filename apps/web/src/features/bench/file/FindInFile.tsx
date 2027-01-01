@@ -104,10 +104,9 @@ export function FindInFile({
     return () => clearTimeout(timer)
   }, [text])
   const sought = folded(settled)
-  const inLines = useMemo(
-    () => (showsLines ? placesInFile(linesOf(file), sought) : undefined),
-    [showsLines, file, sought],
-  )
+  const searching = showsLines && !!sought
+  const lines = useMemo(() => (searching ? linesOf(file) : []), [searching, file])
+  const inLines = useMemo(() => (showsLines ? placesInFile(lines, sought) : undefined), [showsLines, lines, sought])
   /** How many there are in what is drawn of Markdown. */
   const [drawn, setDrawn] = useState(0)
   const count = inLines?.places.length ?? drawn
@@ -149,7 +148,7 @@ export function FindInFile({
 
   /** At the place it was at, if that is still in view, or else at the start of what the reader sees. */
   const begin = useEffectEvent(() => {
-    if (!area.current) return
+    if (!area.current || inLines?.places.length === 0) return
     const { bottom } = uncovered(area.current)
     const top = topOf(area.current)
     const isSeen = (el: Element | Range) => {
@@ -167,8 +166,7 @@ export function FindInFile({
       }
       const seen = [...area.current.querySelectorAll(LINES)].filter(isSeen)
       const isThere = before && "line" in before && seen.some((row) => lineOf(row) === before.line)
-      if (inLines.places.length > 0)
-        goTo(firstFrom(inLines.places, isThere ? before : { line: seen[0] ? lineOf(seen[0]) : 1, from: 0 }))
+      goTo(firstFrom(inLines.places, isThere ? before : { line: seen[0] ? lineOf(seen[0]) : 1, from: 0 }))
       return
     }
     const ranges = inProse()

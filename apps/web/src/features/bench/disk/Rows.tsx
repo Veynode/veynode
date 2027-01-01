@@ -1,7 +1,7 @@
 import { dayAndTimeOf, fileSticker, Sticker } from "@veynode/ui"
 import { heightSample, type VirtualListHandle } from "@veynode/virtual-list"
 import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react"
-import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useRef } from "react"
+import { type CSSProperties, type ReactNode, type Ref, useImperativeHandle, useMemo, useRef } from "react"
 
 import { MARKS, MarkSign } from "../files/FileRow"
 import type { Mark } from "../files/tree"
@@ -132,24 +132,54 @@ export function DiskRows({
 }) {
   const list = useRef<VirtualListHandle>(null)
   useImperativeHandle(ref, () => ({ scrollTo: (name) => list.current?.scrollTo(name) }), [])
-  const names = new Set(hands.chosen.names)
+  const {
+    selected,
+    naming,
+    marks,
+    ignored,
+    folder: { path },
+  } = hands
+  // Most rows stay as they were while the selection moves through the folder.
+  const rows = useMemo(
+    () =>
+      entries.map((entry) => {
+        const file = childOf(path, entry.name)
+        return {
+          ...entry,
+          id: entry.name,
+          mark: marks.get(file),
+          isIgnored: ignored.has(file),
+          isChosen: false,
+          isAfter: false,
+          isBefore: false,
+          isNaming: false,
+          to: undefined,
+        }
+      }),
+    [entries, path, marks, ignored],
+  )
+  const items = useMemo(
+    () =>
+      rows.map((row, i) => {
+        const isChosen = selected.has(row.name)
+        const isNaming = naming?.name === row.name
+        if (!isChosen && !isNaming) return row
+        return {
+          ...row,
+          isChosen,
+          isAfter: isChosen && i > 0 && selected.has(rows[i - 1]!.name),
+          isBefore: isChosen && i + 1 < rows.length && selected.has(rows[i + 1]!.name),
+          ...(isNaming && { isNaming, to: naming.to }),
+        }
+      }),
+    [rows, selected, naming],
+  )
   return (
     <div data-part="list">
       <KeptList
         ref={list}
         keptAs={hands.keptAs}
-        items={entries.map((entry, i) => ({
-          ...entry,
-          id: entry.name,
-          mark: hands.marks.get(childOf(hands.folder.path, entry.name)),
-          isIgnored: hands.ignored.has(childOf(hands.folder.path, entry.name)),
-          isChosen: names.has(entry.name),
-          ...(names.has(entry.name) && {
-            isAfter: i > 0 && names.has(entries[i - 1]!.name),
-            isBefore: i + 1 < entries.length && names.has(entries[i + 1]!.name),
-          }),
-          ...(hands.naming?.name === entry.name && { isNaming: true, to: hands.naming.to }),
-        }))}
+        items={items}
         samples={samples}
         height={(_row, _width, by) => (isBare ? by.bare : by.row)}
         choice={{
@@ -159,7 +189,7 @@ export function DiskRows({
           optionId: (name) => idOf(hands, name),
         }}
       >
-        {({ mark, isIgnored, isChosen, isAfter = false, isBefore = false, isNaming, to, id: name, ...entry }) => (
+        {({ mark, isIgnored, isChosen, isAfter, isBefore, isNaming, to, id: name, ...entry }) => (
           <Item entry={entry} hands={hands}>
             <Row
               entry={entry}

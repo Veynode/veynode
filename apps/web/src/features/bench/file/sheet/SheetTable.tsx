@@ -1,7 +1,7 @@
 import { useIsMobile } from "@veynode/ui"
-import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { type Cell, columnName, CUT_NOTE, type Merge, type Sheet, widthsOf } from "./sheet"
+import { columnName, coveredRows, CUT_NOTE, type Merge, type Sheet, widthsOf } from "./sheet"
 
 import "./sheet.css"
 
@@ -15,11 +15,13 @@ const BESIDE = 17
 /** So much more than is seen is drawn, for a quick scroll. */
 const AHEAD = 300
 
+type Position = { row: number; column: number }
+
 type Place = {
   /** Down, in rows, and to the right, in columns: they are of another size on a phone. */
   down: number
   right: number
-  pressed: { row: number; column: number } | undefined
+  pressed: Position | undefined
 }
 /** Where each table was left, for as long as this page is there. */
 const left = new Map<string, Place>()
@@ -72,7 +74,8 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
     const before = left.get(keptAs)
     if (!before) return
     const column = Math.min(Math.floor(before.right), columns - 1)
-    const [from = 0, to = from] = starts.slice(column)
+    const from = starts[column] ?? 0
+    const to = starts[column + 1] ?? from
     areaRef.current!.scrollTop = before.down * height
     areaRef.current!.scrollLeft = from + (before.right - column) * (to - from)
     size.current = `${areaRef.current!.clientWidth} ${areaRef.current!.clientHeight}`
@@ -80,8 +83,6 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
   })
   // Before it is seen.
   useLayoutEffect(() => goBack(), [])
-  const note = (now: Partial<Place>) =>
-    left.set(keptAs, { ...(left.get(keptAs) ?? { down: 0, right: 0, pressed }), ...now })
   const noteScroll = () => {
     const { scrollTop, scrollLeft, clientHeight, clientWidth } = areaRef.current!
     // Hidden, it is at its start.
@@ -96,57 +97,43 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
       starts.findLastIndex((start) => start <= scrollLeft),
       0,
     )
-    const [from = 0, to = from] = starts.slice(column)
-    note({ down: scrollTop / height, right: column + (to > from ? (scrollLeft - from) / (to - from) : 0) })
+    const from = starts[column] ?? 0
+    const to = starts[column + 1] ?? from
+    left.set(keptAs, {
+      pressed: left.get(keptAs)?.pressed ?? pressed,
+      down: scrollTop / height,
+      right: column + (to > from ? (scrollLeft - from) / (to - from) : 0),
+    })
   }
-  const press = (cell: { row: number; column: number }) => {
-    setPressed(cell)
-    note({ pressed: cell })
-  }
-  /** The cells that are part of a larger one, which is drawn by itself. */
-  const covered = useMemo(() => {
-    const covered = new Set<string>()
-    for (const merge of merges)
-      for (let row = merge.row; row < merge.row + merge.rows; row++)
-        for (let column = merge.column; column < merge.column + merge.columns; column++) covered.add(`${row}:${column}`)
-    return covered
-  }, [merges])
-
-  const isSeen = (from: number, to: number) => to > part.left && from < part.right
-  const seen = Array.from({ length: columns }, (_, column) => column).filter((column) =>
-    isSeen(starts[column]!, starts[column + 1]!),
+  const press = useCallback(
+    (cell: Position) => {
+      setPressed(cell)
+      left.set(keptAs, { ...(left.get(keptAs) ?? { down: 0, right: 0 }), pressed: cell })
+    },
+    [keptAs],
   )
+  const covered = useMemo(() => coveredRows(merges, columns), [merges, columns])
+  const { left: min, right: max } = part
+  const seen = useMemo(() => {
+    const result: number[] = []
+    for (let column = 0; column < columns && starts[column]! < max; column++)
+      if (starts[column + 1]! > min) result.push(column)
+    return result
+  }, [columns, starts, min, max])
+  const grid = useMemo(() => ({ rows, starts, height, numbers, press }), [rows, starts, height, numbers, press])
   const first = Math.max(Math.floor(part.top / height), frozen)
   const last = Math.min(Math.ceil(part.bottom / height), rows.length)
   const drawn = Array.from({ length: Math.max(last - first, 0) }, (_, at) => first + at)
 
-  const draw = (row: number, column: number, cell: Cell | undefined, top: number, merge?: Merge) => {
-    const isPressed = pressed?.row === row && pressed.column === column
-    return (
-      <div
-        key={`${row}:${column}`}
-        role="gridcell"
-        aria-colindex={column + 1}
-        aria-selected={isPressed}
-        data-slot="sheet-cell"
-        data-number={cell?.isNumber}
-        data-merged={merge && ""}
-        style={{
-          top,
-          left: numbers + starts[column]!,
-          width: starts[column + (merge?.columns ?? 1)]! - starts[column]!,
-          height: height * (merge?.rows ?? 1),
-        }}
-        onClick={() => press({ row, column })}
-      >
-        <span>{cell?.text}</span>
-      </div>
-    )
-  }
-  const drawRow = (row: number, top: number) => (
-    <div key={row} role="row" aria-rowindex={row + 1} data-slot="sheet-row">
-      {seen.map((column) => !covered.has(`${row}:${column}`) && draw(row, column, rows[row]?.[column], top))}
-    </div>
+  const drawRow = (row: number) => (
+    <SheetRow
+      key={row}
+      row={row}
+      grid={grid}
+      seen={seen}
+      covered={covered[row]}
+      pressed={pressed?.row === row ? pressed.column : undefined}
+    />
   )
   /** Those that begin above the view reach into it. */
   const mergesIn = (from: number, to: number, isHead: boolean) =>
@@ -156,9 +143,12 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
           row < frozen === isHead &&
           row < to &&
           row + rows > from &&
-          isSeen(starts[column]!, starts[column + columns]!),
+          starts[column + columns]! > min &&
+          starts[column]! < max,
       )
-      .map((merge) => draw(merge.row, merge.column, rows[merge.row]?.[merge.column], height * (merge.row + 1), merge))
+      .map((merge) =>
+        drawCell(grid, merge.row, merge.column, pressed?.row === merge.row ? pressed.column : undefined, merge),
+      )
   /** Beside the rows, whose numbers a screen reader has from them. */
   const numbersOf = (those: number[]) => (
     <div aria-hidden data-slot="sheet-numbers">
@@ -209,16 +199,71 @@ export function SheetTable({ keptAs, sheet }: { keptAs: string; sheet: Sheet }) 
                 </div>
               ))}
             </div>
-            {Array.from({ length: frozen }, (_, row) => drawRow(row, height * (row + 1)))}
+            {Array.from({ length: frozen }, (_, row) => drawRow(row))}
             {mergesIn(0, frozen, true)}
           </div>
           <div data-slot="sheet-body">
             {numbersOf(drawn)}
-            {drawn.map((row) => drawRow(row, height * (row + 1)))}
+            {drawn.map(drawRow)}
             {mergesIn(first, last, false)}
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+type Grid = {
+  rows: Sheet["rows"]
+  starts: number[]
+  height: number
+  numbers: number
+  press: (cell: Position) => void
+}
+
+type RowProps = {
+  grid: Grid
+  row: number
+  seen: number[]
+  covered: Uint8Array | undefined
+  pressed: number | undefined
+}
+
+const SheetRow = memo(function SheetRow({ grid, row, seen, covered, pressed }: RowProps) {
+  return (
+    <div role="row" aria-rowindex={row + 1} data-slot="sheet-row">
+      {seen.map((column) => !covered?.[column] && drawCell(grid, row, column, pressed))}
+    </div>
+  )
+})
+
+function drawCell(
+  { rows, starts, height, numbers, press }: Grid,
+  row: number,
+  column: number,
+  pressed: number | undefined,
+  merge?: Merge,
+) {
+  const cell = rows[row]?.[column]
+  const isPressed = pressed === column
+  return (
+    <div
+      key={`${row}:${column}`}
+      role="gridcell"
+      aria-colindex={column + 1}
+      aria-selected={isPressed}
+      data-slot="sheet-cell"
+      data-number={cell?.isNumber}
+      data-merged={merge && ""}
+      style={{
+        top: height * (row + 1),
+        left: numbers + starts[column]!,
+        width: starts[column + (merge?.columns ?? 1)]! - starts[column]!,
+        height: height * (merge?.rows ?? 1),
+      }}
+      onClick={() => press({ row, column })}
+    >
+      <span>{cell?.text}</span>
     </div>
   )
 }

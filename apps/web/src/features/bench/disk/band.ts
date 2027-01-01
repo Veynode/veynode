@@ -36,9 +36,13 @@ export type Adds = "only" | "too" | "turn"
 
 /** What is chosen with a band over these. `isUp`: it goes up from where it began. */
 export function chooseIn(before: Chosen, all: string[], hits: number[], adds: Adds, isUp: boolean): Chosen {
-  const inside = new Set(hits.map((i) => all[i]!))
-  const had = new Set(adds === "only" ? [] : before.names)
-  const names = all.filter((name) => (inside.has(name) ? adds !== "turn" || !had.has(name) : had.has(name)))
+  // touched visits each hit once, in display order.
+  let names = hits.map((i) => all[i]!)
+  if (adds !== "only" && before.names.length) {
+    const inside = new Set(names)
+    const had = new Set(before.names)
+    names = all.filter((name) => (inside.has(name) ? adds !== "turn" || !had.has(name) : had.has(name)))
+  }
   if (names.length === 0) return { names }
   const ends = [names[0], names.at(-1)]
   const [from, last] = isUp ? ends.toReversed() : ends
@@ -87,28 +91,45 @@ export function startsBand(event: Press<HTMLElement>): boolean {
   return event.clientX - left < target.clientWidth && event.clientY - top < target.clientHeight
 }
 
-/** From the items that are drawn: how large all of them are, and where the first one is. */
-function gridOf(area: HTMLElement, all: string[], across: number): Grid | undefined {
-  const list = area.querySelector("[data-part=list]")
-  if (!list) return undefined
-  const places = new Map(all.map((name, i) => [name, Math.floor(i / across)]))
-  const drawn = [...list.querySelectorAll<HTMLElement>("[data-name]")].flatMap((item) => {
-    const row = places.get(item.dataset.name!)
-    return row === undefined ? [] : [{ row, box: item.getBoundingClientRect() }]
-  })
-  const [one] = drawn
-  if (!one) return undefined
-  const other = drawn.findLast(({ row }) => row !== one.row)
-  const height = other ? (other.box.top - one.box.top) / (other.row - one.row) : one.box.height
-  const { left, top } = area.getBoundingClientRect()
-  const box = list.getBoundingClientRect()
-  return {
-    count: all.length,
-    across,
-    left: box.left - left + area.scrollLeft,
-    top: one.box.top - one.row * height - top + area.scrollTop,
-    width: box.width / across,
-    height,
+/** The names belong to the gesture. Which rows are drawn can change with every scroll. */
+function gridReader(all: string[], across: number) {
+  let places: Map<string, number> | undefined
+  return (area: HTMLElement): Grid | undefined => {
+    const list = area.querySelector("[data-part=list]")
+    if (!list) return undefined
+    if (!places) {
+      places = new Map()
+      for (let i = 0; i < all.length; i++) places.set(all[i]!, Math.floor(i / across))
+    }
+    const drawn = list.querySelectorAll<HTMLElement>("[data-name]")
+    let one: { row: number; box: DOMRect } | undefined
+    for (const item of drawn) {
+      const row = places.get(item.dataset.name!)
+      if (row !== undefined) {
+        one = { row, box: item.getBoundingClientRect() }
+        break
+      }
+    }
+    if (!one) return undefined
+    let height = one.box.height
+    for (let i = drawn.length - 1; i >= 0; i--) {
+      const item = drawn[i]!
+      const row = places.get(item.dataset.name!)
+      if (row !== undefined && row !== one.row) {
+        height = (item.getBoundingClientRect().top - one.box.top) / (row - one.row)
+        break
+      }
+    }
+    const { left, top } = area.getBoundingClientRect()
+    const box = list.getBoundingClientRect()
+    return {
+      count: all.length,
+      across,
+      left: box.left - left + area.scrollLeft,
+      top: one.box.top - one.row * height - top + area.scrollTop,
+      width: box.width / across,
+      height,
+    }
   }
 }
 
@@ -130,8 +151,9 @@ export function pullBand(event: Press<HTMLElement>, { all, before, across, areaO
   /** Where it began, in px of what scrolls. */
   let begun: Point | undefined
   let band: HTMLElement | undefined
+  const readGrid = gridReader(all, across)
   let frame = 0
-  let said = ""
+  let said: Chosen | undefined
 
   const inside = (area: HTMLElement): Point => {
     const { left, top } = area.getBoundingClientRect()
@@ -153,15 +175,21 @@ export function pullBand(event: Press<HTMLElement>, { all, before, across, areaO
       right: Math.max(begun.x, x),
       bottom: Math.max(begun.y, y),
     }
+    const grid = readGrid(area)
     band.style.transform = `translate(${box.left}px, ${box.top}px)`
     band.style.width = `${box.right - box.left}px`
     band.style.height = `${box.bottom - box.top}px`
-    const grid = gridOf(area, all, across)
     if (!grid) return
     const next = chooseIn(before, all, touched(grid, box), adds, y < begun.y)
-    const says = JSON.stringify(next)
-    if (says === said) return
-    said = says
+    const prior = said?.names
+    if (
+      prior &&
+      next.last === said?.last &&
+      next.names.length === prior.length &&
+      next.names.every((name, i) => name === prior[i])
+    )
+      return
+    said = next
     onChoose(next)
   }
   const move = (e: PointerEvent) => {
@@ -219,6 +247,7 @@ export function sweepOver(
   const from = all.indexOf(name)
   if (from < 0 || button !== 0 || (pointerType !== "mouse" && before.names.length === 0)) return
   const at: Point = { x: clientX, y: clientY }
+  const readGrid = gridReader(all, across)
   let frame = 0
   let reached = -1
 
@@ -227,7 +256,7 @@ export function sweepOver(
     const area = areaOf()
     if (!area) return
     scrollNear(area, at.y)
-    const grid = gridOf(area, all, across)
+    const grid = readGrid(area)
     if (!grid) return
     const { left, top } = area.getBoundingClientRect()
     const to = nearest(grid, { x: at.x - left + area.scrollLeft, y: at.y - top + area.scrollTop })

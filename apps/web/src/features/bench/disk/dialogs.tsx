@@ -19,7 +19,7 @@ import {
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { getDefaultStore } from "jotai"
-import { Fragment, type ReactNode, useState } from "react"
+import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
 
 import { nodes, useAnySession, useNodes } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
@@ -29,7 +29,7 @@ import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { RenameForm } from "../../../shell/RenameForm"
 import { useFocusesUnasked } from "../../../shell/keys-free"
 import { tell } from "../../../shell/tell"
-import { useRowChoice } from "../../../shell/use-row-choice"
+import { useRowAction, useRowChoice } from "../../../shell/use-row-choice"
 import { useSettled } from "../../../shell/use-settled"
 import { openListAt } from "../left"
 import { homely } from "../../../shell/homely"
@@ -391,6 +391,67 @@ const foundSamples = {
   last: foundSample("last"),
 }
 
+function useFoundRows(
+  { path: pathHere, on }: Spot,
+  own: Place,
+  cwd: string | undefined,
+  ofChat: string[] | undefined,
+  others: FoundFile[],
+) {
+  return useMemo(() => {
+    const prefix = childOf(pathHere, "")
+    const { near, far } = byNearness(
+      [
+        ...(ofChat ?? []).map((name): FoundFile => {
+          const path = childOf(cwd!, name)
+          return { id: `${placeKey(own)} ${path}`, place: own, path, folder: false }
+        }),
+        ...others,
+      ],
+      ({ place, path }) => placeKey(place) === on && path.startsWith(prefix),
+    )
+    const rowsOf = (files: FoundFile[], head: string, isLater: boolean) =>
+      files.map((one, i, { length }) => ({
+        ...one,
+        part: partOf(i, length),
+        ...(i === 0 && { head: isLater ? ("head" as const) : ("firstHead" as const), title: head }),
+      }))
+    const found = [
+      ...rowsOf(near, `In ${nameOf(pathHere) || "/"}`, false),
+      ...rowsOf(far, "Elsewhere", near.length > 0),
+    ]
+    return { found, ids: found.map(({ id }) => id) }
+  }, [ofChat, others, own, cwd, pathHere, on])
+}
+
+const FoundRow = memo(function FoundRow({
+  row,
+  chosen,
+  point,
+  go,
+}: {
+  row: ReturnType<typeof useFoundRows>["found"][number]
+  chosen: boolean
+  point: ReturnType<typeof useRowChoice>["point"]
+  go: (file: FoundFile) => void
+}) {
+  return (
+    <>
+      {row.head && <GroupHead isLater={row.head === "head"}>{row.title}</GroupHead>}
+      <ActionsRow part={row.part}>
+        <Action
+          icon={<Sticker kind={row.folder ? "folder" : fileSticker(nameOf(row.path))} size="row" />}
+          name={nameOf(row.path)}
+          detail={`${row.place.name} · ${splitPath(homely(row.path))[1] || "/"}`}
+          isAt={chosen}
+          onPointerMove={point(row.id)}
+          onClick={() => go(row)}
+        />
+      </ActionsRow>
+    </>
+  )
+})
+
 /** Looks for a name in the folder the tab is at, and on all computers at once. What is found is shown in its folder, in the tab this came from. */
 export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
   const { places } = useNodes()
@@ -410,28 +471,12 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
     enabled: chat !== undefined && isBeside && wanted !== "",
     placeholderData: keepPreviousData,
   })
-  const ofChat = wanted === "" ? [] : (inChat.data?.paths ?? [])
+  const ofChat = wanted === "" ? undefined : inChat.data?.paths
   const isLooking = isElsewhere || inChat.isFetching || wanted !== typed
-  const { near, far } = byNearness(
-    [
-      ...ofChat.map((name): FoundFile => {
-        const path = childOf(chat!.cwd, name)
-        return { id: `${placeKey(own)} ${path}`, place: own, path, folder: false }
-      }),
-      ...others,
-    ],
-    ({ place, path }) => placeKey(place) === spot.on && path.startsWith(childOf(spot.path, "")),
-  )
+  const { found, ids } = useFoundRows(spot, own, chat?.cwd, ofChat, others)
   const going = useMutation({ ...nodeMutation("bench/go", own.node), onSuccess: close, onError: tell })
   const [, choose] = useChosen(tab, "")
-  const rowsOf = (files: FoundFile[], head: string, isLater: boolean) =>
-    files.map((one, i, { length }) => ({
-      ...one,
-      part: partOf(i, length),
-      ...(i === 0 && { head: isLater ? ("head" as const) : ("firstHead" as const), title: head }),
-    }))
-  const found = [...rowsOf(near, `In ${nameOf(spot.path) || "/"}`, false), ...rowsOf(far, "Elsewhere", near.length > 0)]
-  const go = (place: Place, path: string, isFolder: boolean) => {
+  const go = useRowAction(({ place, path, folder: isFolder }: FoundFile) => {
     const folder = isFolder ? path : (parentOf(path) ?? path)
     const name = nameOf(path)
     if (!isFolder) {
@@ -439,17 +484,13 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
       openListAt(listOf(tab, placeKey(place), folder), name)
     }
     going.mutate({ sessionId, tabId, path: folder, ...(place !== own && { of: place.device }) })
-  }
-  const { field, forget, chosen, point, list } = useRowChoice(
-    "Found",
-    found.map(({ id }) => id),
-    (id) => {
-      const one = found.find((row) => row.id === id)
-      // What was found for the words before is still there for a moment.
-      const path = folded(one?.path ?? "")
-      if (one && wordsIn(folded(typed)).every((word) => path.includes(word))) go(one.place, one.path, one.folder)
-    },
-  )
+  })
+  const { field, forget, chosen, point, list } = useRowChoice("Found", ids, (id) => {
+    const one = found.find((row) => row.id === id)
+    // What was found for the words before is still there for a moment.
+    const path = folded(one?.path ?? "")
+    if (one && wordsIn(folded(typed)).every((word) => path.includes(word))) go(one)
+  })
   return (
     // One box, or the title would take the height that is for the list.
     <div className="flex min-h-0 flex-col gap-6">
@@ -473,25 +514,11 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
         {wanted !== "" && found.length > 0 ? (
           <VirtualList
             {...list}
-            items={found.map((row) => ({ ...row, isAt: row.id === chosen }))}
+            items={found}
             samples={foundSamples}
             height={(row, _width, by) => by[row.part] + (row.head ? by[row.head] : 0)}
           >
-            {(row) => (
-              <>
-                {row.head && <GroupHead isLater={row.head === "head"}>{row.title}</GroupHead>}
-                <ActionsRow part={row.part}>
-                  <Action
-                    icon={<Sticker kind={row.folder ? "folder" : fileSticker(nameOf(row.path))} size="row" />}
-                    name={nameOf(row.path)}
-                    detail={`${row.place.name} · ${splitPath(homely(row.path))[1] || "/"}`}
-                    isAt={row.isAt}
-                    onPointerMove={point(row.id)}
-                    onClick={() => go(row.place, row.path, row.folder)}
-                  />
-                </ActionsRow>
-              </>
-            )}
+            {(row) => <FoundRow row={row} chosen={row.id === chosen} point={point} go={go} />}
           </VirtualList>
         ) : (
           <p className="pt-8 pb-1 text-center text-sm text-muted-foreground">

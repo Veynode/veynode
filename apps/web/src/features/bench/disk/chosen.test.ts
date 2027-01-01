@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { choose, NOTHING, step, stepRow, stillThere } from "./chosen"
+import { choose, NOTHING, selectionOf, step, stepRow, stillThere } from "./chosen"
 
 const all = ["a", "b", "c", "d", "e"]
 
@@ -35,4 +35,19 @@ test("up and down go by a whole row of icons, and stay where there is none", () 
   expect(stepRow(at("c"), all, 1, 3, "only")).toEqual(at("c"))
   expect(stepRow(at("b"), all, -1, 3, "only")).toEqual(at("b"))
   expect(stepRow({ names: [] }, all, 1, 3, "only").last).toBe("a")
+})
+
+test("selection follows display order and counts each file once while the folder reloads", () => {
+  const files = [
+    { name: "a", bytes: 3, changed: 1 },
+    { name: "b", bytes: 7, changed: 2 },
+  ]
+  const picked = selectionOf(files, ["b", "a", "b"])
+  expect(picked.several).toEqual(["a", "b"])
+  expect(picked.weight).toBe(10)
+  expect(picked.allFiles).toBe(true)
+  expect(selectionOf(files, ["a", "gone"]).allFiles).toBe(false)
+  expect(selectionOf([...files, { name: "dir", folder: true, bytes: 0, changed: 2 }], ["a", "dir"]).allFiles).toBe(
+    false,
+  )
 })

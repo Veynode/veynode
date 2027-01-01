@@ -16,7 +16,7 @@ export function treeOf(entries: Packed[]): Node {
     for (const [i, name] of parts.entries()) {
       at.inside ??= new Map()
       let next = at.inside.get(name)
-      if (!next) at.inside.set(name, (next = { name, path: parts.slice(0, i + 1).join("/"), bytes: 0 }))
+      if (!next) at.inside.set(name, (next = { name, path: at.path ? at.path + "/" + name : name, bytes: 0 }))
       next.bytes += bytes
       if (isFolder || i < parts.length - 1) next.inside ??= new Map()
       at = next
@@ -32,24 +32,30 @@ const FEW = 60
 export function openAtFirst(root: Node, count: number): ReadonlySet<string> {
   const open = new Set<string>()
   const add = ({ inside }: Node) => {
-    const folders = [...(inside?.values() ?? [])].filter((one) => one.inside)
-    for (const folder of folders)
-      if (count <= FEW || inside!.size === 1) {
-        open.add(folder.path)
-        add(folder)
-      }
+    if (!inside || (count > FEW && inside.size !== 1)) return
+    for (const folder of inside.values()) {
+      if (!folder.inside) continue
+      open.add(folder.path)
+      add(folder)
+    }
   }
   add(root)
   return open
 }
 
+// A new archive builds a new tree. Only order folders when they are first shown.
+const ordered = new WeakMap<Map<string, Node>, Node[]>()
+
 /** The rows that are seen, folders first. */
 export function rowsOf(root: Node, open: ReadonlySet<string>): Row[] {
   const rows: Row[] = []
   const add = ({ inside }: Node, depth: number) => {
-    const all = [...(inside?.values() ?? [])].toSorted(
-      (a, b) => Number(!a.inside) - Number(!b.inside) || compare(a.name, b.name),
-    )
+    if (!inside) return
+    let all = ordered.get(inside)
+    if (!all) {
+      all = [...inside.values()].sort((a, b) => Number(!a.inside) - Number(!b.inside) || compare(a.name, b.name))
+      ordered.set(inside, all)
+    }
     for (const one of all) {
       const isOpen = open.has(one.path)
       rows.push({

@@ -173,7 +173,20 @@ type Keys = { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boo
 const howBy = ({ altKey, ctrlKey, metaKey, shiftKey }: Keys): How =>
   (isMac() ? altKey : ctrlKey) ? { copies: true } : (isMac() ? metaKey : shiftKey) ? { moves: true } : {}
 
-const same = (a: Over | undefined, b: Over | undefined) => JSON.stringify(a) === JSON.stringify(b)
+function same(a: Over | undefined, b: Over | undefined): boolean {
+  if (!a || !b) return a === b
+  return (
+    a.key === b.key &&
+    a.look === b.look &&
+    a.says === b.says &&
+    a.can === b.can &&
+    a.isDrawn === b.isDrawn &&
+    a.box.left === b.box.left &&
+    a.box.top === b.box.top &&
+    a.box.width === b.box.width &&
+    a.box.height === b.box.height
+  )
+}
 
 /** The click that follows a drag is none. */
 export function hushClick(): void {

@@ -17,11 +17,13 @@ export function DiskGallery({
   ref,
   place,
   entries,
+  picked,
   hands,
 }: {
   ref: Ref<ViewHandle>
   place: Place
   entries: DiskEntry[]
+  picked: DiskEntry[]
   hands: Hands
 }) {
   const strip = useRef<HTMLDivElement>(null)
@@ -66,7 +68,7 @@ export function DiskGallery({
   return (
     <div data-part="gallery">
       {chosen.names.length > 1 ? (
-        <Several entries={entries.filter(({ name }) => chosen.names.includes(name))} />
+        <Several entries={picked} />
       ) : (
         <>
           <Preview key={large.name} place={place} path={pathOf(large)} entry={large} />
@@ -89,7 +91,7 @@ export function DiskGallery({
           {entries.slice(seen.from, seen.to).map((entry, i) => (
             <div key={entry.name} data-part="still" style={{ left: (seen.from + i) * WIDE }}>
               <Item entry={entry} hands={hands} isOption>
-                <div data-part="cell" data-chosen={chosen.names.includes(entry.name) ? "" : undefined}>
+                <div data-part="cell" data-chosen={hands.selected.has(entry.name) ? "" : undefined}>
                   <Thumb place={place} path={pathOf(entry)} entry={entry} size={40} />
                 </div>
               </Item>

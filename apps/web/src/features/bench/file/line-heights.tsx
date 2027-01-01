@@ -25,9 +25,9 @@ export function lineHeight(
   _width: number,
   by: Readings<ReturnType<typeof lineSamples>>,
 ): number | undefined {
-  const long = text.replaceAll("\t", "    ")
-  const isPlain = /^[ -~]*$/.test(long) && long.length * by.text.letter < by.text.room
-  return isPlain ? by.row : undefined
+  if (text.length * by.text.letter >= by.text.room || !/^[ -~\t]*$/.test(text)) return
+  if (text.includes("\t") && text.replaceAll("\t", "    ").length * by.text.letter >= by.text.room) return
+  return by.row
 }
 /** In px, until it is known. */
 export const LINE = 20

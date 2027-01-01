@@ -29,11 +29,16 @@ export const homeOf = ({ view }: Place): string | undefined => view.global?.sess
 
 const OF_DISK = /^[a-z]:$/i
 
-export const nameOf = (path: string): string => path.replace(/\/+$/, "").split("/").at(-1) || path
+const withoutSlash = (path: string) => (path.endsWith("/") ? path.replace(/\/+$/, "") : path)
+
+export function nameOf(path: string): string {
+  const bare = withoutSlash(path)
+  return bare.slice(bare.lastIndexOf("/") + 1) || path
+}
 
 /** Undefined: there is nothing above it. */
 export function parentOf(path: string): string | undefined {
-  const bare = path.replace(/\/+$/, "")
+  const bare = withoutSlash(path)
   const cut = bare.lastIndexOf("/")
   if (cut < 0) return undefined
   const up = bare.slice(0, cut)
@@ -43,7 +48,8 @@ export function parentOf(path: string): string | undefined {
 export const childOf = (folder: string, name: string): string =>
   folder.endsWith("/") ? folder + name : `${folder}/${name}`
 
-const isIn = (path: string, folder: string) => path === folder || path.startsWith(childOf(folder, ""))
+const isIn = (path: string, folder: string) =>
+  path === folder || (path.startsWith(folder) && (folder.endsWith("/") || path[folder.length] === "/"))
 
 /** The way to a folder: from the home folder, which is called as its computer, or from the root on. */
 /** Whether this is the folder of a Trash, of a Mac or of Linux. */
@@ -69,8 +75,11 @@ export const goesTo = ({ from, paths, copies }: Held, { on, path }: Spot): boole
   from !== on || (!paths.some((one) => isIn(path, one)) && (copies || paths.some((one) => parentOf(one) !== path)))
 
 /** Which of these a path is on. Undefined: the one that the system is on. */
-const diskAt = (path: string, disks: readonly string[]): string | undefined =>
-  disks.filter((disk) => isIn(path, disk)).toSorted((a, b) => b.length - a.length)[0]
+function diskAt(path: string, disks: readonly string[]): string | undefined {
+  let found: string | undefined
+  for (const disk of disks) if ((found === undefined || disk.length > found.length) && isIn(path, disk)) found = disk
+  return found
+}
 
 /**
  * Whether they are copied there. On their own disk they move, and to another one a copy is made, as in the Finder and the
@@ -78,7 +87,9 @@ const diskAt = (path: string, disks: readonly string[]): string | undefined =>
  */
 export const isCopy = (held: Held, to: Spot, disks: readonly string[]): boolean => {
   if (held.from !== to.on || held.copies) return true
-  return !held.moves && held.paths.some((path) => diskAt(path, disks) !== diskAt(to.path, disks))
+  if (held.moves || disks.length === 0) return false
+  const destination = diskAt(to.path, disks)
+  return held.paths.some((path) => diskAt(path, disks) !== destination)
 }
 
 export const thingsOf = (paths: string[]): string => (paths.length === 1 ? nameOf(paths[0]!) : `${paths.length} items`)
@@ -135,12 +146,29 @@ function withoutMiddle(text: string, fits: (text: string) => boolean): string {
 /** A name in two lines at most, broken after a word. What does not fit is taken out of the middle of the second. */
 export function shortened(name: string, fits: (text: string) => boolean): string[] {
   if (fits(name)) return [name]
-  const letters = [...name]
-  let cut = letters.length - 1
-  while (cut > 1 && !fits(letters.slice(0, cut).join(""))) cut--
-  const line = letters.slice(0, cut + 1).join("")
+  // Plain letters and ideographs grow from left to right. Joining scripts, combining
+  // marks and emoji sequences can narrow a prefix, so keep checking those from the end.
+  let prefix: string
+  let line: string
+  if (name.length > 1 && /^[ -~\u4e00-\u9fff]+$/.test(name)) {
+    let cut = 1
+    let end = name.length
+    while (cut + 1 < end) {
+      const mid = Math.floor((cut + end) / 2)
+      if (fits(name.slice(0, mid))) cut = mid
+      else end = mid
+    }
+    prefix = name.slice(0, cut)
+    line = name.slice(0, cut + 1)
+  } else {
+    const letters = [...name]
+    let cut = letters.length - 1
+    while (cut > 1 && !fits(letters.slice(0, cut).join(""))) cut--
+    prefix = letters.slice(0, cut).join("")
+    line = letters.slice(0, cut + 1).join("")
+  }
   const word = Math.max(line.lastIndexOf(" "), line.slice(0, -1).lastIndexOf("-") + 1)
-  const first = word > 0 ? name.slice(0, word) : letters.slice(0, cut).join("")
+  const first = word > 0 ? name.slice(0, word) : prefix
   return [first, withoutMiddle(name.slice(first.length).trimStart(), fits)]
 }
 
@@ -170,6 +198,47 @@ export function orderOf(saved: unknown): Order {
 
 const { compare: compareNames } = new Intl.Collator("en", { numeric: true })
 
+/** Order the kinds once, then sort names only within each kind. */
+function byKind(entries: DiskEntry[], foldersFirst: boolean, down: boolean): DiskEntry[] {
+  const labels = entries.map(kindOf)
+  const kinds = new Set(labels)
+  const compare = (a: string, b: string) => (down ? compareNames(b, a) : compareNames(a, b))
+  // With fewer than two files per kind on average, sorting directly costs less than grouping.
+  if (kinds.size * 2 > entries.length) {
+    return entries
+      .map((_, i) => i)
+      .sort(
+        (a, b) =>
+          (foldersFirst && Number(entries[b]!.folder ?? 0) - Number(entries[a]!.folder ?? 0)) ||
+          compare(labels[a]!, labels[b]!) ||
+          compareNames(entries[a]!.name, entries[b]!.name),
+      )
+      .map((i) => entries[i]!)
+  }
+
+  const folders: DiskEntry[] = []
+  const groups: DiskEntry[][] = foldersFirst ? [folders] : []
+  const groupOf = new Map<string, DiskEntry[]>()
+  const order = [...kinds].sort(compare)
+  // Numeric collation can tie different labels, like X2 and X02. Their names go together.
+  for (let i = 0; i < order.length; i++) {
+    const kind = order[i]!
+    if (i === 0 || compareNames(order[i - 1]!, kind) !== 0) groups.push([])
+    groupOf.set(kind, groups.at(-1)!)
+  }
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!
+    const group = foldersFirst && entry.folder ? folders : groupOf.get(labels[i]!)!
+    group.push(entry)
+  }
+  const sorted: DiskEntry[] = []
+  for (const group of groups) {
+    group.sort((a, b) => compareNames(a.name, b.name))
+    for (const entry of group) sorted.push(entry)
+  }
+  return sorted
+}
+
 /** As they are shown. Without `foldersFirst` folders are among the files, as in the Finder. */
 export function shownOf(
   entries: DiskEntry[],
@@ -177,10 +246,11 @@ export function shownOf(
   { showsHidden, foldersFirst }: { showsHidden: boolean; foldersFirst: boolean },
 ): DiskEntry[] {
   const seen = showsHidden ? entries : entries.filter(({ hidden }) => !hidden)
+  if (by === "kind") return byKind(seen, foldersFirst, down)
   const compare = (a: DiskEntry, b: DiskEntry): number => {
     if (by === "changed") return a.changed - b.changed
     if (by === "size") return a.bytes - b.bytes
-    return by === "kind" ? compareNames(kindOf(a), kindOf(b)) : 0
+    return 0
   }
   return seen.toSorted(
     (a, b) =>
@@ -191,19 +261,37 @@ export function shownOf(
   )
 }
 
+/** Opening a child leaves the query results of the other folders in the same order. */
+export function orderedBy(order: Order, options: { showsHidden: boolean; foldersFirst: boolean }) {
+  const sorted = new WeakMap<DiskEntry[], DiskEntry[]>()
+  return (entries: DiskEntry[]) => {
+    let rows = sorted.get(entries)
+    if (!rows) {
+      rows = shownOf(entries, order, options)
+      sorted.set(entries, rows)
+    }
+    return rows
+  }
+}
+
 /** One in a list whose folders can be opened in place: `name` is the way from the folder that is shown. */
 export type Row = DiskEntry & { depth?: number | undefined; isOpen?: true | undefined }
 
 /** The folder with what is in those of it that are opened in place. `within`: undefined for one that is not. */
-export function rowsOf(folder: string, within: (folder: string) => DiskEntry[] | undefined, before = "", depth = 0) {
+export function rowsOf(folder: string, within: (folder: string) => DiskEntry[] | undefined) {
   const rows: Row[] = []
-  for (const entry of within(folder) ?? []) {
-    const path = childOf(folder, entry.name)
-    const isOpen = entry.folder === true && within(path) !== undefined
-    const name = before + entry.name
-    rows.push({ ...entry, name, ...(depth > 0 && { depth }), ...(isOpen && { isOpen: true as const }) })
-    if (isOpen) rows.push(...rowsOf(path, within, `${name}/`, depth + 1))
+  const add = (parent: string, entries: DiskEntry[], before: string, depth: number) => {
+    for (const entry of entries) {
+      const path = entry.folder ? childOf(parent, entry.name) : undefined
+      const inside = path === undefined ? undefined : within(path)
+      const row: Row = depth ? { ...entry, name: before + entry.name, depth } : entry
+      if (inside && path !== undefined) {
+        rows.push({ ...row, isOpen: true })
+        add(path, inside, row.name + "/", depth + 1)
+      } else rows.push(row)
+    }
   }
+  add(folder, within(folder) ?? [], "", 0)
   return rows
 }
 
@@ -228,8 +316,16 @@ export function freeAmong(names: string[], wanted: string): string {
 export function typedOf(names: string[], text: string): string | undefined {
   const begins = names.find((name) => nameOf(name).toLowerCase().startsWith(text))
   if (begins !== undefined) return begins
-  const after = names.filter((name) => compareNames(nameOf(name), text) > 0)
-  return after.toSorted((a, b) => compareNames(nameOf(a), nameOf(b)))[0] ?? names.at(-1)
+  let next: string | undefined
+  let best: string | undefined
+  for (const path of names) {
+    const name = nameOf(path)
+    if (compareNames(name, text) > 0 && (best === undefined || compareNames(name, best) < 0)) {
+      next = path
+      best = name
+    }
+  }
+  return next ?? names.at(-1)
 }
 
 /** The folders chats were in last, on any computer, each once. */

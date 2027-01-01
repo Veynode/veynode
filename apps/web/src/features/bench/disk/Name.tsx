@@ -1,3 +1,5 @@
+import { memo } from "react"
+
 import { nameOf, shortened } from "./where"
 
 /** So many letters at the end are always seen. */
@@ -31,6 +33,6 @@ function widthOf(text: string): number {
 }
 
 /** Under an icon, in two lines at most. `room`: how wide they may be, in px. */
-export const NameInTwo = ({ name, room }: { name: string; room: number }) => (
+export const NameInTwo = memo(({ name, room }: { name: string; room: number }) => (
   <span>{shortened(name, (text) => widthOf(text) <= room).join("\n")}</span>
-)
+))

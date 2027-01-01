@@ -2,7 +2,7 @@ import { Button } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 import { MinusIcon, PlusIcon } from "lucide-react"
 import { type PDFDocumentProxy, TextLayer } from "pdfjs-dist/legacy/build/pdf.mjs"
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
 import type { Source } from "../../../../data/media"
 import { openPdf, whyNot } from "./pdf"
@@ -92,17 +92,23 @@ function Pages({ pdf, first, keptAs }: { pdf: PDFDocumentProxy; first: number; k
     const { middle = 0.5 } = left.get(keptAs) ?? {}
     area.current!.scrollLeft = middle * wide - area.current!.clientWidth / 2
   }, [wide, room, keptAs])
-  const pages = Array.from({ length: pdf.numPages }, (_, i) => ({
-    id: i + 1,
-    width,
-    height: Math.round(width * (shapes.get(i + 1) ?? first)),
-  }))
+  // Moving the page counter must not rebuild the whole document.
+  const pages = useMemo(
+    () =>
+      Array.from({ length: width > 0 ? pdf.numPages : 0 }, (_, i) => ({
+        id: i + 1,
+        width,
+        height: Math.round(width * (shapes.get(i + 1) ?? first)),
+      })),
+    [pdf.numPages, width, shapes, first],
+  )
   const see = () => {
     const { top, height } = area.current!.getBoundingClientRect()
-    const seen = [...area.current!.querySelectorAll<HTMLElement>("[data-page]")].filter(
-      (page) => page.getBoundingClientRect().top <= top + height / 2,
-    )
-    const last = Math.max(1, ...seen.map((page) => Number(page.dataset.page)))
+    const middle = top + height / 2
+    let last = 1
+    for (const page of area.current!.querySelectorAll<HTMLElement>("[data-page]")) {
+      if (page.getBoundingClientRect().top <= middle) last = Math.max(last, Number(page.dataset.page))
+    }
     setAt(last)
     const { scrollLeft, clientWidth, scrollWidth } = area.current!
     // In a wider view the browser may have moved it.
@@ -205,19 +211,24 @@ function Page({ pdf, no, width, height, onShape }: PageProps) {
       const canvas = document.createElement("canvas")
       canvas.width = Math.floor(viewport.width * sharp)
       canvas.height = Math.floor(viewport.height * sharp)
-      const drawing = page.render({ canvas, viewport, transform: [sharp, 0, 0, sharp, 0, 0] })
-      const text = document.createElement("div")
-      text.dataset.part = "text"
-      text.style.setProperty("--total-scale-factor", String(viewport.scale))
-      const words = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport })
-      stop = () => {
-        drawing.cancel()
-        words.cancel()
+      try {
+        const drawing = page.render({ canvas, viewport, transform: [sharp, 0, 0, sharp, 0, 0] })
+        stop = () => drawing.cancel()
+        await drawing.promise
+        if (isOver) return
+        // Only open the text stream once the layer can consume and cancel it.
+        const text = document.createElement("div")
+        text.dataset.part = "text"
+        text.style.setProperty("--total-scale-factor", String(viewport.scale))
+        const words = new TextLayer({ textContentSource: page.streamTextContent(), container: text, viewport })
+        stop = () => words.cancel()
+        // In another size the one before is there until now.
+        show(paper.current!, canvas, text)
+        await words.render()
+      } finally {
+        // An interrupted draw never reached show(), so the next page cannot release it.
+        if (!canvas.parentNode) canvas.width = canvas.height = 0
       }
-      await drawing.promise
-      // In another size the one before is there until now.
-      if (!isOver) show(paper.current!, canvas, text)
-      await words.render()
     }
     // What did not come of the file is told by who reads it. A page that cannot be drawn stays white.
     draw().catch(() => {})

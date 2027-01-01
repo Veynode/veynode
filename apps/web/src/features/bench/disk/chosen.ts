@@ -1,3 +1,4 @@
+import type { DiskEntry } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtom } from "jotai"
 import { useCallback, useMemo } from "react"
 
@@ -84,4 +85,16 @@ export function useChosen(tab: string, folder: string): [Chosen, (to: Chosen, in
 export function seek(tab: string, folder: string, names: string[]): void {
   const chosen: Chosen = { names, last: names.at(-1), from: names[0], isSought: true }
   getDefaultStore().set(chosenAtom, (all) => new Map(all).set(tab, { folder, chosen }))
+}
+
+/** Display order is the folder's. The order in which the files were picked stays in Chosen. */
+export function selectionOf(entries: DiskEntry[], names: string[]) {
+  const selected = new Set(names)
+  const only = names.length === 1 ? entries.find((entry) => entry.name === names[0]) : undefined
+  const items = names.length > 1 ? entries.filter(({ name }) => selected.has(name)) : only ? [only] : []
+  const several = names.length > 1 ? items.map(({ name }) => name) : []
+  // A selection can outlive the folder data while it reloads.
+  const allFiles = selected.size > 0 && items.length === selected.size && items.every((entry) => !entry.folder)
+  const weight = items.reduce((sum, entry) => sum + entry.bytes, 0)
+  return { selected, items, only, several, allFiles, weight }
 }

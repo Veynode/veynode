@@ -16,6 +16,7 @@ export type Hands = {
   keptAs: string
   folder: Spot
   chosen: Chosen
+  selected: ReadonlySet<string>
   /** How its files are against the last commit, by their paths. */
   marks: ReadonlyMap<string, Mark>
   /** What Git does not keep, by its path. */
@@ -73,7 +74,7 @@ export function Item({
   const wasPicked = useRef(false)
   return (
     <div
-      {...(isOption && { id: idOf(hands, name), role: "option", "aria-selected": chosen.names.includes(name) })}
+      {...(isOption && { id: idOf(hands, name), role: "option", "aria-selected": hands.selected.has(name) })}
       data-name={name}
       data-in={folder.path}
       title={name}

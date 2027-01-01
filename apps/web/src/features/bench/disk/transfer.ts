@@ -558,9 +558,10 @@ export async function dragOut({ from, paths }: Held, folders: string[]): Promise
   // A Mac draws them under the pointer. It has its own of the files that are on it already.
   const late = new Promise<never[]>((resolve) => setTimeout(resolve, PICTURES_MS, []))
   const pictures = isMac() ? await Promise.race([picturesOf({ from, paths }), late]) : []
+  const directories = new Set(folders)
   const names = paths.map((path, i) => ({
     name: nameOf(path),
-    ...(folders.includes(path) && { folder: true as const }),
+    ...(directories.has(path) && { folder: true as const }),
     ...(pictures[i] && { picture: pictures[i].data }),
   }))
   const copy = { id, from: source.device!, paths }
@@ -610,14 +611,14 @@ export function saysOfChat(
   return { says: `Give to ${name}`, can: true }
 }
 const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session | undefined =>
-  [...sessions, ...sides].find(({ id }) => id === chat)
+  sessions.find(({ id }) => id === chat) ?? sides.find(({ id }) => id === chat)
 
 /** They go along with the next words of a chat. From another computer they are copied to its own first. */
 export function give({ from: key, paths }: Held, chat: string): void {
   const [from, there] = [placeOf(key), nodes.of(chat)]
   if (!from) return
   const into = writingInOf(chat)
-  if (from === there) return paths.forEach((path) => unsent.addFile(into, path))
+  if (from === there) return unsent.addFiles(into, paths)
   const why = whyNot(from, there)
   if (why !== undefined || from.device === undefined) return tell(new Error(why))
   const { node } = there

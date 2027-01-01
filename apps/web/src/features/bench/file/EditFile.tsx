@@ -12,6 +12,7 @@ export const prepareToWrite = () => {
 }
 
 import { areKeysComing, useFocusesUnasked } from "../../../shell/keys-free"
+import { startOfLine } from "./places"
 
 type EditFileProps = {
   path: string
@@ -56,7 +57,7 @@ export function EditFile({ path, text, area, list, field, lines, placeNow, onPla
   // With a finger the person first taps where they want to write.
   const begin = () => {
     if (!focuses || !field.current || areKeysComing()) return
-    const at = place ? text.split("\n", Number(place.key) - 1).join("\n").length + (Number(place.key) > 1 ? 1 : 0) : 0
+    const at = place ? startOfLine(text, Number(place.key)) : 0
     field.current.focus({ preventScroll: true })
     field.current.setSelectionRange(at, at)
   }

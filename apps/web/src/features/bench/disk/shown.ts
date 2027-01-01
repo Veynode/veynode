@@ -7,7 +7,7 @@ import { useFollowed } from "../queries"
 import { diskQuery } from "./queries"
 import { layoutAtom } from "./layout"
 import { DiskTabContext } from "./OpenPicture"
-import { parentOf, rowsOf, shownOf } from "./where"
+import { orderedBy, parentOf, rowsOf } from "./where"
 
 /** How a tab shows its files: the one this is in, unless it is named. */
 export function useLayout(tab?: string) {
@@ -42,13 +42,14 @@ export function useListed(place: Place, path: string, tab?: string, news?: Retur
     queries: open.map((one) => ({ ...diskQuery(place, one), ...news })),
     combine: (all) => all.map((one) => one.data),
   })
+  const sort = useMemo(() => orderedBy(order, { showsHidden, foldersFirst }), [order, showsHidden, foldersFirst])
   const entries = useMemo(() => {
     const all = new Map([[path, data], ...open.map((one, i) => [one, inside[i]] as const)])
     return rowsOf(path, (folder) => {
       const listed = all.get(folder)
-      return listed && shownOf(listed.entries, order, { showsHidden, foldersFirst })
+      return listed && sort(listed.entries)
     })
-  }, [path, data, open, inside, order, showsHidden, foldersFirst])
+  }, [path, data, open, inside, sort])
   const names = useMemo(() => entries.map(({ name }) => name), [entries])
   return { data, error, entries, names }
 }

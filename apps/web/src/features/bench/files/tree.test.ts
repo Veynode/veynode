@@ -49,3 +49,29 @@ test("Git's marks are for the chat's folder, and reach the folders around a file
   ])
   expect(marksOf(files, "").get("website/c.ts")).toBe("new")
 })
+
+test("a collapsed ancestor keeps all its open descendants out of the request", () => {
+  const open = new Set(["a/b/c/d", "a/b/c", "a", "apart/x", "apart"])
+  expect(seenFolders(open)).toEqual(["", "a", "apart", "apart/x"])
+  open.add("a/b")
+  expect(seenFolders(open)).toEqual(["", "a", "a/b", "a/b/c", "a/b/c/d", "apart", "apart/x"])
+})
+
+test("neighboring files keep their own marks and share their folders, including deleted files", () => {
+  const marks = marksOf(
+    [
+      { path: "a/b/gone", kind: "deleted" },
+      { path: "a/b/new", kind: "new" },
+      { path: "a/b/edit", kind: "changed" },
+      { path: "a/c/gone", kind: "deleted" },
+    ],
+    "",
+  )
+  expect([...marks]).toEqual([
+    ["a", "inside"],
+    ["a/b", "inside"],
+    ["a/b/new", "new"],
+    ["a/b/edit", "changed"],
+    ["a/c", "inside"],
+  ])
+})

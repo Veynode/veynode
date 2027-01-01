@@ -42,7 +42,7 @@ for (const file of readdirSync(from)) if (/^(LICENSE|.+\.md)$/.test(file)) cpSyn
 const { private: _, scripts: _scripts, devDependencies: _dev, exports: _exports, ...rest } = about;
 const published = {
   ...rest,
-  homepage: `https://github.com/Veynode/veynode/tree/main/packages/${name}#readme`,
+  homepage: about.homepage ?? `https://github.com/Veynode/veynode/tree/main/packages/${name}#readme`,
   repository: { type: "git", url: "git+https://github.com/Veynode/veynode.git", directory: `packages/${name}` },
   bugs: "https://github.com/Veynode/veynode/issues",
   sideEffects: false,

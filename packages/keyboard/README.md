@@ -2,6 +2,8 @@
 
 Makes a web page behave like a native app around the phone's on-screen keyboard. On iOS, Safari lays the keyboard over the page: a chat's input at the bottom is covered or the whole page is pushed up, and `100dvh` does not change. With this package the page ends above the keyboard and moves with it, the line being typed is always visible, a chat stays at its last message, and a tap on empty space or a drag down puts the keyboard away.
 
+**[See it with and without, and try it on your phone](https://veynode.com/keyboard)**
+
 - Works in Safari, in web apps on the home screen and on Android, where the browser is asked to make the room itself.
 - On iOS the browser draws the move, on the keyboard's own curve, so it stays smooth while the page is busy.
 - Plain DOM, no dependencies, some 15 KB gzipped. A React hook is in `/react`.

@@ -6,11 +6,14 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   BugIcon,
+  ClipboardPasteIcon,
   EllipsisIcon,
   MessageSquarePlusIcon,
+  RotateCwIcon,
+  SearchIcon,
   SmartphoneIcon,
 } from "lucide-react"
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
+import { type ReactElement, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { usePlace } from "../../../data/node"
 import { type Place, yoursAt } from "../../../data/nodes"
@@ -19,6 +22,7 @@ import { windowBridge } from "../../../data/web"
 import { Divider } from "../../../shell/Divider"
 import { useFinder } from "../../../shell/finders"
 import { areKeysFree, hasMouse, useFocusesUnasked } from "../../../shell/keys-free"
+import { useSideways } from "../../../shell/pad/use-tablet"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
 import { tell } from "../../../shell/tell"
@@ -34,6 +38,7 @@ import { useTalk } from "../use-talk"
 import { assign } from "../assign"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
+import { pasteInto } from "./clipboard"
 import { FindBar } from "./FindBar"
 import { overAtom } from "./here"
 import { NoBrowser } from "./NoBrowser"
@@ -44,10 +49,12 @@ import { PageMenu } from "./PageMenu"
 import { Picking } from "./Picking"
 import { SentNote } from "./SentNote"
 import { sentAtom } from "./sent"
-import { FIT, nameOfSize, SIZES, sizesAtom, zoomed, zoomsAtom } from "./sizes"
+import { SizeFields } from "./SizeFields"
+import { FIT, nameOfSize, type Size, SIZES, sizesAtom, zoomed, zoomsAtom } from "./sizes"
 import { Stage } from "./Stage"
 import { showsPages, useLivePage, usePageView } from "./use-page"
 import { mutedAtom } from "./use-page-sound"
+import { useSize } from "./use-size"
 import { YoursAsks, YoursOff } from "./YourBrowser"
 
 type Tab = Extract<BenchTab, { kind: "web" }>
@@ -155,7 +162,7 @@ function Shown({
   const phone = useMode() === "stack"
   const focuses = useFocusesUnasked()
   const address = useRef<HTMLInputElement>(null)
-  const [sizes, setSizes] = useAtom(sizesAtom)
+  const setSizes = useSetAtom(sizesAtom)
   const [muted, setMuted] = useAtom(mutedAtom)
   const isMuted = muted[tab.id] === true
   const [zooms, setZooms] = useAtom(zoomsAtom)
@@ -169,6 +176,9 @@ function Shown({
   const over = useAtomValue(overAtom)[tab.id]
   useFinder(box, isSeen && url !== "", false, find, over)
   const [isPicking, setPicking] = useState(false)
+  const { size, asks, pads } = useSize(page, tab.id, { isHere, isPicking })
+  /** The bar is gone then, and all else with it: see `data-remote-screen`. */
+  const isBare = useSideways() && pads
   /** What is written in the field of a tab that has no page yet. */
   const [wanted, setWanted] = useKept(`wanted ${tab.id}`, "")
   const setSent = useSetAtom(sentAtom)
@@ -252,11 +262,15 @@ function Shown({
     await unsent.addMade(session.id, made, body.current?.getBoundingClientRect())
     added()
   }
+  const resize = (size: Size | undefined) => {
+    setSizes((sizes) => ({ ...sizes, [tab.id]: size }))
+    page.keepSize(size)
+  }
   const choose = (id: string) => {
     const size = SIZES.find((one) => one.id === id)
-    const chosen = size && { width: size.width, height: size.height, mobile: size.mobile }
-    setSizes((sizes) => ({ ...sizes, [tab.id]: chosen }))
-    page.keepSize(chosen)
+    // It has one that it got elsewhere, which would come back.
+    if (!size && asks) page.refit()
+    resize(size && { width: size.width, height: size.height, mobile: size.mobile })
   }
   // On another device `localhost` is that device.
   const isOfPlace = !place.isHere && isLocalAddress(url)
@@ -267,13 +281,24 @@ function Shown({
       : canBring(here, place)
         ? () => void bringHere(here, place, url, session.id).catch(tell)
         : undefined
+  const quick =
+    (phone || isBare) && !isEmpty
+      ? [
+          { name: "Forward", icon: <ArrowRightIcon />, disabled: !canGoForward, onClick: () => void page.step(1) },
+          { name: "Reload", icon: <RotateCwIcon />, onClick: () => page.reload() },
+          { name: "Find in page", icon: <SearchIcon />, onClick: find },
+        ]
+      : []
   const more = [
-    ...(phone && yours && !isEmpty ? [{ name: "Reload", onClick: () => page.reload() }] : []),
-    ...(phone && canGoForward ? [{ name: "Forward", onClick: () => void page.step(1) }] : []),
-    ...(phone && hasTools ? [{ name: tools ? "Close developer tools" : "Developer tools", onClick: toggleTools }] : []),
+    ...(isBare && hasAgent && problem === undefined
+      ? [{ name: "Comment on an element", onClick: () => setPicking(true) }]
+      : []),
+    ...((phone || isBare) && hasTools
+      ? [{ name: tools ? "Close developer tools" : "Developer tools", onClick: toggleTools }]
+      : []),
     ...(hasAgent && !isEmpty ? [{ name: "Add a picture to Context", onClick: () => void picture().catch(tell) }] : []),
-    ...(isEmpty ? [] : [{ name: "Find in page", onClick: find }]),
-    ...(isEmpty || sizes[tab.id]
+    ...(isEmpty || quick.length > 0 ? [] : [{ name: "Find in page", onClick: find }]),
+    ...(isEmpty || size
       ? []
       : [
           { name: "Zoom in", onClick: () => zoomBy(1) },
@@ -290,15 +315,34 @@ function Shown({
     ...(yours ? [] : [{ name: "Clear this site's data", onClick: () => void page.clearSite().catch(tell) }]),
     ...(/^https?:/.test(url) && goOutside ? [{ name: outsideName(url), onClick: goOutside }] : []),
   ]
+  const moreIn = (button: ReactElement) => (
+    <Picker
+      title="Page"
+      align="end"
+      className="w-56"
+      button={button}
+      choices={[]}
+      value={undefined}
+      onChoose={() => {}}
+      quick={quick}
+      more={more}
+    >
+      <EllipsisIcon />
+    </Picker>
+  )
   return (
-    <div ref={box} className="flex min-h-0 flex-1 flex-col">
+    <div
+      ref={box}
+      data-remote-screen={pads ? "" : undefined}
+      className={`relative flex min-h-0 flex-1 flex-col ${pads ? "sideways:bg-black" : ""}`}
+    >
       {talk.mark}
       <div
         role="toolbar"
         aria-label="Browser"
         data-slot="page-bar"
         data-top-line=""
-        className="flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-keyboard-tight:not-focus-within:hidden"
+        className={`flex h-10 flex-none items-center gap-0.5 border-b px-2 max-md:h-12 max-md:gap-1 pointer-coarse:h-12 pointer-coarse:gap-1 pointer-coarse:[--finger:8px] in-data-keyboard-tight:not-focus-within:hidden ${pads ? "sideways:hidden" : ""}`}
       >
         <Button
           variant="ghost"
@@ -364,8 +408,15 @@ function Shown({
             { id: FIT, name: "Fit" },
             ...SIZES.map(({ id, name, width, height }) => ({ id, name: `${name}, ${width} × ${height}` })),
           ]}
-          value={nameOfSize(sizes[tab.id])}
+          value={nameOfSize(size)}
           onChoose={choose}
+          foot={
+            size && (
+              <div className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+                <SizeFields size={size} onSize={resize} />
+              </div>
+            )
+          }
         >
           <SmartphoneIcon />
         </Picker>
@@ -381,18 +432,7 @@ function Shown({
             <BugIcon />
           </Toggle>
         )}
-        <Picker
-          title="Page"
-          align="end"
-          className="w-56"
-          button={<Button variant="ghost" size="icon-sm" aria-label="More" title="More" />}
-          choices={[]}
-          value={undefined}
-          onChoose={() => {}}
-          more={more}
-        >
-          <EllipsisIcon />
-        </Picker>
+        {!isBare && moreIn(<Button variant="ghost" size="icon-sm" aria-label="More" title="More" />)}
       </div>
       {phone && finds !== undefined && <FindBar page={page} asked={finds} onClose={closeFind} />}
       <div ref={body} className="flex min-h-0 flex-1 flex-col">
@@ -530,6 +570,48 @@ function Shown({
           </>
         )}
       </div>
+      {/* As on the screen of a computer: see Desktop.tsx. */}
+      {isBare && (
+        <div className="pointer-events-none absolute top-3 bottom-3 left-[calc(var(--stack-inset-left,0px)+12px)] flex flex-col gap-1.5 *:pointer-events-auto">
+          <Beside name="Back in the page" disabled={!canGoBack} onClick={() => void page.step(-1)}>
+            <ArrowLeftIcon />
+          </Beside>
+          <Beside name="Reload" onClick={() => page.reload()}>
+            <RotateCwIcon />
+          </Beside>
+          <Beside name="Paste" onClick={() => pasteInto(page)}>
+            <ClipboardPasteIcon />
+          </Beside>
+          {moreIn(<Button variant="secondary" size="icon" className="flex-none [--control:40px]" aria-label="More" />)}
+        </div>
+      )}
     </div>
+  )
+}
+
+/** A button beside the picture. What has the keyboard keeps it. */
+function Beside({
+  name,
+  disabled,
+  onClick,
+  children,
+}: {
+  name: string
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Button
+      variant="secondary"
+      size="icon"
+      className="flex-none [--control:40px]"
+      aria-label={name}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
   )
 }

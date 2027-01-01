@@ -39,6 +39,8 @@ import { NotConnected } from "../../shell/NotConnected"
 import { Empty, TitleBar } from "../../shell/Page"
 import { LeaveHint, MouseHint, SlideHint, TouchHint, WayHint, ZoomHint } from "../../shell/pad/hints"
 import { Pointer, type Shape } from "../../shell/pad/Pointer"
+import { ScrollStick } from "../../shell/pad/ScrollStick"
+import { TouchKeys, touchKeysOf } from "../../shell/pad/TouchKeys"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
 import { useView } from "../../shell/pad/use-view"
@@ -56,10 +58,16 @@ import { cssOf, shapeOf } from "./pointer-shape"
 import { pinchesAtom, sharesClipboardAtom, swapsControlAtom } from "./preferences"
 import { type DesktopScreen, openScreen } from "./screen"
 import { isSameComputer } from "../../shell/same-computer"
-import { ScrollStick } from "./ScrollStick"
 import { SoundPanel } from "./SoundPanel"
-import { type ChatBeside, openDesktopAtom, type OpenDesktop, pressKeys, SPACES } from "./shortcuts"
-import { TouchKeys } from "./TouchKeys"
+import {
+  type ChatBeside,
+  codesOf,
+  openDesktopAtom,
+  type OpenDesktop,
+  pressKeys,
+  recentShortcutsAtom,
+  SPACES,
+} from "./shortcuts"
 import { type Stream, useHands } from "./use-hands"
 import { useFiles } from "./use-files"
 import { useMagnifier } from "./use-magnifier"
@@ -234,6 +242,7 @@ export function Desktop({
   const canShare = place.view.protocol >= CLIPBOARD_SINCE
   const shares = useAtomValue(sharesClipboardAtom) && canShare
   const swaps = useAtomValue(swapsControlAtom)
+  const recent = useAtomValue(recentShortcutsAtom)
   const pinches = useAtomValue(pinchesAtom)
   const [newer] = useState(() => new NewerCopy())
   /** What was copied there is here too, but only while the person is at work there. */
@@ -827,7 +836,14 @@ export function Desktop({
       {looksActive && !isTablet && <TouchPad ref={setPad} drags={drags} />}
       {looksActive && (
         <TouchKeys
-          system={system}
+          keys={touchKeysOf(system)}
+          recent={recent.flatMap(({ name, ...by }) => {
+            const keys = by[system]
+            if (keys === undefined) return []
+            // What comes in steps cannot be held.
+            const codes = keys.includes(" ") ? undefined : codesOf(keys)
+            return [{ name, codes, onTap: () => pressKeys(keys, press) }]
+          })}
           held={held}
           onHold={hold}
           onPress={press}

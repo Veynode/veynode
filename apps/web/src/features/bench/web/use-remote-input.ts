@@ -1,13 +1,16 @@
-import { type RefObject, useEffect, useEffectEvent, useState } from "react"
+import { MODIFIERS } from "@veynode/protocol/keys"
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { fingerEnds } from "../../../shell/finger-ends"
 import { isMac } from "../../../shell/shortcuts"
 import { glideAlone } from "../../../shell/pad/glide"
 import { fillField, hideKeyboard } from "../../../shell/soft-keyboard"
+import { pasteInto } from "./clipboard"
 import { fingersOn, type Point } from "./fingers"
 import type { Keys } from "./in-page"
-import { modifiersOf, pressOf, softPressOf } from "./keys"
+import { modifiersOf, type Press, pressOf, softPressOf } from "./keys"
 import type { LivePage } from "./page"
+import { keyOf } from "./page-keys"
 import { usePageView } from "./use-page"
 
 const BUTTONS = ["left", "middle", "right", "back", "forward"]
@@ -16,6 +19,10 @@ const CLICKS_PX = 4
 const LINE_PX = 40
 /** After this a finger that rests has asked for a menu, as on a phone. */
 const HOLD_MS = 500
+/** How long a field goes without a keyboard before one is offered. */
+const OFFER_MS = 500
+/** How long another field has the keyboard, so that an input method is done with a word. */
+const RENEW_MS = 50
 const HOLD_PX = 10
 /** A finger is told of so often at least, if this device says so. */
 const STEP_MS = 14
@@ -29,7 +36,8 @@ function keysFor(field: HTMLTextAreaElement | null, { mode, enter }: Keys) {
 
 /**
  * The person's pointer, fingers and keys on the picture of a page. `offersKeys`: they pressed a field with a finger, and
- * the browser shows its keyboard only when they press once more: `writes` is for that button.
+ * the browser shows its keyboard only when they press once more: `writes` is for that button, and for one that is always
+ * there. What is written in may be no field that the page knows of, such as a drawing of one.
  */
 export function useRemoteInput({
   page,
@@ -38,6 +46,7 @@ export function useRemoteInput({
   scale,
   active,
   pads,
+  onWriting,
 }: {
   page: LivePage
   canvas: RefObject<HTMLCanvasElement | null>
@@ -46,12 +55,19 @@ export function useRemoteInput({
   active: boolean
   /** Fingers use a trackpad, which `use-page-pad.ts` hears. */
   pads: boolean
+  onWriting: (writes: boolean) => void
 }) {
   const { inField, keys } = usePageView(page)
   const [isWriting, setWriting] = useState(false)
   const [wasTouched, setTouched] = useState(false)
   const touched = pads || wasTouched
+  /** They asked for the keyboard where the page has no field, and have not put it away. */
+  const isAsked = useRef(false)
   const scaleNow = useEffectEvent(() => scale)
+  const tellWriting = useEffectEvent((writes: boolean) => {
+    setWriting(writes)
+    onWriting(writes)
+  })
 
   useEffect(() => {
     const el = canvas.current
@@ -93,7 +109,7 @@ export function useRemoteInput({
     const touch = (type: string, at: number) => {
       steppedAt = at
       page.tell("Input.dispatchTouchEvent", {
-        ...{ type, ...page.timeOf(at) },
+        ...{ type, ...page.timeOf(at), modifiers: page.pressed.bits() },
         touchPoints: type === "touchEnd" || type === "touchCancel" ? [] : fingers.points(),
       })
     }
@@ -254,6 +270,7 @@ export function useRemoteInput({
         field.current?.focus({ preventScroll: true })
       }
       if (byFinger) page.tapped()
+      page.pressed.used()
     }
     let [rollX, rollY] = [0, 0]
     let wheeled: WheelEvent | undefined
@@ -320,53 +337,140 @@ export function useRemoteInput({
       ])
       if (cuts) press(true, softPressOf("deleteContentBackward")!)
     }
+    /** A shortcut that is for this app, or for the clipboard of this device. Whether it was one. `otherwise`: as a key. */
+    const shortcut = (letter: string, otherwise: () => void): boolean => {
+      const step = ({ "=": 1, "+": 1, "-": -1, "0": 0 } as const)[letter]
+      if (letter === "r") page.reload()
+      else if (letter === "f" && page.onFind) page.onFind()
+      else if (step !== undefined && page.onZoom) page.onZoom(step)
+      // With nothing selected it may be meant for a program, such as one in a terminal.
+      else if (letter === "c" || letter === "x") void copy(letter === "x").catch(otherwise)
+      else return false
+      return true
+    }
+    /** A character for the modifiers of the row, which are for a key. Whether there were any. */
+    const pressHeld = (character: string, e?: KeyboardEvent): boolean => {
+      const held = page.pressed.bits()
+      if (held === 0 || [...character].length !== 1) return false
+      const isUpper = (held & MODIFIERS.Shift) !== 0
+      const key = isUpper ? character.toUpperCase() : character
+      const { code, keyCode } = e?.code ? e : keyOf(character)
+      const none = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }
+      const one: Press = { key, code, keyCode, repeat: false, location: 0, ...none }
+      const strike = () => {
+        press(true, one, held)
+        press(false, one, held)
+      }
+      const letter = character.toLowerCase()
+      if (held !== (page.isMac ? MODIFIERS.Meta : MODIFIERS.Control)) strike()
+      else if (letter === "v") pasteInto(page)
+      else if (!shortcut(letter, strike)) strike()
+      page.pressed.used()
+      return true
+    }
+    /** The letter that an input method was just given was for a modifier of the row. */
+    let isSpent = false
     const key = (e: KeyboardEvent) => {
-      // The keys of an input method make a word, which comes when it is done.
-      if (e.isComposing || e.keyCode === 229) return
       const down = e.type === "keydown"
+      // The keys of an input method make a word, which comes when it is done. With a modifier of the row it is a key, and
+      // is pressed here where its name is told: only in this event does iOS let the clipboard be read and written.
+      if (e.isComposing || e.keyCode === 229) {
+        if (down) isSpent = pressHeld(e.key)
+        return
+      }
       const main = mac ? e.metaKey : e.ctrlKey
       const letter = e.key.toLowerCase()
+      if (down && pressHeld(e.key, e)) {
+        e.preventDefault()
+        return e.stopPropagation()
+      }
       // What is on the clipboard of this device comes as the browser's own event.
       if (main && letter === "v") return
       e.preventDefault()
       e.stopPropagation()
       if (main && down && !e.shiftKey && !e.altKey) {
-        if (letter === "r") return page.reload()
-        if (letter === "f" && page.onFind) return page.onFind()
-        const step = ({ "=": 1, "+": 1, "-": -1, "0": 0 } as const)[letter]
-        if (step !== undefined && page.onZoom) return page.onZoom(step)
-        if (letter === "c" || letter === "x") return void copy(letter === "x").catch(() => {})
+        if (shortcut(letter, () => {})) return
       }
       // Windows has the key for the third sign on a key as Control and Alt together.
-      press(down, e, e.getModifierState("AltGraph") ? 0 : undefined)
+      const held = e.getModifierState("AltGraph") ? 0 : modifiersOf(e, mac, page.isMac)
+      press(down, e, held | page.pressed.bits())
+      // Return, or an arrow: what the row held was for it.
+      if (!down && !["Alt", "Control", "Meta", "Shift"].includes(e.key)) page.pressed.used()
     }
     const input = (e: InputEvent) => {
       if (e.isComposing) return
       e.preventDefault()
       const soft = softPressOf(e.inputType)
       if (soft) {
-        press(true, soft)
-        return press(false, soft)
+        press(true, soft, page.pressed.bits())
+        press(false, soft, page.pressed.bits())
+        return page.pressed.used()
       }
-      write(e.data ?? "")
+      const text = e.data ?? ""
+      if (!pressHeld(text)) write(text)
     }
     const paste = (e: ClipboardEvent) => {
       e.preventDefault()
       write(e.clipboardData?.getData("text/plain") ?? "")
     }
-    const composing = (e: CompositionEvent) =>
-      page.tell("Input.imeSetComposition", { text: e.data, selectionStart: e.data.length, selectionEnd: e.data.length })
+    /** What an input method makes so far, and how much of that the page was told of before its end. */
+    let [word, told] = ["", ""]
+    const untold = (text: string) => (text.startsWith(told) ? text.slice(told.length) : text)
+    const begun = () => void (word = told = "")
+    /** It has lost the focus and will have it again at once. */
+    let isRenewing = false
+    /**
+     * Ends what the input method makes. The one of iOS is only done with it in another field: a new value under its
+     * hands confuses it for good, and the same field again at once is no other. The keyboard stays meanwhile.
+     */
+    const renew = () => {
+      told = word
+      if (isRenewing) return
+      isRenewing = true
+      const other = el.cloneNode() as HTMLTextAreaElement
+      el.after(other)
+      other.focus({ preventScroll: true })
+      setTimeout(() => {
+        if (document.activeElement === other) el.focus({ preventScroll: true })
+        other.remove()
+        isRenewing = false
+        if (document.activeElement !== el) blur()
+      }, RENEW_MS)
+    }
+    const composing = (e: CompositionEvent) => {
+      word = e.data
+      const text = untold(word)
+      if (isSpent || pressHeld(text)) {
+        isSpent = false
+        return renew()
+      }
+      page.tell("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length })
+    }
     const composed = (e: CompositionEvent) => {
-      write(e.data)
+      write(untold(e.data))
+      word = told = ""
       fillField(el)
     }
-    const focus = () => setWriting(true)
-    const blur = () => setWriting(false)
+    const finish = () => {
+      const text = untold(word)
+      if (!text) return
+      write(text)
+      renew()
+    }
+    page.pressed.finishWord = finish
+    const focus = () => tellWriting(true)
+    const blur = () => {
+      if (isRenewing) return
+      isAsked.current = false
+      tellWriting(false)
+      page.pressed.release()
+    }
     fillField(el)
     el.addEventListener("keydown", key)
     el.addEventListener("keyup", key)
     el.addEventListener("beforeinput", input)
     el.addEventListener("paste", paste)
+    el.addEventListener("compositionstart", begun)
     el.addEventListener("compositionupdate", composing)
     el.addEventListener("compositionend", composed)
     el.addEventListener("focus", focus)
@@ -376,10 +480,13 @@ export function useRemoteInput({
       el.removeEventListener("keyup", key)
       el.removeEventListener("beforeinput", input)
       el.removeEventListener("paste", paste)
+      el.removeEventListener("compositionstart", begun)
       el.removeEventListener("compositionupdate", composing)
       el.removeEventListener("compositionend", composed)
       el.removeEventListener("focus", focus)
       el.removeEventListener("blur", blur)
+      page.pressed.finishWord = undefined
+      page.pressed.release()
     }
   }, [page, field, active])
 
@@ -388,12 +495,25 @@ export function useRemoteInput({
 
   // A keyboard on the screen goes when there is nothing to write in any more.
   useEffect(() => {
-    if (touched && !inField) field.current?.blur()
+    if (touched && !inField && !isAsked.current) field.current?.blur()
   }, [field, touched, inField])
 
+  // Not in the tap itself: in iOS, what that brings onto the screen takes the click from it, and with it the keyboard.
+  const lacksKeys = active && touched && inField !== false && !isWriting
+  const [offersKeys, setOffersKeys] = useState(false)
+  useEffect(() => {
+    if (!lacksKeys) return
+    const timer = setTimeout(() => setOffersKeys(true), OFFER_MS)
+    return () => {
+      clearTimeout(timer)
+      setOffersKeys(false)
+    }
+  }, [lacksKeys])
+
   return {
-    offersKeys: active && touched && inField && !isWriting,
+    offersKeys: lacksKeys && offersKeys,
     writes: () => {
+      isAsked.current = !inField
       keysFor(field.current, keys)
       field.current?.focus({ preventScroll: true })
     },

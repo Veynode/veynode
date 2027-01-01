@@ -1,27 +1,31 @@
-import { Button, Input } from "@veynode/ui"
-import { useAtom, useAtomValue } from "jotai"
-import { RotateCwSquareIcon, XIcon } from "lucide-react"
+import { useMode } from "@veynode/navigation/react"
+import { Button } from "@veynode/ui"
+import { useAtomValue, useSetAtom } from "jotai"
+import { XIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import { canDecode } from "../../../shell/frames"
-import { useTablet } from "../../../shell/pad/use-tablet"
-import { fullScale } from "../../../shell/pad/view"
+import { useSideways } from "../../../shell/pad/use-tablet"
+import { wholeScale } from "../../../shell/pad/view"
 import { useIsVisible } from "../../../shell/use-visible"
 import { AgentPointer } from "./AgentPointer"
 import { anchorOf, type Corners, drawHere, overAtom } from "./here"
 import type { LivePage } from "./page"
+import { PageKeyRow } from "./PageKeyRow"
 import { RemotePage } from "./RemotePage"
+import { SizeFields } from "./SizeFields"
 import { evenIn, type Size, sizesAtom, within, zoomsAtom } from "./sizes"
 import { usePageView } from "./use-page"
 import { usePageSound } from "./use-page-sound"
+import { useSize } from "./use-size"
 
 /** Around a page that is not as large as there is room. */
 const MARGIN = 16
 /** While the size changes, the page elsewhere hears of it so often. */
 const SETTLE_MS = 120
 const SHARPEST = 2
-/** So much of the height has a page with a trackpad under it: see RemotePage. */
+/** So much of the height a page with a trackpad under it has at most: see RemotePage. */
 const OVER_PAD = 0.6
 
 type Box = { width: number; height: number }
@@ -96,15 +100,13 @@ export function Stage({
 }) {
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const room = useRoomIn(stage)
-  const [sizes, setSizes] = useAtom(sizesAtom)
-  const { inField, stood } = usePageView(page)
+  const setSizes = useSetAtom(sizesAtom)
+  const { inField } = usePageView(page)
   const isTouched = matchMedia("(pointer: coarse)").matches
-  const isOpen = !isHere && !isTools && !(tabId in sizes)
-  const asks = isOpen && isTouched && stood !== undefined
-  const size = asks ? { width: within(stood.width), height: within(stood.height), mobile: false } : sizes[tabId]
-  // On a tablet it is large enough for fingers as it is.
-  const isTablet = useTablet()
-  const pads = !isHere && isTouched && !isTablet && size?.mobile === false && !isPicking
+  const { size, isOpen, asks, pads } = useSize(page, tabId, { isHere, isTools, isPicking })
+  const phone = useMode() === "stack"
+  const isSideways = useSideways()
+  const [isWriting, setWriting] = useState(false)
   const over = useAtomValue(overAtom)[tabId]
   const zoom = useAtomValue(zoomsAtom)[tabId] ?? 1
   const isVisible = useIsVisible()
@@ -121,9 +123,18 @@ export function Stage({
   const filling = (px: number) => (isHere ? larger(px) : evenIn(larger(px), sharpOf(zoom)))
   const { width, height } =
     size ?? (room ? { width: filling(room.width), height: filling(room.height) } : { width: 0, height: 0 })
+  /** Under it the trackpad has the rest, which is most of a phone that is held upright. */
+  const overPad =
+    pads && size && room ? Math.round(Math.min(room.whole * OVER_PAD, (room.width * size.height) / size.width)) : 0
   const scale =
-    pads && room
-      ? Math.min(1, fullScale({ width: room.width, height: room.whole * OVER_PAD }, size))
+    pads && size && room
+      ? // On its side all of it is seen, and upright the height may be cut: the picture then goes with the pointer.
+        Math.min(
+          1,
+          isSideways
+            ? wholeScale({ width: room.width, height: room.whole }, size)
+            : Math.max(room.width / size.width, overPad / size.height),
+        )
       : size && room
         ? Math.min(1, (room.width - 2 * MARGIN) / width, Math.max(0.2, (room.whole - 2 * MARGIN) / height))
         : size
@@ -202,13 +213,13 @@ export function Stage({
     <div
       // `--page-foot`: what the phone has at the foot of the tab, if nothing else of the tab is under the page. The page
       // goes on to there, or its color does, and what stands on it keeps clear. One with a size of its own ends above it.
-      className={`flex min-h-0 min-w-0 flex-1 flex-col [--page-foot:var(--stack-inset-bottom,0px)] not-last:[--page-foot:0px] ${size ? "bg-muted" : "bg-background"}`}
+      className={`flex min-h-0 min-w-0 flex-1 flex-col [--page-foot:var(--stack-inset-bottom,0px)] not-last:[--page-foot:0px] ${size && !pads ? "bg-muted" : "bg-background"} ${pads ? "sideways:bg-black" : ""}`}
     >
       {asks ? (
         <div
           role="status"
           data-top-line=""
-          className="flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm [--top-line-start:16px]"
+          className={`flex h-11 flex-none items-center gap-2 border-b bg-background pr-2 pl-4 text-sm [--top-line-start:16px] ${pads ? "sideways:hidden" : ""}`}
         >
           <span className="min-w-0 flex-1 truncate">Shown as on a computer</span>
           {/* Only here: where it stood it is as large as there is room, and is to stay so. */}
@@ -227,9 +238,15 @@ export function Stage({
           </Button>
         </div>
       ) : (
-        size && <SizeBar size={size} scale={pads ? 1 : scale} onSize={set} />
+        // On a phone it is among the sizes to choose from: see WebTab.
+        size && !phone && !pads && <SizeBar size={size} scale={scale} onSize={set} />
       )}
-      <div ref={setStage} data-safe-box="" className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot)">
+      <div
+        ref={setStage}
+        data-safe-box=""
+        // With keys under it they have the foot.
+        className="relative flex min-h-0 flex-1 overflow-auto pb-(--page-foot) in-data-keyboard:not-last:[--page-foot:0px] sideways:in-data-keyboard:not-last:[--page-foot:var(--stack-inset-bottom,0px)]"
+      >
         <div
           className={
             size && !pads
@@ -243,7 +260,9 @@ export function Stage({
             } as CSSProperties
           }
         >
-          {!isHere && width > 0 && <RemotePage tabId={tabId} page={page} drawn={drawn} active={watches} pads={pads} />}
+          {!isHere && width > 0 && (
+            <RemotePage {...{ tabId, page, drawn, pads }} active={watches} overPad={overPad} onWriting={setWriting} />
+          )}
           {isHere ? over && createPortal(overIt, over) : overIt}
           {size && room && !pads && (
             <>
@@ -254,6 +273,15 @@ export function Stage({
           )}
         </div>
       </div>
+      {/* With a trackpad they are always there. Elsewhere the page needs the room, and has no use for them unless one writes. */}
+      {isTouched && !isHere && !pads && isWriting && (
+        <div
+          data-keyboard-keep=""
+          className="hidden flex-none border-t pb-(--page-foot) in-data-keyboard:block sideways:hidden"
+        >
+          <PageKeyRow page={page} />
+        </div>
+      )}
     </div>
   )
 }
@@ -301,55 +329,14 @@ function Handle({
   )
 }
 
-/** The size in numbers, which can be written too. */
 function SizeBar({ size, scale, onSize }: { size: Size; scale: number; onSize: (size: Size | undefined) => void }) {
   return (
     <div className="flex h-9 flex-none items-center justify-center gap-1.5 border-b text-xs text-muted-foreground max-md:h-11 max-md:pr-[var(--stack-inset-right,0px)] max-md:pl-[var(--stack-inset-left,0px)] max-md:text-sm">
-      <Px label="Width" value={size.width} onChange={(width) => onSize({ ...size, width })} />
-      ×
-      <Px label="Height" value={size.height} onChange={(height) => onSize({ ...size, height })} />
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Rotate"
-        title="Rotate"
-        onClick={() => onSize({ ...size, width: size.height, height: size.width })}
-      >
-        <RotateCwSquareIcon />
-      </Button>
+      <SizeFields size={size} onSize={onSize} />
       {scale < 1 && <span className="tabular-nums">{Math.round(scale * 100)}%</span>}
       <Button variant="ghost" size="icon-sm" aria-label="Fit" title="Fit" onClick={() => onSize(undefined)}>
         <XIcon />
       </Button>
     </div>
-  )
-}
-
-function Px({ label, value, onChange }: { label: string; value: number; onChange: (px: number) => void }) {
-  const [written, setWritten] = useState<string>()
-  const settle = () => {
-    const px = Number(written)
-    if (written !== undefined && px > 0) onChange(within(px))
-    setWritten(undefined)
-  }
-  return (
-    <Input
-      aria-label={label}
-      inputMode="numeric"
-      enterKeyHint="done"
-      data-quiet=""
-      className="w-14 px-1 text-center text-foreground tabular-nums [--control:24px] md:text-xs max-md:[--control:32px]"
-      value={written ?? value}
-      onChange={(e) => setWritten(e.target.value.replace(/\D/g, ""))}
-      onBlur={settle}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur()
-        if (e.key === "Escape") setWritten(undefined)
-        const step = { ArrowUp: 1, ArrowDown: -1 }[e.key]
-        if (!step) return
-        e.preventDefault()
-        onChange(within(value + step * (e.shiftKey ? 10 : 1)))
-      }}
-    />
   )
 }

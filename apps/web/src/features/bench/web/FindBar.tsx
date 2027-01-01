@@ -58,5 +58,10 @@ export function FindBar({
     />
   )
   if (scale === undefined) return bar
-  return <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)]">{bar}</div>
+  return (
+    // On a phone on its side the keys are at the right: see RemotePage.
+    <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)] in-data-remote-screen:sideways:right-[calc(var(--stack-inset-right,0px)+72px)]">
+      {bar}
+    </div>
+  )
 }

@@ -14,3 +14,9 @@ export const useTablet = () =>
 
 /** There the person wants the picture to be a trackpad, for what is too small to point at. */
 export const tabletPadAtom = savedAtom("tablet-trackpad", (saved) => saved === true)
+
+/** A phone on its side, as `sideways:` of app.css has it. */
+export const useSideways = () =>
+  useMediaQuery(
+    "(pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px))",
+  )

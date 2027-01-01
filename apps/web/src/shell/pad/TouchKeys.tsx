@@ -1,16 +1,14 @@
 import type { DesktopSystem } from "@veynode/protocol"
 import { Keycap } from "@veynode/ui"
-import { useAtomValue } from "jotai"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CornerDownLeft, Delete, KeyboardIcon } from "lucide-react"
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react"
 
-import { fingerEnds } from "../../shell/finger-ends"
-import { codesOf, pressKeys, recentShortcutsAtom } from "./shortcuts"
+import { fingerEnds } from "../finger-ends"
 
-type Key = { code: string; name: string; label: ReactNode; holds?: true }
+export type TouchKey = { code: string; name: string; label: ReactNode; holds?: true }
 
 /** The keys a phone's keyboard does not have, written as on Apple's. Those that `holds` are for the next key or click. */
-const keysOf = (system: DesktopSystem): Key[] => [
+export const touchKeysOf = (system: DesktopSystem): TouchKey[] => [
   { code: "Escape", name: "Escape", label: "esc" },
   { code: "Tab", name: "Tab", label: "tab" },
   ...(system === "mac"
@@ -117,20 +115,22 @@ function HeldKey({ codes, onDown, onTap, held = false, className, name, holds, c
 }
 
 type TouchKeysProps = {
-  system: DesktopSystem
+  keys: readonly TouchKey[]
+  /** After the keys, such as the last shortcuts. Without `codes` it cannot be held. */
+  recent?: readonly { name: string; codes: readonly string[] | undefined; onTap: () => void }[]
   held: readonly string[]
   onHold: (code: string) => void
   onPress: (codes: readonly string[]) => void
   /** They are down until what it returns is called. */
   onDown: (codes: readonly string[]) => () => void
-  onKeyboard: () => void
+  /** Undefined: the row is there only while the keyboard is. */
+  onKeyboard?: (() => void) | undefined
   /** Beside the keys, where there is no row of its own for them. */
   tools?: ReactNode
 }
 
-/** A row under the picture, or a column beside it on a phone on its side. After the keys come the last shortcuts. */
-export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, tools }: TouchKeysProps) {
-  const recent = useAtomValue(recentShortcutsAtom)
+/** A row under the picture, or a column beside it on a phone on its side. */
+export function TouchKeys({ keys, recent = [], held, onHold, onPress, onDown, onKeyboard, tools }: TouchKeysProps) {
   const strip = useRef<HTMLDivElement>(null)
   /** Whether there are more keys on each side: there the row fades. */
   const [more, setMore] = useState({ before: false, after: true })
@@ -148,7 +148,7 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, t
     const observer = new ResizeObserver(look)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [recent])
+  }, [recent.length])
   return (
     <div
       role="group"
@@ -167,7 +167,7 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, t
           } as CSSProperties
         }
       >
-        {keysOf(system).map(({ code, name, label, holds }) => (
+        {keys.map(({ code, name, label, holds }) => (
           <HeldKey
             key={code}
             codes={[code]}
@@ -181,32 +181,23 @@ export function TouchKeys({ system, held, onHold, onPress, onDown, onKeyboard, t
             {label}
           </HeldKey>
         ))}
-        {recent.map((shortcut) => {
-          const { name } = shortcut
-          const keys = shortcut[system]
-          return keys === undefined ? undefined : (
-            <HeldKey
-              key={name}
-              // What comes in steps cannot be held.
-              codes={keys.includes(" ") ? undefined : codesOf(keys)}
-              onDown={onDown}
-              onTap={() => pressKeys(keys, onPress)}
-              className="px-3 sideways:hidden"
-            >
-              {name}
-            </HeldKey>
-          )
-        })}
+        {recent.map(({ name, codes, onTap }) => (
+          <HeldKey key={name} codes={codes} onDown={onDown} onTap={onTap} className="px-3 sideways:hidden">
+            {name}
+          </HeldKey>
+        ))}
       </div>
       {tools}
-      <Keycap
-        className="mt-px mr-px px-0 sideways:w-12"
-        aria-label="Keyboard"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={onKeyboard}
-      >
-        <KeyboardIcon />
-      </Keycap>
+      {onKeyboard && (
+        <Keycap
+          className="mt-px mr-px px-0 sideways:w-12"
+          aria-label="Keyboard"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onKeyboard}
+        >
+          <KeyboardIcon />
+        </Keycap>
+      )}
     </div>
   )
 }

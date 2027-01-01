@@ -235,13 +235,17 @@ export function watch(tellName: string): void {
   const world = globalThis as unknown as {
     veynodeAsked?: Element | undefined
     veynodeSignIn?: SignInFields | undefined
+    veynodeWatch?: AbortController | undefined
   }
+  // Each connection runs this anew in a page that stays: the one before would go on beside it, and tell all once more.
+  world.veynodeWatch?.abort()
+  const { signal } = (world.veynodeWatch = new AbortController())
   const within = (e: Event) => e.composedPath()[0] as Element
 
   if (window === top) {
     const zoom = () => say({ zoom: visualViewport?.scale ?? 1 })
-    visualViewport?.addEventListener("resize", zoom)
-    addEventListener("load", zoom)
+    visualViewport?.addEventListener("resize", zoom, { signal })
+    addEventListener("load", zoom, { signal })
     zoom()
   }
   addEventListener(
@@ -254,7 +258,7 @@ export function watch(tellName: string): void {
       const now = said === "auto" ? (isText ? "text" : "default") : said
       if (now !== cursor) say({ cursor: (cursor = now) })
     },
-    { capture: true, passive: true },
+    { signal, capture: true, passive: true },
   )
   const isWritable = (at: Element | null): at is HTMLElement =>
     at instanceof HTMLTextAreaElement ||
@@ -302,9 +306,11 @@ export function watch(tellName: string): void {
     }
     const soon = () => void (reading ??= setTimeout(read, EVERY_MS))
     for (const what of ["scroll", "resize", "load", "transitionend", "animationend", "focusin"])
-      addEventListener(what, soon, { capture: true, passive: true })
-    for (const what of ["scroll", "resize"]) visualViewport?.addEventListener(what, soon)
-    new MutationObserver(soon).observe(document, {
+      addEventListener(what, soon, { signal, capture: true, passive: true })
+    for (const what of ["scroll", "resize"]) visualViewport?.addEventListener(what, soon, { signal })
+    const changes = new MutationObserver(soon)
+    signal.addEventListener("abort", () => changes.disconnect())
+    changes.observe(document, {
       ...{ childList: true, subtree: true, attributes: true },
       attributeFilter: ["class", "style", "hidden", "open", "disabled", "readonly", "contenteditable", "type"],
     })
@@ -362,11 +368,11 @@ export function watch(tellName: string): void {
         signIn: { site: host, name: name?.value, password: password !== undefined, code: code !== undefined },
       })
     },
-    { capture: true, passive: true },
+    { signal, capture: true, passive: true },
   )
   /** A finger that asked for a menu is still down. */
   let isHeld = false
-  addEventListener("pointerdown", () => (isHeld = false), { capture: true, passive: true })
+  addEventListener("pointerdown", () => (isHeld = false), { signal, capture: true, passive: true })
   // On a phone what was held is not pressed as well when the finger is lifted.
   addEventListener(
     "click",
@@ -376,32 +382,37 @@ export function watch(tellName: string): void {
       e.preventDefault()
       e.stopImmediatePropagation()
     },
-    true,
+    { signal, capture: true },
   )
-  addEventListener("contextmenu", (e) => {
-    const at = within(e)
-    isHeld = !e.defaultPrevented
-    // The page may have a menu of its own, and says so only after this.
-    setTimeout(() => {
-      if (e.defaultPrevented || !(at instanceof Element)) return
-      const web = (url: string | undefined) => (url && /^https?:/.test(url) && url.length < 4000 ? url : undefined)
-      const link = web(at.closest<HTMLAnchorElement>("a[href]")?.href)
-      const image = at instanceof HTMLImageElement ? web(at.currentSrc) : undefined
-      const field =
-        (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && !at.readOnly && !at.disabled
-      const isWritten = field && !(at instanceof HTMLInputElement && at.type === "password")
-      const text = isWritten
-        ? at.value.slice(at.selectionStart ?? 0, at.selectionEnd ?? 0)
-        : (getSelection()?.toString() ?? "")
-      const isField = field || (at instanceof HTMLElement && at.isContentEditable)
-      if (link || image || text || isField) say({ menu: { link, image, text: text.slice(0, 100_000), field: isField } })
-    })
-  })
-  addEventListener("focusin", look, true)
-  addEventListener("focusout", () => setTimeout(look), true)
+  addEventListener(
+    "contextmenu",
+    (e) => {
+      const at = within(e)
+      isHeld = !e.defaultPrevented
+      // The page may have a menu of its own, and says so only after this.
+      setTimeout(() => {
+        if (e.defaultPrevented || !(at instanceof Element)) return
+        const web = (url: string | undefined) => (url && /^https?:/.test(url) && url.length < 4000 ? url : undefined)
+        const link = web(at.closest<HTMLAnchorElement>("a[href]")?.href)
+        const image = at instanceof HTMLImageElement ? web(at.currentSrc) : undefined
+        const field =
+          (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) && !at.readOnly && !at.disabled
+        const isWritten = field && !(at instanceof HTMLInputElement && at.type === "password")
+        const text = isWritten
+          ? at.value.slice(at.selectionStart ?? 0, at.selectionEnd ?? 0)
+          : (getSelection()?.toString() ?? "")
+        const isField = field || (at instanceof HTMLElement && at.isContentEditable)
+        if (link || image || text || isField)
+          say({ menu: { link, image, text: text.slice(0, 100_000), field: isField } })
+      })
+    },
+    { signal },
+  )
+  addEventListener("focusin", look, { signal, capture: true })
+  addEventListener("focusout", () => setTimeout(look), { signal, capture: true })
   // All that is heard when the focus goes to a frame, or comes back from there.
-  addEventListener("blur", () => setTimeout(look))
-  addEventListener("focus", () => setTimeout(look))
+  addEventListener("blur", () => setTimeout(look), { signal })
+  addEventListener("focus", () => setTimeout(look), { signal })
 
   const ask = (e: Event) => {
     const select = within(e).closest?.("select")
@@ -413,8 +424,8 @@ export function watch(tellName: string): void {
     const options = [...select.options].map(({ label, disabled }) => ({ name: label, disabled }))
     say({ select: { options, chosen: select.selectedIndex } })
   }
-  addEventListener("mousedown", ask, true)
-  addEventListener("keydown", ask, true)
+  addEventListener("mousedown", ask, { signal, capture: true })
+  addEventListener("keydown", ask, { signal, capture: true })
   addEventListener(
     "click",
     (e) => {
@@ -425,7 +436,7 @@ export function watch(tellName: string): void {
       world.veynodeAsked = input
       say({ picks: { type: input.type, value: input.value } })
     },
-    true,
+    { signal, capture: true },
   )
 }
 

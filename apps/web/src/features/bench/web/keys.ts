@@ -5,7 +5,7 @@ import { softKeyOf } from "../../../shell/soft-keyboard"
 const { Alt, Control, Meta, Shift } = MODIFIERS
 
 type Held = Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">
-type Press = Held & Pick<KeyboardEvent, "key" | "code" | "keyCode" | "repeat" | "location">
+export type Press = Held & Pick<KeyboardEvent, "key" | "code" | "keyCode" | "repeat" | "location">
 
 /**
  * `isMac`: whether this device is one, and `there` whether the page's computer is. The key for shortcuts is ⌘ on one and

@@ -2,8 +2,8 @@ import { useAtomValue } from "jotai"
 import { ChevronsUpDownIcon } from "lucide-react"
 import { type PointerEvent, type TouchEvent, useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { foundAtom } from "../../shell/pad/found"
-import { pushStick, stickPlace, stickSpeed } from "../../shell/pad/glide"
+import { foundAtom } from "./found"
+import { pushStick, stickPlace, stickSpeed } from "./glide"
 
 /** How far the ball goes along, in px. */
 const TRAVEL = 6

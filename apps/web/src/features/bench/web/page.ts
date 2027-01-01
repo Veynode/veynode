@@ -52,6 +52,7 @@ import {
 import { pressOf, softPressOf } from "./keys"
 import { follow, type Lendable, lend, WANT } from "./lend"
 import { sightOf } from "./pick"
+import { PageKeys } from "./page-keys"
 import { giveSize } from "./sizes"
 import { openHere, openThere, type Opened, type Wire } from "./wire"
 
@@ -280,7 +281,6 @@ export class LivePage {
       send("Network.enable"),
       send<{ result: RemoteValue }>("Runtime.evaluate", { expression: "navigator.userAgent" }).then(({ result }) => {
         this.#version = /Chrome\/(\d+)/.exec(String(result.value))?.[1] ?? "140"
-        this.isMac = /Mac/.test(String(result.value))
       }),
     ]
     if (!this.#isHere) {
@@ -524,6 +524,8 @@ export class LivePage {
 
   /** Where the person clicked last, on this screen. Undefined: that was a finger. */
   clickedAt: { x: number; y: number } | undefined
+  /** The row of keys that it has on a touch screen. */
+  readonly pressed = new PageKeys(this)
   /** The person wants to look for something in it. Of a page that is not in this window. */
   onFind: (() => void) | undefined
   /** They want it larger, smaller, or (0) as it is. */
@@ -665,8 +667,10 @@ export class LivePage {
     return result.value ?? ""
   }
 
-  /** Whether its computer is a Mac, where other keys do things. */
-  isMac = false
+  /** Whether its computer is a Mac, where other keys do things. Not by the page, which may say that it is on a phone. */
+  get isMac(): boolean {
+    return this.#node.view().system === "mac"
+  }
   /** The person's mouse is a finger to it. */
   get isTouched(): boolean {
     return this.#shape?.mobile === true

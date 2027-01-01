@@ -4,6 +4,7 @@ import { Action, Actions, DropdownMenu, DropdownMenuContent, DropdownMenuItem } 
 import { tell } from "../../../shell/tell"
 import { openOutside, outsideName } from "../links"
 import { Card } from "./Asks"
+import { pasteInto } from "./clipboard"
 import type { LivePage } from "./page"
 import { usePageView } from "./use-page"
 
@@ -32,9 +33,7 @@ export function PageMenu({
     ...(image ? [{ name: "Open picture in a new tab", go: () => onOpen(image) }] : []),
     ...(image ? [{ name: "Copy address of the picture", go: copy(image) }] : []),
     ...(text ? [{ name: "Copy", go: copy(text) }] : []),
-    ...(field
-      ? [{ name: "Paste", go: () => void navigator.clipboard.readText().then((text) => page.write(text), tell) }]
-      : []),
+    ...(field ? [{ name: "Paste", go: () => pasteInto(page) }] : []),
   ]
   const close = () => page.dropMenu()
   const at = page.clickedAt

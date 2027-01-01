@@ -14,12 +14,17 @@ const NAMES: Record<number, { button: string; buttons: number }> = {
 const STILL_PX = 6
 /** A second click so near to the first one makes a double click, in px of the page. */
 const NEAR_PX = 4
+/** A tap so soon after one on the picture, and so near, is a double click: at the same place, however the finger shook. */
+const TWICE_MS = 500
+const TWICE_PX = 40
 
 const between = (value: number) => Math.max(0, Math.min(1, value))
 
 /**
  * Fingers on the picture of a page that is shown as on a computer, and on `pad` under it, are a trackpad: they move a
- * mouse there. A mouse of the person's own is for `use-remote-input.ts`.
+ * mouse there. While `pad` is there to be exact with, a tap on the picture clicks where the finger is, as on the screen
+ * of a computer. A mouse of the person's own is for `use-remote-input.ts`. Returned is what scrolls there, by so many
+ * px of a finger.
  */
 export function usePagePad({
   page,
@@ -40,7 +45,7 @@ export function usePagePad({
   view: { now: () => View | undefined; point: (at: Place) => void; zoom: (by: number) => void }
   active: boolean
   onDrag: (drags: boolean) => void
-}): void {
+}): (x: number, y: number) => void {
   /** Where the pointer is on the page, also when that gets another size. */
   const place = useRef<Place>({ x: 0.5, y: 0.5 })
   const sizeNow = useEffectEvent(() => size)
@@ -48,18 +53,29 @@ export function usePagePad({
   const show = useEffectEvent(view.point)
   const zoom = useEffectEvent(view.zoom)
   const drag = useEffectEvent(onDrag)
+  const scrolls = useRef<(x: number, y: number) => void>(undefined)
 
   useEffect(() => {
     const el = canvas.current
     if (!el || !active) return
-    const at = () => {
+    const at = ({ x, y } = place.current) => {
       const { width, height } = sizeNow()
-      return { x: (place.current.x * (width - 1)) / page.zoom, y: (place.current.y * (height - 1)) / page.zoom }
+      return { x: (x * (width - 1)) / page.zoom, y: (y * (height - 1)) / page.zoom }
+    }
+    /** What of the page is under a finger. The picture is as wide as the page, and may be of another height for a moment. */
+    const under = (finger: Place): Place => {
+      const { width, height } = sizeNow()
+      const box = el.getBoundingClientRect()
+      return {
+        x: between((finger.x - box.left) / box.width),
+        y: between((finger.y - box.top) / ((box.width * height) / width)),
+      }
     }
     let held = 0
     let last = { x: 0, y: 0, at: -Infinity, times: 0 }
 
-    const mouse = (type: string, more: object) => page.tell("Input.dispatchMouseEvent", { type, ...at(), ...more })
+    const mouse = (type: string, more: object) =>
+      page.tell("Input.dispatchMouseEvent", { type, ...at(), modifiers: page.pressed.bits(), ...more })
     /** What moves goes once for each picture: what came before it would not be seen. */
     let frame = 0
     let hasMoved = false
@@ -89,6 +105,7 @@ export function usePagePad({
         ...{ button, buttons: down ? buttons : 0 },
         clickCount: last.times,
       })
+      if (!down) page.pressed.used()
     }
     const move = (x: number, y: number) => {
       const { width, height } = sizeNow()
@@ -99,11 +116,13 @@ export function usePagePad({
       hasMoved = true
       soon()
     }
-    const rolls = glide((x, y) => {
+    const scroll = (x: number, y: number) => {
       const scale = scaleNow()
       roll = { x: roll.x + x / scale, y: roll.y + y / scale }
       soon()
-    })
+    }
+    scrolls.current = scroll
+    const rolls = glide(scroll)
     /** When the finger moved, now and before, as the browser says it: moves that waited come all at once. */
     let movesAt = 0
     let movedAt = 0
@@ -112,11 +131,27 @@ export function usePagePad({
       movedAt = movesAt
       move(x * by, y * by)
     }
+    /** Where the first finger came down, if on the picture while there is a trackpad to be exact with. */
+    let touched: Place | undefined
+    let tapped: (Place & { at: number }) | undefined
+    const isSecond = () =>
+      touched !== undefined &&
+      tapped !== undefined &&
+      performance.now() - tapped.at < TWICE_MS &&
+      Math.hypot(touched.x - tapped.x, touched.y - tapped.y) < TWICE_PX
+    /** What the finger did is a click for the page, and not only for the browser here. */
+    let clicks = false
     const fingers = trackpad({
       move: reach,
       scroll: rolls.by,
       zoom,
       click: (which) => {
+        if (touched && !isSecond()) {
+          place.current = under(touched)
+          show(place.current)
+        }
+        tapped = touched && { ...touched, at: performance.now() }
+        clicks = true
         press(true, which)
         press(false, which)
       },
@@ -142,8 +177,10 @@ export function usePagePad({
       fingers.up(id, cancelled)
       rolls.leave()
     })
-    /** Whether the pointer is on something to write in, as soon as the page has said so. */
+    /** Whether the click will be on something to write in, as far as the page has said so. */
     let willWrite = false
+    /** The keyboard came before the page had said that of just this place. */
+    let isGuess = false
     let isRight = false
     let most = 0
     const isMine = (e: PointerEvent) => e.pointerType === "touch" || e.currentTarget === pad
@@ -158,11 +195,19 @@ export function usePagePad({
       most = e.isPrimary ? 1 : most + 1
       isRight = zone?.dataset.button === "3"
       if (e.isPrimary) {
-        willWrite = false
+        touched = e.currentTarget === el && pad?.checkVisibility() ? { x: e.clientX, y: e.clientY } : undefined
+        const aim = at(touched && !isSecond() ? under(touched) : undefined)
+        willWrite = page.fieldIn(aim) !== undefined
+        isGuess = false
+        clicks = zone !== null
         page.clickedAt = undefined
         page.touched()
-        void page.isFieldAt(at()).then(
-          (is) => (willWrite = is),
+        void page.isFieldAt(aim).then(
+          (is) => {
+            willWrite = is
+            if (!is && isGuess) field.current?.blur()
+            isGuess = false
+          },
           () => {},
         )
       }
@@ -185,8 +230,11 @@ export function usePagePad({
     }
     // In the tap itself, or iOS shows no keyboard. Once it is there, the fields for a sign-in can take it over.
     const click = () => {
-      if (isRight || most > 1) return
-      if (willWrite) field.current?.focus({ preventScroll: true })
+      if (isRight || most > 1 || !clicks) return
+      if (willWrite && document.activeElement !== field.current) {
+        isGuess = true
+        field.current?.focus({ preventScroll: true })
+      }
       page.tapped()
     }
     const menu = (e: Event) => e.preventDefault()
@@ -195,8 +243,11 @@ export function usePagePad({
       surface.addEventListener("pointermove", moves)
       surface.addEventListener("click", click)
       surface.addEventListener("contextmenu", menu)
+      // After a finger's tap: it would take the focus from the field, and with it the keyboard.
+      surface.addEventListener("mousedown", menu)
     }
     return () => {
+      scrolls.current = undefined
       rolls.stop()
       fingers.end()
       for (const id of [...onButtons.keys()]) leaveButton(id)
@@ -207,7 +258,10 @@ export function usePagePad({
         surface.removeEventListener("pointermove", moves)
         surface.removeEventListener("click", click)
         surface.removeEventListener("contextmenu", menu)
+        surface.removeEventListener("mousedown", menu)
       }
     }
   }, [page, canvas, pad, field, active])
+
+  return (x, y) => scrolls.current?.(x, y)
 }

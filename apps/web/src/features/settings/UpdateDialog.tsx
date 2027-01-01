@@ -4,7 +4,7 @@ import { CheckIcon, PanelsTopLeftIcon } from "lucide-react"
 import { useState } from "react"
 
 import { loadAnew, usePageIsOld } from "../../data/new-page"
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
@@ -14,7 +14,7 @@ import { canStart, isUnderWay, type Step, upToDate, useUpdating, wordsOf } from 
 
 /** The computers with a newer version, and what each says of it. */
 export const UpdateDialog: OverlayComponent = () => {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { step, start, show } = useUpdating()
   const hasNewPage = usePageIsOld()
   const pageIsOld = hasNewPage || places.some(({ view }) => tooOld(view) === "page")

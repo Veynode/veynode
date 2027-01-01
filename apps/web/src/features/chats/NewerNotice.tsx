@@ -19,7 +19,7 @@ import {
 import { ChevronDownIcon, ChevronRightIcon, FolderOpenIcon, FolderPlusIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
-import { useAnySession, useNodes } from "../../data/node"
+import { useAnySession, usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { FolderIcon } from "../../shell/FolderIcon"
@@ -33,6 +33,7 @@ import { newsIn } from "../agents/project-words"
 import { placesQuery } from "../agents/queries"
 import { projectQuery } from "../agents/same-project"
 import { useContinue } from "../agents/use-continue"
+import { useUsedFolders } from "../agents/use-used-folders"
 
 /** Who writes meanwhile is told nothing late. */
 const WAIT_MS = 4000
@@ -47,7 +48,7 @@ type NewerNoticeProps = {
 
 /** Over the composer of a new chat, when another computer has newer work on the project than the folder that is chosen. */
 export function NewerNotice({ place, path, onWorkThere }: NewerNoticeProps) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { active } = usePage()
   const own = placeKey(place)
   const { data } = useQuery({
@@ -188,7 +189,7 @@ function Where({ from, chat, place, path, target, disabled, onChoose }: WherePro
       icon: phone ? <Sticker kind="folder" size="row" /> : <FolderPlusIcon />,
     },
   ]
-  const recent = [...new Set(place.view.sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd])))]
+  const recent = useUsedFolders(place)
   const arrow = <Button aria-label="Choose where" disabled={disabled} />
   return (
     <>

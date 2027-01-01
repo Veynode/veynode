@@ -822,7 +822,7 @@ test("signed out, here or by another device, it knows no computer and keeps none
     else for (const socket of mac.calls.keys()) socket.end(RelayEnd.signedOut)
     await until(() => own.view().computers.length === 0)
     expect(await own.request("account/read", {})).toBeNull()
-    expect(nodes.view()).toEqual({ places: [], sessions: [] })
+    expect(nodes.view()).toEqual({ places: [], live: [], sessions: [] })
     expect(isKept()).toBe(false)
   }
 })

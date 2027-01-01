@@ -68,6 +68,11 @@
         ],
         "no-restricted-properties": [
           "error",
+          {
+            "object": "nodes",
+            "property": "subscribe",
+            "message": "It tells of each word. Read with useOfNodes() of data/node.ts, which draws only for what it reads."
+          },
           { "object": "window", "property": "location", "message": "Use usePage()." },
           { "object": "window", "property": "history", "message": "Use useAppNavigator()." },
           { "object": "window", "property": "localStorage", "message": "Use savedAtom() of shell/use-saved.ts." },

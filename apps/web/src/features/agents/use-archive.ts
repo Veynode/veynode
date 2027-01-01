@@ -29,9 +29,10 @@ export const unarchive = (session: Session): void => void archive(session, false
 export const isBusy = ({ status, takeover }: Session): boolean => status !== "idle" || takeover !== undefined
 
 /** The terminals beside a chat whose shells would end with it. */
-export const shellsBeside = ({ view }: Pick<Place, "view">, { id }: Session): BenchTab[] =>
-  view.running
-    ?.find(({ sessionId }) => sessionId === id)
+export const shellsBeside = ({ node }: Pick<Place, "node">, { id }: Session): BenchTab[] =>
+  node
+    .view()
+    .running?.find(({ sessionId }) => sessionId === id)
     ?.tabs.filter((tab) => tab.kind === "terminal" && !tab.ended) ?? []
 
 /** Puts a chat away at once, with Undo. Says whether it did. */

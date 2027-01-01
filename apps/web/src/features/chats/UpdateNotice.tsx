@@ -2,14 +2,14 @@ import { Button, Notice, SidebarFooter } from "@veynode/ui"
 import { ArrowDownToLineIcon } from "lucide-react"
 
 import { loadAnew } from "../../data/new-page"
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 
 /** Under the list: a newer version is there, of a computer or of this page. Or a computer has one that is too old for it. */
 export function UpdateNotice() {
-  const { places } = useNodes()
+  const places = usePlaces()
   const navigator = useAppNavigator()
   const old = places.filter(({ view }) => tooOld(view) === "computer")
   // Those that cannot be used until then are the news.

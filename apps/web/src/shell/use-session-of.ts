@@ -1,13 +1,13 @@
 import type { OverlayEntry } from "@veynode/navigation"
 import { useState } from "react"
 
-import { useAnySession, useNode, useNodes } from "../data/node"
+import { useAnySession, useNode, usePlaces } from "../data/node"
 import { newsOf } from "./reach"
 
 /** Why a chat is in no list. Undefined while a computer that may have it did not answer yet. */
 export function useWhyMissing(): string | undefined {
   const own = useNode()
-  const { places } = useNodes()
+  const places = usePlaces()
   if (own.status !== "online") return newsOf({ reach: own.reach, view: own }, true)
   if (places.some(({ view, reach }) => view.status === "connecting" || reach === "lapse")) return undefined
   const away = places.filter(({ view }) => view.status !== "online").map(({ name }) => name)

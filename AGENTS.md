@@ -53,6 +53,17 @@ Code imports from its own layer and the ones below it: never upwards, never side
 - A workspace holds only what it ships: no prototypes, demo data, screenshots, one-off scripts or unused code. Mockups go in `apps/mockup` (local, not in git).
 - Everything is in English: UI, comments, docs, test data, except characters a test or demo is about.
 
+## Draw little
+
+An agent at work changes its computer's state many times a second. What is drawn then is only what shows that.
+
+- Of the computers read the narrowest hook of `data/node.ts` that will do. `useNode`, `usePlace` and `usePlaces` hold what seldom changes; their type leaves out what is told often (`CalmView`). One chat: `useAnySession`. One thing told often: `useOften`. A count, a mark, a yes or no, or a short list of them: `useOfNodes`, with `isSame` (`sameList`) for what is made anew each time. `useSessions` and `useLivePlaces` only where all of it is shown.
+- Read it in the small part that shows it, not in the page around it.
+- `place.node.view()` is for handlers, effects and what `useOfNodes` reads, never plainly while rendering: the React Compiler would keep the old one.
+- Never subscribe to `nodes` in a component: the hooks tell at most once a frame, all together.
+- What is covered or hidden does not draw (`useSessions(usePageShown())`). Each row or folder of a long list draws alone, for its own change.
+- What follows typing and takes long, such as a filtered list, goes by `useDeferredValue`, so that the field does not wait for it. This only puts the work off: first make it less.
+
 ## CSS that costs
 
 Not used unless nothing cheaper does it, and then a comment beside it says why. Also for Tailwind classes, inline styles and the website.

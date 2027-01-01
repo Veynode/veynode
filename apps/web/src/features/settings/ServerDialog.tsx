@@ -15,7 +15,7 @@ import {
 } from "@veynode/ui"
 import { type ComponentProps, useRef, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { Labeled } from "../../shell/Labeled"
 import { Missing } from "../../shell/Missing"
@@ -33,7 +33,7 @@ const field: ComponentProps<"input"> = {
 
 /** Adds an MCP server to a computer: a program there, or an address. */
 export const ServerDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { place, missing } = usePlaceOf(overlay.param)
   if (!place) return <Missing>{missing}</Missing>
   const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""

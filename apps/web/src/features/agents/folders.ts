@@ -8,16 +8,18 @@ const indexed = new WeakMap<Session[], { sources: Source[]; sourceOf: Map<string
 
 /** Keep the order and branch keys across changes to a computer's name, status or permissions.
  * Only its position is cached: rows must always read the current place. */
-export function sourcesOf(sessions: Session[], places: Place[]) {
+export function sourcesOf(sessions: Session[], places: Pick<Place, "id" | "node">[]) {
   const known = indexed.get(sessions)
   if (
     known &&
     known.sources.length === places.length &&
-    places.every(({ id, view }, i) => known.sources[i]!.id === id && known.sources[i]!.sessions === view.sessions)
+    places.every(
+      ({ id, node }, i) => known.sources[i]!.id === id && known.sources[i]!.sessions === node.view().sessions,
+    )
   )
     return known
   const sourceOf = new Map<string, number>()
-  const sources = places.map(({ id, view }) => ({ id, sessions: view.sessions }))
+  const sources = places.map(({ id, node }) => ({ id, sessions: node.view().sessions }))
   const branches = sources.map((source, index) => {
     const keys: string[] = []
     for (const { id, branch, endedAt } of source.sessions) {

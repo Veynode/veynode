@@ -59,7 +59,7 @@ test("once something could not be taken back, nothing before it is", async () =>
 
 test("a folder of a computer whose Veynode is older opens in no tab, and a file does", () => {
   const place = { id: "mac", name: "Mac", view: { status: "online", protocol: BROWSES_SINCE - 1 } } as Place
-  using _ = spyOn(nodes, "view").mockReturnValue({ places: [place], sessions: [] })
+  using _ = spyOn(nodes, "view").mockReturnValue({ places: [place], live: [], sessions: [] })
   using _of = spyOn(nodes, "of").mockReturnValue(place)
   const held = { from: "mac", paths: ["/a"] }
   for (const chat of ["s", undefined]) {
@@ -68,26 +68,24 @@ test("a folder of a computer whose Veynode is older opens in no tab, and a file 
   }
 })
 
-const makePlace = (id: string, name: string, protocol: number, device?: string): Place =>
-  ({
-    id,
-    name,
-    device,
-    view: {
-      status: "online",
-      protocol,
-      agents: [{ id: "claude", name: "Claude Code" }],
-      sessions: [
-        { id: `${id}-chat`, agent: "claude", cwd: "/p", title: "Chat", status: "idle", createdAt: 0, updatedAt: 0 },
-        { id: `${id}-term`, cwd: "/p", title: "Shell", status: "idle", createdAt: 0, updatedAt: 0 },
-      ],
-      sides: [],
-    },
-  }) as unknown as Place
+function makePlace(id: string, name: string, protocol: number, device?: string): Place {
+  const chat = { cwd: "/p", status: "idle", createdAt: 0, updatedAt: 0 }
+  const view = {
+    status: "online",
+    protocol,
+    agents: [{ id: "claude", name: "Claude Code" }],
+    sessions: [
+      { ...chat, id: `${id}-chat`, agent: "claude", title: "Chat" },
+      { ...chat, id: `${id}-term`, title: "Shell" },
+    ],
+    sides: [],
+  }
+  return { id, name, device, view, node: { view: () => view } } as unknown as Place
+}
 
 test("a chat takes files, not folders, and a terminal takes neither", () => {
   const mac = makePlace("mac", "Mac", BROWSES_SINCE)
-  using _ = spyOn(nodes, "view").mockReturnValue({ places: [mac], sessions: mac.view.sessions })
+  using _ = spyOn(nodes, "view").mockReturnValue({ places: [mac], live: [], sessions: [] })
   using _of = spyOn(nodes, "of").mockReturnValue(mac)
   expect(saysOfChat({ from: "mac", paths: ["/p/a.ts"] }, "mac-chat", [])).toEqual({
     says: "Give to Claude Code",
@@ -110,7 +108,8 @@ test("a file goes to a chat on the same computer even when its Veynode is older,
   const fresh = makePlace("fresh", "New Mac", BROWSES_SINCE, "dev-new")
   using _ = spyOn(nodes, "view").mockReturnValue({
     places: [old, fresh],
-    sessions: [...old.view.sessions, ...fresh.view.sessions],
+    live: [],
+    sessions: [],
   })
   using _of = spyOn(nodes, "of").mockImplementation((chat) => (chat.startsWith("old") ? old : fresh))
   expect(saysOfChat({ from: "old", paths: ["/p/a.ts"] }, "old-chat", [])).toEqual({
@@ -125,7 +124,7 @@ test("a file goes to a chat on the same computer even when its Veynode is older,
 
 test("a file given to a chat while editing a message goes to that edit, not the draft behind it", () => {
   const mac = makePlace("mac", "Mac", BROWSES_SINCE)
-  using _ = spyOn(nodes, "view").mockReturnValue({ places: [mac], sessions: mac.view.sessions })
+  using _ = spyOn(nodes, "view").mockReturnValue({ places: [mac], live: [], sessions: [] })
   using _of = spyOn(nodes, "of").mockReturnValue(mac)
   const store = getDefaultStore()
   unsent.clear()

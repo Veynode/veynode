@@ -6,6 +6,7 @@ import { nodeMutation } from "../../data/queries"
 import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { FolderChoices } from "./FolderPicker"
+import { useUsedFolders } from "./use-used-folders"
 
 const RECENT = 5
 
@@ -13,11 +14,11 @@ const RECENT = 5
 export const AddFolderDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   const place = usePlace(overlay.param ?? "")
+  const used = useUsedFolders(place)
   const { mutate, isPending } = useMutation({ ...nodeMutation("session/folders", place.node), onSuccess: close })
   if (!session) return <Missing>{missing}</Missing>
   const { id: sessionId, cwd, folders = [] } = session
-  const used = place.view.sessions.flatMap((one) => (one.noFolder ? [] : [one.cwd]))
-  const recent = [...new Set(used)].filter((path) => path !== cwd && !folders.includes(path)).slice(0, RECENT)
+  const recent = used.filter((path) => path !== cwd && !folders.includes(path)).slice(0, RECENT)
   const choose = (path?: string) => {
     if (path === undefined || isPending) return
     if (path === cwd || folders.includes(path)) return close()

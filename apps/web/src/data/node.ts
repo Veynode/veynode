@@ -19,9 +19,10 @@ import {
   serverOfKey,
   type OwnApp,
 } from "@veynode/protocol"
-import { useSyncExternalStore } from "react"
+import { useRef, useSyncExternalStore } from "react"
 
 import { AppStore, type Keeping } from "./apps"
+import { byFrame } from "./by-frame"
 import { DesktopStore } from "./desktop"
 import { Gives } from "./gives"
 import { HOSTED } from "./hosted"
@@ -31,8 +32,8 @@ import type { KeptChats } from "./kept-chats"
 import { type KeptTalks, talksOf } from "./kept-talks"
 import { Disconnected, isHidden, Link, type LinkSocket, type LinkStatus, type NodeEvent, PageSocket } from "./link"
 import { judgeKey, openLink } from "./link-key"
-import { type NodeView, nothingYet, sessionIn, told } from "./node-view"
-import { isOwnHost, Nodes, OWN, type Place } from "./nodes"
+import { calmed, type CalmView, type NodeView, nothingYet, sessionIn, told } from "./node-view"
+import { isOwnHost, type LivePlace, Nodes, OWN, type Place } from "./nodes"
 import type { OpenSessions } from "./open-sessions"
 import { Parts } from "./parts"
 import { awake, notLoaded, type SessionView } from "./session-view"
@@ -112,6 +113,7 @@ export class NodeStore {
   /** What the node said last, and what the page shows of it: all but what is leaving. */
   #known = nothingYet
   #view = nothingYet
+  #calm: CalmView = nothingYet
   /** What the person took away and can still bring back, each with what tells the node. */
   #leaving = new Map<string, () => Promise<void>>()
   /** What the person has changed, and the node has not answered yet. */
@@ -151,7 +153,7 @@ export class NodeStore {
       keeping,
       (since) => this.#known.protocol >= since,
     )
-    if (kept) this.#known = this.#view = { ...nothingYet, ...kept }
+    if (kept) this.#known = this.#view = this.#calm = { ...nothingYet, ...kept }
     this.#link = new Link(connect, {
       status: () => {
         const before = this.#known.status
@@ -199,6 +201,8 @@ export class NodeStore {
     return () => this.#listeners.delete(listener)
   }
   view = (): NodeView => this.#view
+  /** The same one until something is new that is not told often. */
+  calm = (): CalmView => this.#calm
 
   /** Whether the session is on this node, also one that is being taken away, or what the tabs in Global are of. */
   has(sessionId: string): boolean {
@@ -877,6 +881,7 @@ export class NodeStore {
             removedAgents: [...removedAgents, ...agents.filter(isLeaving)],
           }
     this.#view = [...this.#early].reduce((all, change) => change(all), view)
+    this.#calm = calmed(this.#calm, this.#view)
     for (const listener of this.#listeners) listener()
   }
 }
@@ -947,10 +952,46 @@ export const nodes = new Nodes(
   HOSTED ? undefined : () => isOwnHost(location.hostname),
 )
 
+/** What is drawn hears of them here, and no more than once in each frame. */
+const hear = byFrame(nodes.subscribe)
+
+/**
+ * What `read` makes of all the computers. Draws again only when that is another: the same thing in them, a text or a
+ * number. What is made anew each time, such as a list, needs `isSame`.
+ */
+export function useOfNodes<T>(read: () => T, isSame: (last: T, now: T) => boolean = Object.is): T {
+  const last = useRef<{ is: T }>(undefined)
+  const held = () => {
+    const now = read()
+    if (!last.current || !isSame(last.current.is, now)) last.current = { is: now }
+    return last.current.is
+  }
+  return useSyncExternalStore(hear, held, held)
+}
+
 /** The one's that this page comes from. A gateway's page plays it itself: it is online, and has no chats. */
-export const useNode = (): NodeView => useSyncExternalStore(node.subscribe, node.view, () => nothingYet)
-/** All the computers, and the chats on them. */
-export const useNodes = () => useSyncExternalStore(nodes.subscribe, nodes.view, nodes.view)
+export const useNode = (): CalmView => useSyncExternalStore(hear, node.calm, () => nothingYet)
+const placesNow = () => nodes.view().places
+/** All the computers. */
+export const usePlaces = (): Place[] => useOfNodes(placesNow)
+const livePlacesNow = () => nodes.view().live
+/** The same with all they tell, so drawn again with each word of any: only for a small part that shows what goes on. */
+export const useLivePlaces = (): LivePlace[] => useOfNodes(livePlacesNow)
+/** One of the things that a computer tells of often. What is picked is in the view as it is, not made from it. */
+export const useOften = <T>({ node: there }: Pick<Place, "node">, pick: (view: NodeView) => T): T =>
+  useOfNodes(() => pick(there.view()))
+/**
+ * The chats of all of them, the newest first. Until they are `shown` it only hears of those that come or go: to draw
+ * those for the first time takes long, and is done by then.
+ */
+export function useSessions(shown = true) {
+  const last = useRef(nodes.view().sessions)
+  return useOfNodes(() => {
+    const { sessions } = nodes.view()
+    if (shown || sessions.length !== last.current.length) last.current = sessions
+    return last.current
+  })
+}
 
 /** The mark of an agent that Veynode has none for: from whichever computer has it. */
 export function useAgentMark(agent: string | undefined): string | undefined {
@@ -960,19 +1001,18 @@ export function useAgentMark(agent: string | undefined): string | undefined {
         if (id === agent && icon !== undefined) return icon
     return undefined
   }
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 /** What the pages call the computer they come from: the person may sit at it, or have the page on a phone. */
 export function useOwnName(): { isHere: boolean; name: string } {
-  const { isHere = false, name = "" } = useNodes().places.find(({ id }) => id === undefined) ?? {}
+  const { isHere = false, name = "" } = usePlaces().find(({ id }) => id === undefined) ?? {}
   return { isHere, name: isHere ? "this computer" : name || "your computer" }
 }
 
 /** The computer a session is on, whose node is asked about it. */
 export function usePlace(sessionId: string): Place {
-  const read = () => nodes.of(sessionId)
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(() => nodes.of(sessionId))
 }
 
 /** The same, but undefined where no computer that is there has it. */
@@ -981,25 +1021,26 @@ export function usePlaceWith(sessionId: string): Place | undefined {
     const place = nodes.of(sessionId)
     return place.node.has(sessionId) ? place : undefined
   }
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 /** The computer that others know by this id. `of`: as in an App. Undefined for none, and for one that is gone. */
 export function usePlaceAt(of: string | undefined): Place | undefined {
-  const read = () => (of === undefined ? undefined : nodes.at(of))
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(() => (of === undefined ? undefined : nodes.at(of)))
 }
 
 const namesNow = () => JSON.stringify(nodes.view().places.map(({ device, name }) => [device, name]))
 /** What the computers are called, by the ids that others know them by. Another one only when a name is. */
 export function useNameOf(): (of: string) => string | undefined {
-  const names = useSyncExternalStore(nodes.subscribe, namesNow, namesNow)
+  const names = useOfNodes(namesNow)
   const all = new Map(JSON.parse(names) as [string | null, string][])
   return (of) => all.get(of)
 }
 
 /** A chat by its id, also one that is in no list. */
 export function useAnySession(sessionId: string): Session | undefined {
-  const { sessions, sides } = usePlace(sessionId).view
-  return sessionIn(sessions, sessionId) ?? sessionIn(sides, sessionId)
+  return useOfNodes(() => {
+    const { sessions, sides } = nodes.of(sessionId).node.view()
+    return sessionIn(sessions, sessionId) ?? sessionIn(sides, sessionId)
+  })
 }

@@ -3,18 +3,18 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle, shred } from "@veynode/ui"
 import { useRef, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { Missing } from "../../shell/Missing"
-import { scheduledOn } from "../../shell/scheduled"
+import { taskIn } from "../../shell/scheduled"
 
 /** Asks before a task is deleted. */
 export const DeleteTaskDialog: OverlayComponent = ({ overlay, close }) => {
   const navigator = useAppNavigator()
-  const { places } = useNodes()
-  const found = scheduledOn(places).find(({ task }) => task.id === overlay.param)
+  const places = usePlaces()
+  const found = taskIn(places, overlay.param)
   // It is still named while the dialog leaves.
   const [last, setLast] = useState(found)
   if (found && found !== last && found.task !== last?.task) setLast(found)

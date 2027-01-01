@@ -21,7 +21,7 @@ import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { getDefaultStore } from "jotai"
 import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
 
-import { nodes, useAnySession, useNodes } from "../../../data/node"
+import { nodes, useAnySession, usePlaces, useSessions } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { AgentIcon } from "../../../shell/AgentIcon"
@@ -63,7 +63,7 @@ const Title = ({ children }: { children: string }) => (
 const Away = () => <Title>This computer is not connected</Title>
 
 export const DiskFolderDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { spot, place } = aboutIn(overlay.param)
   const [, choose] = useChosen(aboutIn(overlay.param).tab, `${spot.on} ${spot.path}`)
   const making = useMutation({
@@ -92,7 +92,7 @@ export const DiskFolderDialog: OverlayComponent = ({ overlay, close }) => {
 }
 
 export const DiskRenameDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   const [, choose] = useChosen(tab, `${spot.on} ${parentOf(spot.path)}`)
   const renaming = useMutation({
@@ -123,7 +123,7 @@ export const DiskRenameDialog: OverlayComponent = ({ overlay, close }) => {
 
 /** To a folder by its path, or to the one a file is in, on the computer the tab shows. */
 export const DiskGoDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   const { sessionId, tabId } = tabIn(tab)
   const own = nodes.of(sessionId)
@@ -218,7 +218,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 /** What is chosen in a tab goes to another computer, folder or chat, without being dragged. */
 export const DiskSendDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places, sessions } = useNodes()
+  const places = usePlaces()
+  const sessions = useSessions()
   const { tab, spot, place } = aboutIn(overlay.param)
   return place ? (
     <SendTo tab={tab} spot={spot} place={place} places={places} sessions={sessions} close={close} />
@@ -454,7 +455,7 @@ const FoundRow = memo(function FoundRow({
 
 /** Looks for a name in the folder the tab is at, and on all computers at once. What is found is shown in its folder, in the tab this came from. */
 export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
+  const places = usePlaces()
   const phone = useMode() === "stack"
   const { tab, spot } = aboutIn(overlay.param)
   const [text, setText] = useState("")
@@ -543,7 +544,7 @@ export const DiskFindDialog: OverlayComponent = ({ overlay, close }) => {
 
 /** What is in a file, for a finger: the folder is still there behind it. `param` has the file itself. */
 export const DiskLookDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   const { sessionId } = tabIn(tab)
   const own = nodes.of(sessionId)
@@ -580,7 +581,7 @@ export const DiskLookDialog: OverlayComponent = ({ overlay, close }) => {
 
 /** What the system knows of a file or a folder. */
 export const DiskAboutDialog: OverlayComponent = ({ overlay }) => {
-  useNodes()
+  usePlaces()
   const { spot, place } = aboutIn(overlay.param)
   const { data, error } = useQuery(aboutQuery(place, spot.path))
   if (!place) return <Away />
@@ -618,7 +619,7 @@ const About = ({ facts }: { facts: [what: string, is: string | undefined][] }) =
 
 /** The same of all that is chosen in a folder, together. */
 export const DiskSeveralDialog: OverlayComponent = ({ overlay }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   return place ? <AboutSeveral tab={tab} spot={spot} place={place} /> : <Away />
 }

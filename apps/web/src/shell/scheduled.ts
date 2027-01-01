@@ -1,6 +1,7 @@
 import { type ScheduledRun, type ScheduledTask, type Session } from "@veynode/protocol"
 
-import { isGone, type Place } from "../data/nodes"
+import { nodes, useOfNodes } from "../data/node"
+import { isGone, type LivePlace, type Place } from "../data/nodes"
 
 /** A task on the computer that does it. */
 export type Scheduled = {
@@ -14,7 +15,7 @@ export type Scheduled = {
 export const hasScheduled = (places: Place[]) => places.some(({ view }) => view.scheduled !== undefined)
 
 /** The tasks of all computers, the next first. `run`: the last that began, with its chat. */
-export const scheduledOn = (places: Place[]): Scheduled[] =>
+export const scheduledOn = (places: LivePlace[]): Scheduled[] =>
   places
     .flatMap((place) =>
       (place.view.scheduled ?? []).map((task) => {
@@ -25,6 +26,15 @@ export const scheduledOn = (places: Place[]): Scheduled[] =>
       }),
     )
     .toSorted((a, b) => (a.task.next ?? Infinity) - (b.task.next ?? Infinity) || a.task.createdAt - b.task.createdAt)
+
+/** One of them, by its id, without its chat. */
+export function taskIn(places: Place[], id: string | undefined): Pick<Scheduled, "place" | "task"> | undefined {
+  for (const place of places) {
+    const task = place.view.scheduled?.find((one) => one.id === id)
+    if (task) return { place, task }
+  }
+  return undefined
+}
 
 /** Whether it waits for the person. Of a computer that is gone nobody knows, and no answer would reach it. */
 export const isAsking = ({ place, run, session }: Scheduled): boolean =>
@@ -38,7 +48,11 @@ export function lookOf(one: Scheduled): "asks" | "failed" | "new" | undefined {
 }
 
 /** Of all of them the one thing that matters most. */
-export function markOf(all: Scheduled[]) {
+function markOf(all: Scheduled[]) {
   const looks = all.map(lookOf)
   return (["asks", "failed", "new"] as const).find((look) => looks.includes(look))
 }
+
+const markNow = () => markOf(scheduledOn(nodes.view().live))
+/** The same on all computers. Draws again only when the mark is another. */
+export const useScheduledMark = () => useOfNodes(markNow)

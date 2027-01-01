@@ -4,7 +4,7 @@ import { VirtualList } from "@veynode/virtual-list"
 import { ArchiveRestoreIcon } from "lucide-react"
 import { useMemo } from "react"
 
-import { useNodes } from "../../data/node"
+import { useSessions } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { folderName, NO_FOLDER } from "./folder-name"
 import { ChatRow, samples } from "./PastChats"
@@ -16,7 +16,7 @@ import { isArchived, unarchive } from "./use-archive"
 export const ArchivedDialog: OverlayComponent = ({ close }) => {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
-  const { sessions } = useNodes()
+  const sessions = useSessions()
   const chats = useMemo(() => sessions.filter(isArchived).sort((a, b) => b.archivedAt! - a.archivedAt!), [sessions])
   return (
     <>

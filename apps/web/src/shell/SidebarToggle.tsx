@@ -2,7 +2,7 @@ import { useStackState } from "@veynode/navigation/react"
 import { Button, useSidebar } from "@veynode/ui"
 import { PanelLeftIcon } from "lucide-react"
 
-import { useNodes } from "../data/node"
+import { nodes, useOfNodes } from "../data/node"
 import { isSession } from "../navigation"
 import { Dot } from "./Dot"
 
@@ -13,9 +13,10 @@ import { Dot } from "./Dot"
  */
 export function SidebarToggle({ inert = false }: { inert?: boolean }) {
   const { open, setOpen } = useSidebar()
-  const { sessions } = useNodes()
   const here = useStackState().stack.find(isSession)?.params.sessionId
-  const waits = !open && sessions.some(({ id, status }) => status === "waiting" && id !== here)
+  const waits = useOfNodes(
+    () => !open && nodes.view().sessions.some(({ id, status }) => status === "waiting" && id !== here),
+  )
   const label = open ? "Hide the sidebar" : "Show the sidebar"
   return (
     <div data-slot="sidebar-lead" data-sidebar-lead="" inert={inert}>

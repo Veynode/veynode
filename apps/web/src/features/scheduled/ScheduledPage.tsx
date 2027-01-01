@@ -1,4 +1,4 @@
-import { useNodes } from "../../data/node"
+import { useLivePlaces } from "../../data/node"
 import { useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -36,7 +36,7 @@ const linesOf = (groups: [string, Scheduled[]][]): Line[] =>
 /** What agents do at set times, on all computers: a row for each task. */
 export function ScheduledPage() {
   const navigator = useAppNavigator()
-  const { places } = useNodes()
+  const places = useLivePlaces()
   const all = scheduledOn(places)
   const isPaused = ({ task }: Scheduled) => task.paused !== undefined
   const isOver = ({ task, run }: Scheduled) => task.next === undefined && run?.state !== "running"

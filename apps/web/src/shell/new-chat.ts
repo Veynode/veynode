@@ -18,8 +18,8 @@ export const startLike = (navigator: ReturnType<typeof useAppNavigator>, session
   navigator.to("/new", {}, { search: { like: sessionId } })
 
 /** The same for a folder of that computer, with the agent that was started there last. */
-export function startIn(navigator: ReturnType<typeof useAppNavigator>, { view }: Place, folder: string): void {
-  const here = view.sessions.filter(({ cwd, noFolder }) => cwd === folder && !noFolder)
+export function startIn(navigator: ReturnType<typeof useAppNavigator>, { node }: Place, folder: string): void {
+  const here = node.view().sessions.filter(({ cwd, noFolder }) => cwd === folder && !noFolder)
   const like = here.find(({ agent }) => agent !== undefined) ?? here[0]
   if (like) startLike(navigator, like.id)
 }

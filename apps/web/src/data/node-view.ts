@@ -98,6 +98,19 @@ export type NodeView = {
   running: Running[] | undefined
 }
 
+/** What a computer tells of again and again while it works: whoever draws one of these asks for it by `useOften`. */
+const OFTEN = ["sessions", "sides", "running", "copies", "moves"] as const satisfies (keyof NodeView)[]
+/** The rest, which most of the page is drawn from. */
+export type CalmView = Omit<NodeView, (typeof OFTEN)[number]>
+
+const isOften = new Set<string>(OFTEN)
+/** `now`, or the same one as before where nothing else is new: then nobody draws again for it. */
+export function calmed(before: CalmView, now: NodeView): CalmView {
+  const last = before as Record<string, unknown>
+  const isSame = Object.entries(now).every(([key, value]) => last[key] === value || isOften.has(key))
+  return isSame ? before : now
+}
+
 /** One from before 104 has them in itself. */
 const builtIn: NodeView["ownApps"] = { git: { is: "ready" } }
 

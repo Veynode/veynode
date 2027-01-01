@@ -4,7 +4,8 @@ import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { CheckIcon, PlusIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useState } from "react"
 
-import { useNode, useNodes } from "../../../data/node"
+import { sameList } from "../../../data/by-frame"
+import { nodes, useNode, useOfNodes, usePlaces } from "../../../data/node"
 import { isHeld, isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { rowsOf } from "../../../data/row-of"
 import { NEW_CHAT, useStarting } from "../../../data/unsent"
@@ -46,12 +47,17 @@ const samples = {
  */
 export function Overview() {
   const isThere = isHeld(useNode())
-  const { places } = useNodes()
+  const places = usePlaces()
   // What a chat does now, nobody knows without its node.
   const sessions = useAsSent(
-    places
-      .flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
-      .filter(({ archivedAt }) => archivedAt === undefined),
+    useOfNodes(
+      () =>
+        nodes
+          .view()
+          .live.flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
+          .filter(({ archivedAt }) => archivedAt === undefined),
+      sameList,
+    ),
   )
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
@@ -161,7 +167,7 @@ function useNewcomer(places: Place[], isSettled: boolean): Place | undefined {
   const isControlled = useOnlyControlled()
   const [kept, setKept] = useState<string>()
   const ready = places.filter(({ view }) => view.understood && view.status === "online")
-  const isNew = !places.some(({ view }) => view.sessions.length > 0)
+  const isNew = useOfNodes(() => nodes.view().sessions.length === 0)
   // It stays until the page is left: a row that brings an earlier chat here goes to it once it has come.
   const first =
     !isSettled || isControlled

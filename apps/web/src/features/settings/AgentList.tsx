@@ -4,7 +4,7 @@ import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, 
 import { HistoryIcon, LogInIcon, RefreshCwIcon, StoreIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { Disconnected } from "../../data/link"
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
@@ -31,7 +31,7 @@ export const AgentList = () => (
 /** Whether what an agent has from elsewhere is among the chats too. */
 function SyncChats() {
   // One from before does not know the setting.
-  const places = useNodes().places.filter(({ view }) => view.understood && view.config.syncChats !== undefined)
+  const places = usePlaces().filter(({ view }) => view.understood && view.config.syncChats !== undefined)
   if (places.length === 0) return null
   return (
     <Section name="Sync chats">
@@ -90,7 +90,7 @@ function SyncRow({ place }: { place: Place }) {
 /** Beside the page's title. */
 export function OpenStore() {
   const navigator = useAppNavigator()
-  if (!useNodes().places.some(({ view }) => view.understood)) return null
+  if (!usePlaces().some(({ view }) => view.understood)) return null
   return (
     <Button
       variant="ghost"

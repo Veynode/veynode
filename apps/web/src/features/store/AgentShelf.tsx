@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { AgentInfo, StoreAgent } from "@veynode/protocol"
 import { Button, hasWords, ROW_MARK, Spinner } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
@@ -17,7 +17,7 @@ import { useInstallAgent } from "./use-install-agent"
 
 /** The agents Veynode knows by itself, then those of the public registry of ACP. */
 export function AgentShelf({ query }: { query: string }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const there = places.filter(({ view }) => view.status === "online")
   const [first] = there
   if (!first) return <NotConnected />

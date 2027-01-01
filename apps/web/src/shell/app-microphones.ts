@@ -2,7 +2,7 @@ import { serverOfKey } from "@veynode/protocol"
 import { useStore } from "jotai"
 import { useEffect } from "react"
 
-import { nodes, useNodes } from "../data/node"
+import { nodes, usePlaces } from "../data/node"
 import { type Place, placeKey } from "../data/nodes"
 import type { AppNavigator } from "../navigation"
 import { savedAtom } from "./use-saved"
@@ -44,7 +44,7 @@ function answerApps(places: readonly Place[], store: ReturnType<typeof useStore>
 /** Asks the person once for each server, when an App of it is in front of them and wants to listen. */
 export function useAppMicrophones(navigator: AppNavigator) {
   const store = useStore()
-  const { places } = useNodes()
+  const places = usePlaces()
   useEffect(() => {
     answerApps(places, store, navigator)
     return store.sub(appMicrophonesAtom, () => places.forEach(({ node }) => node.apps.microphonesChanged()))

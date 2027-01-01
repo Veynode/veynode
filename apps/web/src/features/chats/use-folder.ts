@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { Session } from "@veynode/protocol"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { computerInWords, computerName, folderName } from "../agents/folder-name"
 import { canSetUp, tooOldToSetUp } from "../agents/about-project"
@@ -34,10 +34,10 @@ export type ChosenFolder = {
  */
 export function useFolder(place: Place, first: () => string | undefined): ChosenFolder {
   const queries = useQueryClient()
-  const { places } = useNodes()
+  const places = usePlaces()
   const on = placeKey(place)
   const [folders, setFolders] = useState(() => beginWith(on, first()))
-  const lastThere = () => folderOf(lastOf(place.view.sessions))
+  const lastThere = () => folderOf(lastOf(place.node.view().sessions))
   const placeOf = ({ project }: Folders) => places.find((one) => placeKey(one) === project.on)
   let now = folders
   if (folders.on !== on) {

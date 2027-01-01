@@ -6,7 +6,7 @@ import { isFullChat, type Session } from "@veynode/protocol"
 import { DialogHeader, DialogTitle, Spinner } from "@veynode/ui"
 import { useCallback, useMemo } from "react"
 
-import { usePlace } from "../../../data/node"
+import { useAnySession, usePlace } from "../../../data/node"
 import { useOfSession, useSession } from "../../../data/use-session"
 import { isGone } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
@@ -40,8 +40,7 @@ export function useOpenSteps(chat: string): ((line: string) => void) | undefined
 /** What a line of steps in a chat stands for. The overlay is about `<chat>:<line>`, and an agent chose what is in that. */
 export const StepsOverlay: OverlayComponent = ({ overlay: { param = "" }, close }) => {
   const chat = param.slice(0, param.indexOf(":"))
-  const { sessions, sides } = usePlace(chat).view
-  const session = [...sessions, ...sides].find(({ id }) => id === chat)
+  const session = useAnySession(chat)
   const missing = useWhyMissing()
   const page = useStackState().stack.at(-1)
   if (!session || !page) return <Instead>{missing}</Instead>

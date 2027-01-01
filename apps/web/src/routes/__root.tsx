@@ -16,7 +16,9 @@ import { MOBILE_BREAKPOINT, MotionProvider, toast } from "@veynode/ui"
 import appCss from "../app.css?url"
 import { BASE, HOSTED } from "../data/hosted"
 import { mailedLink } from "../data/mailed-link"
-import { nodes, useNode, useNodes } from "../data/node"
+import { nodes, useNode, useOfNodes, usePlaces } from "../data/node"
+import type { Place } from "../data/nodes"
+import type { Row } from "../data/row-of"
 import { windowBridge } from "../data/web"
 import { createQueryClient } from "../data/queries"
 import { type AskedLink, askedLinkAtom } from "../features/bench/asked-link"
@@ -70,13 +72,16 @@ export const Route = createRootRoute({
 
 /** A page's title: a session's own when it shows one. The router sets it on a new page, the stack from then on. */
 function titleOf(
-  sessions: ReturnType<typeof useNodes>["sessions"],
+  sessions: Row[],
   title: NonNullable<StaticDataRouteOption["page"]>["title"],
   params: { sessionId?: string } = {},
 ) {
   const session = sessions.find(({ id }) => id === params.sessionId)
   return session?.title ?? (typeof title === "string" ? title : NOT_FOUND)
 }
+
+const sameTitles = (a: Row[], b: Row[]) =>
+  a === b || (a.length === b.length && a.every(({ id, title }, i) => b[i]!.id === id && b[i]!.title === title))
 
 function Document({ children }: { children: ReactNode }) {
   return (
@@ -146,7 +151,7 @@ const WebViews = later(async () => (await import("../features/bench/web/WebViews
 // These two are out here: React Compiler skips a component with an `import()` in it, or that writes to what a hook gave.
 const loadStickerActions = () => import("@veynode/ui/sticker-actions")
 
-function hearNodes(places: ReturnType<typeof useNodes>["places"], askWhere: (link: AskedLink) => void) {
+function hearNodes(places: Place[], askWhere: (link: AskedLink) => void) {
   for (const { node } of places) {
     node.apps.onLink = (url, sessionId, server) => askWhere({ url, sessionId, server })
     node.apps.onSave = saveFromApp
@@ -162,7 +167,8 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const [queries] = useState(() => createQueryClient(tell))
   const askWhere = useSetAtom(askedLinkAtom)
   // A session may get another title while its page is open: the stack is given `title` anew when `sessions` changes.
-  const { places, sessions } = useNodes()
+  const places = usePlaces()
+  const sessions = useOfNodes(() => nodes.view().sessions, sameTitles)
   useEffect(() => hearNodes(places, askWhere), [places, askWhere])
   useAppMicrophones(navigator)
   useEffect(

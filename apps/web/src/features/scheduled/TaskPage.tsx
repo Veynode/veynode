@@ -18,7 +18,7 @@ import { MessageResponse } from "@veynode/ui/markdown"
 import { ChevronRightIcon, PlayIcon, Trash2Icon } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 
-import { useNodes } from "../../data/node"
+import { useAnySession, useLivePlaces } from "../../data/node"
 import { isGone, type Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
@@ -38,7 +38,7 @@ import { CHANGES, repeatOf, shortWhen, whereOf } from "./words"
 export function TaskPage() {
   const { entry, active, backTo, goBack } = usePage()
   const wide = useMode() !== "stack"
-  const { places } = useNodes()
+  const places = useLivePlaces()
   const one = scheduledOn(places).find(({ task }) => task.id === entry.params.taskId)
   const why = useWhyMissing()
   const node = one?.place.node
@@ -261,7 +261,7 @@ function Setup({ place, task }: Scheduled) {
   const edit = () => navigator.openOverlay("task", { param: task.id })
   const agent = [...view.agents, ...view.removedAgents].find(({ id }) => id === task.agent)?.name ?? task.agent
   const { chat } = task
-  const title = [...view.sessions, ...view.sides].find(({ id }) => id === chat)?.title
+  const title = useAnySession(chat ?? "")?.title
   const isOver = task.next === undefined && !task.paused
   return (
     <>

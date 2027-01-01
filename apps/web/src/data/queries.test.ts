@@ -75,7 +75,7 @@ test("when a computer is back, what is on its way from another one is not asked 
   let places: Place[] = []
   let tell = () => {}
   const said = [
-    spyOn(nodes, "view").mockImplementation(() => ({ places, sessions: [] })),
+    spyOn(nodes, "view").mockImplementation(() => ({ places, live: [], sessions: [] })),
     spyOn(nodes, "subscribe").mockImplementation((listener) => {
       tell = listener
       return () => {}

@@ -4,7 +4,7 @@ import { useMode, usePage } from "@veynode/navigation/react"
 import type { BenchTab, Session } from "@veynode/protocol"
 import { useCallback, useEffect } from "react"
 
-import { usePlace } from "../../../data/node"
+import { useOften, usePlace } from "../../../data/node"
 import { useSession } from "../../../data/use-session"
 import { Empty } from "../../../shell/Page"
 import { useTallTop } from "../../../shell/use-tall-top"
@@ -13,7 +13,7 @@ import { SessionRoom } from "./SessionRoom"
 
 /** A chat in a tab: one more of the session, or a question on the side. */
 export function ChatTab({ session, tab }: { session: Session; tab: Extract<BenchTab, { kind: "chat" }> }) {
-  const chat = usePlace(session.id).view.sides.find(({ id }) => id === tab.sessionId)
+  const chat = useOften(usePlace(session.id), ({ sides }) => sides.find(({ id }) => id === tab.sessionId))
   const top = useTallTop()
   // As on the session's own page: there the composer floats over the talk, with the model in it.
   const floats = useMode() === "stack" && top.isTall

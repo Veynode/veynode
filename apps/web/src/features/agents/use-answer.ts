@@ -1,7 +1,7 @@
 import { useMutation, useMutationState } from "@tanstack/react-query"
-import { type MouseEvent, useRef, useSyncExternalStore } from "react"
+import { type MouseEvent, useRef } from "react"
 
-import { nodes } from "../../data/node"
+import { nodes, useOfNodes } from "../../data/node"
 import type { Row } from "../../data/row-of"
 
 /** The second press of a double click is not an answer to what the chat asks next. */
@@ -14,7 +14,7 @@ const keyOf = (sessionId: string) => ["answer-command", sessionId]
 /** Allows or denies the command that a chat waits to run. `always`: for all runs of its scheduled task. */
 export function useAnswer({ id: row, speaks: id = row, asking }: Row) {
   const read = () => nodes.of(id).node
-  const node = useSyncExternalStore(nodes.subscribe, read, read)
+  const node = useOfNodes(read)
   // That it was answered is in the session itself, which the node sends.
   const answer = useMutation({
     mutationKey: keyOf(id),

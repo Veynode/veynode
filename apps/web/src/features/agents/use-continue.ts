@@ -3,7 +3,7 @@ import { MOVES_SINCE, type MoveSent, type Params, type Session } from "@veynode/
 import { toast } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
 
-import { nodes, useNodes, usePlace } from "../../data/node"
+import { nodes, usePlace, usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { handOver } from "../../data/hand-over"
 import { sessionPages, useAppNavigator } from "../../navigation"
@@ -30,6 +30,8 @@ function heardOf(sessionId: string): Promise<void> {
       resolve()
     }
     const late = setTimeout(done, HEARD_MS)
+    // Waits once, and draws nothing.
+    // oxlint-disable-next-line no-restricted-properties
     const leave = nodes.subscribe(() => isThere() && done())
   })
 }
@@ -63,7 +65,7 @@ type Moment = { isWanted: () => boolean; onGo?: () => void }
  */
 export function useContinue(session: Session | undefined, { replace = false } = {}) {
   const here = usePlace(session?.id ?? "")
-  const { places } = useNodes()
+  const places = usePlaces()
   const navigator = useAppNavigator()
   const queries = useQueryClient()
   const install = useAtomValue(installsAtom)

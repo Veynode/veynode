@@ -3,7 +3,7 @@ import { useMode, useStackState } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
 import { useEffect, useMemo } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
 import { connected } from "../../shell/connected"
@@ -58,7 +58,7 @@ export function useAddGlobalBlank() {
 /** The tabs of Global as one strip, and the one in front: the address says which. */
 export function useGlobalTabs() {
   const navigator = useAppNavigator()
-  const { places } = useNodes()
+  const places = usePlaces()
   const { stack, search } = useStackState()
   const bring = useBringGlobalTab()
   const addBlank = useAddGlobalBlank()

@@ -1,7 +1,7 @@
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback } from "react"
 import type { Session } from "@veynode/protocol"
 
-import { nodes, useNodes } from "../../data/node"
+import { nodes, useOfNodes, usePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
 
 /** A folder's own name, as people call it. */
@@ -22,12 +22,12 @@ function whereOf(places: Place[], { id, cwd, noFolder }: Session): string {
 /** A single card only needs to hear when its label changes. */
 export function useSessionWhere(session: Session): string {
   const read = () => whereOf(nodes.view().places, session)
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 /** Where a session works, in a word or two: its folder if it has one, and the computer if that is another one. */
 export function useWhere(): (session: Session) => string {
-  const { places } = useNodes()
+  const places = usePlaces()
   return useCallback((session: Session) => whereOf(places, session), [places])
 }
 

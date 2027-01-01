@@ -13,7 +13,7 @@ import {
 import { useAtom, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
-import { madeId, useNode, useNodes } from "../../data/node"
+import { madeId, nodes, useNode, usePlaces } from "../../data/node"
 import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
@@ -36,6 +36,7 @@ import { PastChatsButton } from "../agents/PastChatsButton"
 import { useEarlier } from "../agents/use-earlier"
 import { likeIn, wantedIn, choosesFolderAtom, writesAtOnceAtom } from "../../shell/new-chat"
 import { useSetUp } from "../agents/use-set-up"
+import { useUsedFolders } from "../agents/use-used-folders"
 import { startChat, takeOver } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
@@ -72,7 +73,7 @@ const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.no
  */
 export function NewChatPage() {
   const { understood } = useNode()
-  const { places } = useNodes()
+  const places = usePlaces()
   // A computer without an agent still has a terminal. One that is too old is waited for, also while it updates.
   const isThere = understood && places.some(({ view }) => view.understood)
   const waitsFor =
@@ -127,14 +128,14 @@ function useAsked(): string {
 
 /** On which computer, where there are several. The words that are written stay when it is another one. */
 function Start() {
-  const { places, sessions } = useNodes()
+  const places = usePlaces()
   const { search } = useStackState()
   // The store leads here, for a chat with an agent of it, and the Explorer, for one in a folder.
   const [wanted] = useState(() => wantedIn(search))
   // `/clear` in a chat leads here, for one like it, and so does a folder.
   const [like] = useState(() => {
     const id = likeIn(search)
-    return sessions.find((session) => session.id === id)
+    return nodes.view().sessions.find((session) => session.id === id)
   })
   // As last time, if that one is connected, until the person says otherwise.
   const [chosen, setChosen] = useState(() => {
@@ -143,7 +144,8 @@ function Start() {
     const wantedPlace = places.find((one) => placeKey(one) === wanted?.on)
     if (wantedPlace) return wantedPlace.id
     const online = places.filter(({ view }) => view.status === "online")
-    return (online.find(({ node }) => sessions[0] && node.has(sessions[0].id)) ?? online[0])?.id
+    const [newest] = nodes.view().sessions
+    return (online.find(({ node }) => newest && node.has(newest.id)) ?? online[0])?.id
   })
   // The same on another computer, once the person has said it.
   const [kind, setKind] = useState<Kind>()
@@ -158,7 +160,7 @@ function Start() {
   const place = places.find(({ id }) => id === chosen) ?? places[0]!
   const likeHere = like && place.node.has(like.id) ? like : undefined
   const wantedHere = wanted && placeKey(place) === wanted.on ? wanted : undefined
-  const folder = useFolder(place, () => wantedHere?.folder ?? folderOf(likeHere ?? lastOf(place.view.sessions)))
+  const folder = useFolder(place, () => wantedHere?.folder ?? folderOf(likeHere ?? lastOf(place.node.view().sessions)))
   return (
     <StartOn
       key={place.id ?? ""}
@@ -211,13 +213,13 @@ function StartOn(props: StartOnProps) {
   const top = useTallTop()
   const floats = phone && top.isTall
   const navigator = useAppNavigator()
-  const { agents, sessions } = place.view
+  const { agents } = place.view
   const written = useUnsent(NEW_CHAT)
   const openPicture = useOpenPicture(NEW_CHAT)
   const openUnsent = useOpenUnsent(NEW_CHAT)
   const queries = useQueryClient()
   // As last time, until the person says otherwise. A chat started elsewhere meanwhile changes nothing here.
-  const [last] = useState(like ?? lastOf(sessions))
+  const [last] = useState(() => like ?? lastOf(place.node.view().sessions))
   // The first agent was installed in one, to chat with it.
   const [hadNone] = useState(agents.length === 0)
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
@@ -234,7 +236,7 @@ function StartOn(props: StartOnProps) {
   useQuery({ ...installedAgentsQuery(place), enabled: active && isBegun })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
-    const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
+    const recent = place.node.view().sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
     return wanted?.agent ?? like?.agent ?? recent?.agent ?? recent?.signsInTo ?? recent?.installs?.agent
   })
   const [more, setMore] = useState(NO_MORE)
@@ -267,7 +269,7 @@ function StartOn(props: StartOnProps) {
     if (refusal) tell(refusal)
   }, [refusal])
   // So that it can be named, and brought to another computer, while this one is away.
-  const isOneOfSeveral = useNodes().places.length > 1
+  const isOneOfSeveral = usePlaces().length > 1
   useQuery({
     ...aboutQuery(place, cwd ?? ""),
     enabled: active && isBegun && isOneOfSeveral && cwd !== undefined && canTell(place),
@@ -281,9 +283,9 @@ function StartOn(props: StartOnProps) {
   }, [writesAtOnce, setWritesAtOnce])
   const [choosesFolder, setChoosesFolder] = useAtom(choosesFolderAtom)
   const mentions = useMentions(place, draft)
-  const used = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
+  const used = useUsedFolders(place)
   // Who is new here has worked with the agent in a terminal, and is not to look for the folder.
-  const earlier = useEarlier(place, isBegun && offered && used.size < RECENT ? [offered.id] : NO_MORE)
+  const earlier = useEarlier(place, isBegun && offered && used.length < RECENT ? [offered.id] : NO_MORE)
   const folders = new Set([...used, ...foldersIn(earlier.chats)])
   // Who comes back while it is still on its way sees it, too.
   const [first, setFirst] = useState(() => (written[0].starting ? firstOf(promptOf(written[0])) : undefined))

@@ -1,7 +1,8 @@
 import { type BackgroundTask, type BenchTab, canRun, type Localhost, type Session } from "@veynode/protocol"
 
 import { sessionIn } from "../data/node-view"
-import { isPlaceHeld, type Place } from "../data/nodes"
+import { nodes, useOfNodes } from "../data/node"
+import { isPlaceHeld, type LivePlace, type Place } from "../data/nodes"
 
 /** What runs beside one chat, with its side chats, or among the tabs that belong to none. */
 export type RunningGroup = {
@@ -18,13 +19,13 @@ export type RunningGroup = {
 }
 
 /** Whether one of the computers says what runs there. */
-export const hasRunning = (places: Place[]) => places.some(({ view }) => view.running !== undefined)
+export const hasRunning = (places: LivePlace[]) => places.some(({ view }) => view.running !== undefined)
 
 /**
  * What runs on all computers that are there: the tabs that belong to no chat first, then by chat, the newest first.
  * `here`: the computer the person sits at, with what a browser there has of the others, also while these are away.
  */
-export function runningOn(places: Place[], here?: Place): RunningGroup[] {
+export function runningOn(places: LivePlace[], here?: Place): RunningGroup[] {
   const alone: RunningGroup[] = []
   const byChat = new Map<string, RunningGroup>()
   for (const place of places) {
@@ -55,7 +56,9 @@ export function runningOn(places: Place[], here?: Place): RunningGroup[] {
     }
   }
   for (const page of here?.view.localhosts ?? []) {
-    const place = places.find(({ device }) => device === page.computer) ?? here!
+    const place =
+      places.find(({ device }) => device === page.computer) ?? places.find(({ node }) => node === here!.node)
+    if (!place) continue
     const { sessions, sides, global } = place.view
     const own = sessionIn(sessions, page.sessionId) ?? sessionIn(sides, page.sessionId)
     const session = sessionIn(sessions, own?.parentSessionId) ?? own
@@ -73,3 +76,7 @@ export function runningOn(places: Place[], here?: Place): RunningGroup[] {
 
 /** Only what works by itself: tabs are open, and those of no chat have a count of their own. */
 export const countRunning = (groups: RunningGroup[]): number => groups.reduce((sum, { tasks }) => sum + tasks.length, 0)
+
+const countNow = () => countRunning(runningOn(nodes.view().live))
+/** The same on all computers. Draws again only when the count is another. */
+export const useRunningCount = (): number => useOfNodes(countNow)

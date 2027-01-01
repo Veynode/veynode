@@ -4,9 +4,24 @@ import { chatMentionOf, type Session } from "@veynode/protocol"
 const MOST_CHATS = 100
 const names = new WeakMap<Session, string | undefined>()
 
+type Recent = { name: string; chat: Session }
+
+/** Whether what is offered of them is the same: a chat is another one with each word in it. */
+export const sameChats = (a: Recent[], b: Recent[]): boolean =>
+  a.length === b.length &&
+  a.every(({ name, chat }, i) => {
+    const other = b[i]!
+    return (
+      name === other.name &&
+      chat.agent === other.chat.agent &&
+      chat.cwd === other.chat.cwd &&
+      chat.noFolder === other.chat.noFolder
+    )
+  })
+
 /** The newest chat under each name, in list order for ties. */
 export function recentChats(sessions: Session[], sessionId: string | undefined) {
-  const recent: { name: string; chat: Session }[] = []
+  const recent: Recent[] = []
   const byName = new Map<string, Session>()
   // Start at the fresher end so the cutoff settles quickly even in oldest-first lists.
   // Walking backwards, a tie belongs ahead of the chats we already saw.

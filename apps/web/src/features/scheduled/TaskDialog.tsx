@@ -25,15 +25,16 @@ import {
 import { useAtom } from "jotai"
 import { type ReactNode, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { useOften, usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { Missing } from "../../shell/Missing"
-import { scheduledOn } from "../../shell/scheduled"
+import { taskIn } from "../../shell/scheduled"
 import { usePageHere } from "../../shell/use-fit"
 import { ComputerPicker } from "../agents/ComputerPicker"
 import { FolderPicker } from "../agents/FolderPicker"
+import { useUsedFolders } from "../agents/use-used-folders"
 import { ChatPicker } from "./ChatPicker"
 import { draftFrom, draftsAtom, type Draft, EVERY, EXAMPLES, nameFrom, repeatFrom, soonest } from "./draft"
 import { CHANGES } from "./words"
@@ -42,8 +43,8 @@ const DAYS = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Fri
 
 /** A new task, or how one is set up. */
 export const TaskDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
-  const known = scheduledOn(places).find(({ task }) => task.id === overlay.param)
+  const places = usePlaces()
+  const known = taskIn(places, overlay.param)
   const [last, setLast] = useState(known)
   if (known && known.task !== last?.task) setLast(known)
   const able = places.filter(({ view }) => view.scheduled !== undefined && view.agents.length > 0)
@@ -65,7 +66,9 @@ function Form({ able, at, task, close }: FormProps) {
   const [min] = useState(() => soonest(Date.now()))
   const set = (change: Partial<Draft>) => setDrafts((all) => ({ ...all, [key]: { ...(all[key] ?? first), ...change } }))
   const place = at ?? able.find((one) => placeKey(one) === draft.on) ?? able[0]!
-  const { agents, sessions } = place.view
+  const { agents } = place.view
+  const sessions = useOften(place, (view) => view.sessions)
+  const folders = useUsedFolders(place)
   const recent = sessions.find((one) => one.agent !== undefined)
   // As in the last chat, until the person says otherwise.
   const agent = draft.agent ?? recent?.agent
@@ -77,7 +80,6 @@ function Form({ able, at, task, close }: FormProps) {
       : sessions.filter((one) => one.agent !== undefined && one.archivedAt === undefined)
   // Also one that was put away since. One that was deleted is not chosen any more.
   const chat = draft.chat === undefined ? undefined : sessions.find(({ id }) => id === draft.chat)
-  const folders = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   const save = useMutation({
     ...nodeMutation("scheduled/set", place.node),
     onSuccess: (id) => {
@@ -185,7 +187,7 @@ function Form({ able, at, task, close }: FormProps) {
               <FolderPicker
                 place={place}
                 value={cwd}
-                recent={[...folders].slice(0, 5)}
+                recent={folders.slice(0, 5)}
                 onChange={(path) => set({ cwd: path ?? null })}
               />
             </Part>

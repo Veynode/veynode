@@ -23,6 +23,7 @@ import { homely } from "../../shell/homely"
 import { computerInWords, computerName } from "./folder-name"
 import { FolderChoices } from "./FolderPicker"
 import { envInWords, type SetsUpThere } from "./use-set-up"
+import { useUsedFolders } from "./use-used-folders"
 
 const RECENT = 5
 
@@ -31,13 +32,13 @@ export function SetUpChoices({ to, setUp, onStart }: { to: Place; setUp: SetsUpT
   const [asks, setAsks] = useState<"from" | "folder">()
   const { name, from, sources, about, folder, isAway, choices } = setUp
   const there = computerInWords(to)
+  const used = useUsedFolders(to)
   if (asks === "folder") {
-    const used = to.view.sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
     return (
       <FolderChoices
         place={to}
         value={undefined}
-        recent={[...new Set(used)].slice(0, RECENT)}
+        recent={used.slice(0, RECENT)}
         title={`Folder on ${there} for ${name}`}
         onChoose={(path) => {
           choices.setUnder(path)

@@ -19,7 +19,7 @@ import {
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { type ReactNode, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { useLivePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { sessionPages, useAppNavigator } from "../../navigation"
@@ -82,7 +82,7 @@ const linesOf = (groups: RunningGroup[], isNamed: boolean, here: Place | undefin
 
 /** What agents do in the background and the tabs that are open, on all computers, by the chat they are beside. */
 export function RunningPage() {
-  const { places } = useNodes()
+  const places = useLivePlaces()
   const here = useHere(places.some(({ view }) => view.localhosts.length > 0))
   const groups = runningOn(places, here)
   if (!hasRunning(places)) {

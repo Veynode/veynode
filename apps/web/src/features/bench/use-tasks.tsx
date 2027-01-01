@@ -3,7 +3,8 @@ import { SUBAGENT_TABS_SINCE, TASK_DETAILS_SINCE } from "@veynode/protocol"
 import { atom } from "jotai"
 import { useCallback, useMemo } from "react"
 
-import { useAnySession, usePlace } from "../../data/node"
+import { sameList } from "../../data/by-frame"
+import { useAnySession, useOfNodes, usePlace } from "../../data/node"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { tell } from "../../shell/tell"
@@ -80,24 +81,29 @@ export function useOpenSubagent(sessionId: string) {
 export function useTaskChats(sessionId: string): Task[] {
   const { node: there, view } = usePlace(sessionId)
   const navigator = useAppNavigator()
-  const { sessions, status } = view
+  const { status } = view
+  const chats = useOfNodes(
+    () =>
+      there
+        .view()
+        .sessions.filter((chat) => chat.startedBy === sessionId && (chat.status !== "idle" || chat.background))
+        .toSorted((a, b) => a.createdAt - b.createdAt),
+    sameList,
+  )
   return useMemo(
     () =>
-      sessions
-        .filter((chat) => chat.startedBy === sessionId && (chat.status !== "idle" || chat.background))
-        .toSorted((a, b) => a.createdAt - b.createdAt)
-        .map(({ id, title, agent, status: now }) => ({
-          ...{ id, title, kind: "agent" as const, canStop: true },
-          chat: {
-            icon: <AgentIcon agent={agent} />,
-            waits: now === "waiting",
-            onOpen: () => navigator.to(sessionPages.session, { sessionId: id }),
-            onStop:
-              status === "online" && now !== "idle"
-                ? () => there.request("session/cancel", { sessionId: id, stay: true }).then(() => {}, tell)
-                : undefined,
-          },
-        })),
-    [sessions, sessionId, status, there, navigator],
+      chats.map(({ id, title, agent, status: now }) => ({
+        ...{ id, title, kind: "agent" as const, canStop: true },
+        chat: {
+          icon: <AgentIcon agent={agent} />,
+          waits: now === "waiting",
+          onOpen: () => navigator.to(sessionPages.session, { sessionId: id }),
+          onStop:
+            status === "online" && now !== "idle"
+              ? () => there.request("session/cancel", { sessionId: id, stay: true }).then(() => {}, tell)
+              : undefined,
+        },
+      })),
+    [chats, status, there, navigator],
   )
 }

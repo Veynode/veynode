@@ -1,8 +1,7 @@
 import { type BenchTab, isLocalAddress, type OwnApp, type PageIcon, serverOfKey } from "@veynode/protocol"
 import { defaultColor, fileSticker, paintOf, paints, Sticker, type StickerKind } from "@veynode/ui"
-import { useSyncExternalStore } from "react"
 
-import { nodes, usePlace, usePlaceWith } from "../../data/node"
+import { nodes, useOfNodes, usePlace, usePlaceWith } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { AgentIcon } from "../../shell/AgentIcon"
 import { SessionAppIcon } from "../../shell/AppIcon"
@@ -95,7 +94,7 @@ export function titleOf(sessionId: string, tab: BenchTab): string {
 /** The colour of a tab's sticker, for what lies under it. */
 export function useTint(tab: BenchTab, sessionId: string): string {
   const read = () => tintOf(tab, sessionId)
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 function tintOf(tab: BenchTab, sessionId: string): string {

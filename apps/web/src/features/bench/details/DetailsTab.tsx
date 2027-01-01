@@ -17,7 +17,7 @@ import { ChevronDownIcon, PlusIcon, XIcon } from "lucide-react"
 import { type ReactNode, useMemo, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { useNodes, usePlace, usePlaceAt } from "../../../data/node"
+import { usePlace, usePlaceAt, usePlaces } from "../../../data/node"
 import { useOfSession } from "../../../data/use-session"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
@@ -273,7 +273,7 @@ const needsPerson = ({ status }: McpServerInfo) => status === "failed" || status
  * under the finger.
  */
 function useServers(place: Place) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const [known, setKnown] = useState<string[]>([])
   const own = place.view.servers.filter(({ switchedOff }) => !switchedOff)
   const news = own.filter((server) => needsPerson(server) && !known.includes(server.name))

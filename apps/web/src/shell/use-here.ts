@@ -1,7 +1,7 @@
 import { LOCALHOSTS_SINCE } from "@veynode/protocol"
 import { useEffect, useState } from "react"
 
-import { useNodes } from "../data/node"
+import { usePlaces } from "../data/node"
 import type { NodeStore } from "../data/node"
 import type { Place } from "../data/nodes"
 import { isSameComputer } from "./same-computer"
@@ -26,7 +26,7 @@ function isIt({ node, view }: Place): Promise<boolean> {
  * are asked which of them has its window, and only once that `isWanted`. Undefined on a phone, and until it is known.
  */
 export function useHere(isWanted: boolean): Place | undefined {
-  const { places } = useNodes()
+  const places = usePlaces()
   const [found, setFound] = useState<NodeStore>()
   const own = places.find(({ isHere }) => isHere)
   const toAsk = isWanted && !own && !found ? places.filter(canTell) : []

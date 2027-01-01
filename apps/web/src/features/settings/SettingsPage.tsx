@@ -3,12 +3,12 @@ import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle, Sticker } from "@
 import { ChevronRightIcon } from "lucide-react"
 import type { ReactElement, ReactNode } from "react"
 
-import { useNodes } from "../../data/node"
+import { nodes, useOfNodes, usePlaces } from "../../data/node"
 import { pagesInSettings, type SettingsPart, settingsPages, useAppNavigator } from "../../navigation"
 import { Dot } from "../../shell/Dot"
 import { Empty, Page } from "../../shell/Page"
-import { countRunning, hasRunning, runningOn } from "../../shell/running"
-import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
+import { hasRunning, useRunningCount } from "../../shell/running"
+import { hasScheduled, useScheduledMark } from "../../shell/scheduled"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
@@ -19,17 +19,19 @@ const column = "mx-auto flex w-full max-w-[calc(48rem+2rem)] flex-1 flex-col px-
 /** Settings on a phone: its parts, each a page, after what the list there has no room for. A wide screen has SettingsDialog. */
 export function SettingsPage() {
   const navigator = useAppNavigator()
-  const { places } = useNodes()
-  const mark = markOf(scheduledOn(places))
+  const places = usePlaces()
+  const mark = useScheduledMark()
+  const saysWhatRuns = useOfNodes(() => hasRunning(nodes.view().live))
+  const running = useRunningCount()
   return (
     <Page>
       <div className={`${column} gap-4`}>
         <Rows>
-          {hasRunning(places) && (
+          {saysWhatRuns && (
             <Way
               icon={<Sticker kind="hourglass" size="row" />}
               name="Running"
-              mark={<span className="text-muted-foreground tabular-nums">{countRunning(runningOn(places)) || ""}</span>}
+              mark={<span className="text-muted-foreground tabular-nums">{running || ""}</span>}
               to={<Link to={navigator.href(pagesInSettings["/running"])} />}
             />
           )}

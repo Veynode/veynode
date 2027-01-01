@@ -2,7 +2,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogScroll, DialogTitle } from "@veynode/ui"
 import { VirtualList } from "@veynode/virtual-list"
 
-import { useNodes, usePlace } from "../../data/node"
+import { usePlace, usePlaces, useSessions } from "../../data/node"
 import { MOVE_TO_CHAT, tabIn } from "../bench/tab-menu"
 import { canTake } from "../bench/send-tab"
 import { useSendTab } from "../bench/use-send-tab"
@@ -14,7 +14,8 @@ import { isArchived } from "./use-archive"
 /** The chats a tab can go to: those of its computer, and for a screen those of all, the last used first. The overlay is about `<session>:<tab>`. */
 export const MoveTabDialog: OverlayComponent = ({ overlay, close }) => {
   const { sessionId, tabId } = tabIn(overlay.param)
-  const { sessions, places } = useNodes()
+  const places = usePlaces()
+  const sessions = useSessions()
   const { name, node } = usePlace(sessionId)
   const tab = node.tabsOf(sessionId).find(({ id }) => id === tabId)
   const send = useSendTab()

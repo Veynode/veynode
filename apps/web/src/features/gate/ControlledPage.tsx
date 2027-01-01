@@ -4,7 +4,7 @@ import type { OnlyControlled } from "@veynode/protocol"
 import { Button, Sticker } from "@veynode/ui"
 import { useState } from "react"
 
-import { useNode, useNodes } from "../../data/node"
+import { useNode, usePlaces } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { accountQuery } from "../../shell/account"
 import { Heading } from "../../shell/Heading"
@@ -18,7 +18,7 @@ type ControlledPageProps = OnlyControlled & {
 export function ControlledPage({ reached, onOpen }: ControlledPageProps) {
   const { status } = useNode()
   // As the person calls it.
-  const name = useNodes().places.find((place) => place.id === undefined)?.name || "This computer"
+  const name = usePlaces().find((place) => place.id === undefined)?.name || "This computer"
   const email = useQuery(accountQuery).data?.email
   const [isLeaving, setLeaving] = useState(false)
   const queries = useQueryClient()

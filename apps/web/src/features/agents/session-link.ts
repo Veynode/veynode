@@ -28,7 +28,10 @@ type Linked = Pick<Row, "id" | "onlyTabs" | "speaks" | "parentSessionId" | "full
 /** It has no chat and no terminal of its own: where there is room for it, its bench is the page. */
 const hasOnlyTabs = (session: string | Linked) =>
   typeof session === "string"
-    ? nodes.of(session).view.sessions.some(({ id, onlyTabs }) => id === session && onlyTabs !== undefined)
+    ? nodes
+        .of(session)
+        .node.view()
+        .sessions.some(({ id, onlyTabs }) => id === session && onlyTabs !== undefined)
     : session.onlyTabs !== undefined
 
 /** Where another chat of a session is to be seen: that itself, or the one that a row speaks for. */

@@ -4,7 +4,7 @@ import { canSend, type Params } from "@veynode/protocol"
 import { Spinner } from "@veynode/ui"
 import { type ComponentProps, useEffect, useRef } from "react"
 
-import { useNodes, usePlace } from "../../data/node"
+import { usePlace, usePlaces } from "../../data/node"
 import { isPlaceHeld, showsDesktop } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
@@ -200,7 +200,7 @@ function useOpeningGlobalTab() {
 }
 /** What can be opened on each of the computers that are there. */
 function Blank({ onReopen }: Pick<ComponentProps<typeof BlankPage>, "onReopen">) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { open, opening } = useOpeningGlobalTab()
   const those = places
     .filter(isPlaceHeld)

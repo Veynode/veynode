@@ -3,7 +3,7 @@ import type { ProjectAbout, PromptContent, Setup } from "@veynode/protocol"
 import { useAtom } from "jotai"
 import { useState } from "react"
 
-import { madeUuid, useNodes } from "../../data/node"
+import { madeUuid, usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { aboutQuery, canSetUp, deviceOf, knownAbout } from "./about-project"
 import { computerInWords, folderName } from "./folder-name"
@@ -24,7 +24,7 @@ export const envInWords = (env: string[]): string => (env.length === 1 ? folderN
  */
 export function useSetUp(to: Place, missing: At | undefined, { isAsked = true } = {}) {
   const queries = useQueryClient()
-  const { places } = useNodes()
+  const places = usePlaces()
   // Asked for once more, it is the same time.
   const [id, setId] = useState(madeUuid)
   const [chosen, setChosen] = useState<string>()

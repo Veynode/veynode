@@ -5,7 +5,7 @@ import { Action, ActionsRow, type CardPart, partOf, SearchInput, Spinner, Sticke
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useEffect, useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces, useSessions } from "../../data/node"
 import { forgetShared, readShared, type Shared } from "../../data/shared"
 import { NEW_CHAT, unsent } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
@@ -33,7 +33,8 @@ function chatsWith(sessions: Session[], words: string[]): Session[] {
 export function SharePage() {
   /** Null: nothing is there. */
   const [shared, setShared] = useState<Shared | null>()
-  const { sessions, places } = useNodes()
+  const places = usePlaces()
+  const sessions = useSessions()
   const [asked, setAsked] = useState("")
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()

@@ -1,7 +1,7 @@
 import { usePage } from "@veynode/navigation/react"
 import { Sticker } from "@veynode/ui"
 
-import { useAnySession, useNode, useNodes } from "../../data/node"
+import { useAnySession, useNode, useOfNodes, usePlaces } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { sessionPages, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -19,13 +19,13 @@ import { Desktop } from "./Desktop"
 export function DesktopPage() {
   const { entry, backTo, goBack } = usePage()
   const { status } = useNode()
-  const { places } = useNodes()
+  const places = usePlaces()
   const place = places.find((one) => placeKey(one) === entry.params.computerId)
   const navigator = useAppNavigator()
   const { sessionId } = entry.params
   const hasAgent = useAnySession(sessionId ?? "")?.agent !== undefined
   /** Its agent wants the person to do something there. */
-  const asks = place && asksOnScreen(place.view, entry.params.sessionId)
+  const asks = useOfNodes(() => place && asksOnScreen(place.node.view(), entry.params.sessionId))
   // No button leads here then, but an address may.
   const hasNone = place?.view.hasDesktop === false
   return (

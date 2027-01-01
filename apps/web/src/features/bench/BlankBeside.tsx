@@ -1,7 +1,7 @@
 import type { Session } from "@veynode/protocol"
 import type { ComponentProps } from "react"
 
-import { useNodes, usePlace } from "../../data/node"
+import { usePlace, usePlaces } from "../../data/node"
 import { placeKey, showsDesktop } from "../../data/nodes"
 import { BlankPage } from "./BlankPage"
 import { diskOf, offered, screenOf } from "./kinds"
@@ -15,7 +15,7 @@ type BlankBesideProps = { session: Session } & Pick<ComponentProps<typeof BlankP
 export function BlankBeside({ session, ...blank }: BlankBesideProps) {
   const { id: sessionId, agent, cwd } = session
   const place = usePlace(sessionId)
-  const { places } = useNodes()
+  const places = usePlaces()
   const { config, servers, webEngines } = place.view
   const hasAgent = agent !== undefined
   const hasWeb = webEngines !== undefined

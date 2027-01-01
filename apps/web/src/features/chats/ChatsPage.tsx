@@ -4,7 +4,7 @@ import { useAtomValue, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
-import { useNode, useNodes } from "../../data/node"
+import { nodes, useNode, useOfNodes, usePlaces } from "../../data/node"
 import { hasUpdate, type Place, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
@@ -16,7 +16,7 @@ import { NavRow } from "../../shell/NavRow"
 import { Empty } from "../../shell/Page"
 import { writesAtOnceAtom } from "../../shell/new-chat"
 import { newsOf, useWayBack } from "../../shell/reach"
-import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
+import { hasScheduled, useScheduledMark } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
 import { Computers } from "../bench/Computers"
@@ -57,7 +57,9 @@ export function ChatsPage() {
   const navigator = useAppNavigator()
   const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
   const { status } = useNode()
-  const { places, sessions } = useNodes()
+  const places = usePlaces()
+  const hasChats = useOfNodes(() => nodes.view().sessions.length > 0)
+  const saysWhatRuns = useOfNodes(() => nodes.view().live.some(({ view }) => view.running !== undefined))
   const pageIsOld = usePageIsOld()
   const hasUpdates = pageIsOld || places.some(hasUpdate)
   const wasOffered = useAtomValue(phoneOffered)
@@ -85,7 +87,7 @@ export function ChatsPage() {
       places.find(({ view }) => tooOld(view) === "page") ??
       places[0])
     : undefined
-  const scheduled = hasScheduled(places) ? markOf(scheduledOn(places)) : undefined
+  const scheduled = useScheduledMark()
   const pages = (
     <SidebarMenu data-glass-rim={capsule || undefined}>
       {phone ? (
@@ -119,7 +121,7 @@ export function ChatsPage() {
             label="New"
           />
           <GlobalRow />
-          {places.some(({ view }) => view.running) && <RunningRow />}
+          {saysWhatRuns && <RunningRow />}
           {hasScheduled(places) && (
             <NavRow
               page="/scheduled"
@@ -155,7 +157,7 @@ export function ChatsPage() {
       <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
         {phone && !start && places.length > 0 && <Computers places={places} marked />}
-        {sessions.length > 0 ? (
+        {hasChats ? (
           <SessionList />
         ) : start ? (
           <StartVeynode />
@@ -189,7 +191,7 @@ export function ChatsPage() {
       {!hasUpdates && !isMoved && !phone && !isUnsaved && !wasOffered && status === "online" && <PhoneNotice />}
       {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
-      {lost && sessions.length > 0 && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
+      {lost && hasChats && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
       {phone && (
         <nav data-slot="dock">
           <i ref={probe} aria-hidden />

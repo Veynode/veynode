@@ -11,7 +11,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 
-import { nodes, useNodes } from "../../../data/node"
+import { nodes, usePlaces } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
 import { tell } from "../../../shell/tell"
 import { tabIn } from "../tab-menu"
@@ -34,7 +34,7 @@ const WAYS: Record<Sort, { up: string; down: string }> = {
  * It stays for more than one choice, as the files behind it change at once. The same order once more turns it round.
  */
 export const DiskViewDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const navigator = useAppNavigator()
   const { tab, spot, place } = aboutIn(overlay.param)
   const own = nodes.of(tabIn(tab).sessionId)

@@ -3,7 +3,7 @@ import type { BenchTab, Running, Session } from "@veynode/protocol"
 
 import { nothingYet } from "../data/node-view"
 import type { NodeStore } from "../data/node"
-import type { Place } from "../data/nodes"
+import type { LivePlace } from "../data/nodes"
 import { countRunning, runningOn } from "./running"
 
 const session = (id: string, createdAt: number, more: Partial<Session> = {}): Session => ({
@@ -19,7 +19,7 @@ const session = (id: string, createdAt: number, more: Partial<Session> = {}): Se
 const terminal: BenchTab = { id: "t", kind: "terminal", title: "Terminal", ended: false }
 const task = { id: "1", title: "Dev server", kind: "command" as const, canStop: true }
 
-const place = (running: Running[], reach: Place["reach"] = "there"): Place => ({
+const place = (running: Running[], reach: LivePlace["reach"] = "there"): LivePlace => ({
   ...{ id: undefined, device: undefined, isControlled: false },
   isHere: true,
   name: "Mac",

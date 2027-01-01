@@ -38,7 +38,7 @@ import { useAtom } from "jotai"
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useAnySession, useNodes, usePlace } from "../../../data/node"
+import { useAnySession, usePlace, usePlaces } from "../../../data/node"
 import { useOfSession, useSession } from "../../../data/use-session"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
@@ -510,7 +510,7 @@ function useTakeFromAddress(
 
 /** Where the person allows what the system of a computer asks for. */
 function useSystemAt(own: Place): SystemAt {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { mutate } = useMutation(allowComputerUse)
   return useCallback(
     (at) => {

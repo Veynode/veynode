@@ -3,7 +3,7 @@ import { Link, useMode } from "@veynode/navigation/react"
 import { Button } from "@veynode/ui"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey, showsDesktop, tooOld } from "../../data/nodes"
 import { COMPUTER_SETTINGS, computerParam, useAppNavigator } from "../../navigation"
 import { accountQuery, ONLY_CONTROLLED, useOnlyControlled } from "../../shell/account"
@@ -17,7 +17,7 @@ import { canStart, isUnderWay, useUpdating, wordsOf } from "./updating"
 
 /** The computer the page comes from and the others of the account, each leading to its settings. A single one has them here. */
 export function ComputerList() {
-  const { places } = useNodes()
+  const places = usePlaces()
   const [first, ...others] = places
   const only = others.length === 0 ? first : undefined
   return (

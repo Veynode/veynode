@@ -2,7 +2,7 @@ import type { Using } from "@veynode/chat"
 import { useAtomValue } from "jotai"
 import { MousePointerClickIcon, SquareTerminalIcon } from "lucide-react"
 
-import { useNodes, usePlace } from "../../../data/node"
+import { usePlace, usePlaces } from "../../../data/node"
 import { useOfSession } from "../../../data/use-session"
 import { type Place, placeKey } from "../../../data/nodes"
 import { computerUsers } from "../../../shell/computer-use"
@@ -17,7 +17,7 @@ import { inSightAtom } from "./use-sight"
  * and the page or App, with the way to it. Or that another program is at work in the chat, and what is sent waits for that.
  */
 export function useUsing(sessionId: string): Using[] {
-  const { places } = useNodes()
+  const places = usePlaces()
   const own = usePlace(sessionId)
   const atWork = useShowAtWork(sessionId)
   const tab = atWork?.tab

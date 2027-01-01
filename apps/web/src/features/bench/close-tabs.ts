@@ -16,7 +16,8 @@ const ENDS = {
 } as const
 
 /** `closed`: the tabs that are closed with it. */
-function endsOf({ node, view }: Place, sessionId: string, tab: BenchTab, closed: BenchTab[]): Ending[] {
+function endsOf({ node }: Place, sessionId: string, tab: BenchTab, closed: BenchTab[]): Ending[] {
+  const view = node.view()
   // It is among the closed ones of its session, and works on.
   if (tab.kind === "chat" && view.sides.some(({ id, full }) => id === tab.sessionId && full)) return []
   if (tab.kind === "terminal" || tab.kind === "chat") return [{ ...ENDS[tab.kind], name: tab.title }]

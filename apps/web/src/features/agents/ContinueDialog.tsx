@@ -36,6 +36,7 @@ import { bringsEnvAtom, installsAtom, targetAtom } from "./move-choices"
 import { placesQuery } from "./queries"
 import { NAMES } from "./SessionActions"
 import { useContinue } from "./use-continue"
+import { useUsedFolders } from "./use-used-folders"
 
 const RECENT = 5
 const TAKEN = {
@@ -108,7 +109,8 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const chosen = target?.sessionId === session.id ? target : undefined
   const [near, setNear] = useState(chosen?.near)
   const [wanted, setInto] = useState<Params<"session/move">["into"] | undefined>(chosen?.into)
-  const { agents, sessions } = place.view
+  const { agents } = place.view
+  const used = useUsedFolders(place)
   const [chosenAgent, setChosenAgent] = useState<string>()
   const agentName = move.here.view.agents.find(({ id }) => id === session.agent)?.name ?? "its agent"
   const { data: found, error } = useQuery(placesQuery(move.here, session.id, place.view.device!, near))
@@ -140,12 +142,11 @@ function Choices({ session, move, place, close }: ChoicesProps) {
   const waits = move.isBusy || found?.elsewhere !== undefined
 
   if (asks === "folder") {
-    const used = sessions.flatMap(({ cwd, noFolder }) => (noFolder ? [] : [cwd]))
     return (
       <FolderChoices
         place={place}
         value={undefined}
-        recent={[...new Set(used)].slice(0, RECENT)}
+        recent={used.slice(0, RECENT)}
         title={`Folder on ${name}`}
         onChoose={(path) => {
           setNear(path)

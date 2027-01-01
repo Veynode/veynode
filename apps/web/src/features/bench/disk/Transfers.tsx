@@ -4,8 +4,8 @@ import { atom, useAtom, useAtomValue } from "jotai"
 import { CheckIcon, ChevronDownIcon, FolderOpenIcon, Undo2Icon, XIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { useNodes } from "../../../data/node"
-import { type Place, placeKey } from "../../../data/nodes"
+import { nodes, useOfNodes, usePlaces } from "../../../data/node"
+import { type LivePlace, type Place, placeKey } from "../../../data/nodes"
 import { paramOf } from "../../../shell/tab-param"
 import { tell } from "../../../shell/tell"
 import { useBringTab } from "../use-tabs"
@@ -45,22 +45,28 @@ const goingOf = (place: Place, copy: DiskCopy, to: string): Going => ({
   onStop: () => stopCopy(place.node, copy.id),
 })
 
+type Copying = { place: Place; copy: DiskCopy }
+
+const copiesOn = (places: LivePlace[]): Copying[] =>
+  places.flatMap((place) =>
+    place.view.copies.filter(({ is }) => is === "going" || is === "waiting").map((copy) => ({ place, copy })),
+  )
+const sameCopies = (a: Copying[], b: Copying[]) =>
+  a.length === b.length && a.every(({ place, copy }, i) => copy === b[i]!.copy && place.node === b[i]!.place.node)
+
 /** All that is on its way, once in the window: what this page has begun and what others have. */
 export function Transfers() {
-  const { places } = useNodes()
+  const moving = useOfNodes(() => copiesOn(nodes.view().live), sameCopies)
   const jobs = useAtomValue(jobsAtom)
   const downloads = useAtomValue(downloadsAtom)
   const finished = useAtomValue(finishedAtom)
   const [isSmall, setSmall] = useAtom(smallAtom)
   // While the pointer is on the card nothing goes from under it.
   const [isHeld, setHeld] = useState(false)
-  const copies = places.flatMap((place) =>
-    place.view.copies.flatMap((copy) => {
-      if (copy.is !== "going" && copy.is !== "waiting") return []
-      const to = jobs.find(({ id }) => id === copy.id)?.to ?? whereName({ on: placeKey(place), path: copy.to })
-      return [goingOf(place, copy, to)]
-    }),
-  )
+  const copies = moving.map(({ place, copy }) => {
+    const to = jobs.find(({ id }) => id === copy.id)?.to ?? whereName({ on: placeKey(place), path: copy.to })
+    return goingOf(place, copy, to)
+  })
   const going: Going[] = [
     ...copies,
     ...downloads.map(({ id, paths, done, bytes, stop }) => ({
@@ -209,7 +215,7 @@ function Done({ id, says, detail, sticker, show, names, undo }: Finished) {
 
 /** Opens the folder in a tab of the page of Tabs, the one that has it already or a new one, with what is new chosen. */
 function Show({ spot, names, id }: { spot: Spot; names: string[] | undefined; id: string }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const here = places.find(({ isHere }) => isHere) ?? places[0]
   const there = places.find((one) => placeKey(one) === spot.on)
   const global = here?.view.global

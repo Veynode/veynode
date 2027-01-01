@@ -24,7 +24,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
 
-import { useNodes } from "../../../data/node"
+import { usePlaces, useSessions } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
 import { isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
@@ -50,7 +50,8 @@ export type Opens = { inTab: Go; beside: Go | undefined }
 
 /** The folders chats were in last, on the computers that can show theirs. */
 export function useProjects(most = MOST_PROJECTS): Folder[] {
-  const { places, sessions } = useNodes()
+  const places = usePlaces()
+  const sessions = useSessions()
   const chats = sessions.flatMap((session: Session) => {
     const on = places.find(({ node }) => node.has(session.id))
     return on && canBrowse(on) ? [{ on, session }] : []
@@ -60,7 +61,7 @@ export function useProjects(most = MOST_PROJECTS): Folder[] {
 
 /** The folders the person keeps at hand, of every computer that can show them. */
 function useFavorites(): Folder[] {
-  const { places } = useNodes()
+  const places = usePlaces()
   return places.filter(canActOn).flatMap((place) => place.view.config.favorites.map((path) => ({ place, path })))
 }
 
@@ -87,7 +88,7 @@ export function Places({
   onGo: Go
   opens: Opens
 }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const favorites = useFavorites()
   const others = useProjects().filter((one) => one.place !== project?.place || one.path !== project.path)
   const isHome = project && project.path === homeOf(project.place)
@@ -304,7 +305,7 @@ export function ComputerMenu({
   project: Folder | undefined
   onGo: Go
 }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { data } = useQuery(placesQuery(at))
   const disks = data?.disks ?? []
   const favorites = useFavorites()
@@ -398,7 +399,7 @@ const TRASH: Taker = {
  */
 function TrashRow({ at, onGo, opens }: { at: Spot | undefined; onGo: Go; opens: Opens }) {
   const navigator = useAppNavigator()
-  const { places } = useNodes()
+  const places = usePlaces()
   const from = useAtomValue(heldFromAtom)
   const place = places.find((one) => placeKey(one) === (from ?? at?.on))
   const { data } = useQuery({ ...placesQuery(place ?? places[0]!), ...(!place && { enabled: false }) })
@@ -441,7 +442,7 @@ function TrashDrop() {
 
 /** There, only while files are held: the computers and the Trash, over the files, so that nothing moves away. */
 export function HeldDrops() {
-  const { places } = useNodes()
+  const places = usePlaces()
   const isHeld = useAtomValue(isHeldAtom)
   if (!isHeld) return null
   return (

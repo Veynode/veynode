@@ -2,7 +2,7 @@ import { ASKS_TO_PERMIT_SINCE } from "@veynode/protocol"
 import { Button, Notice } from "@veynode/ui"
 import { MousePointerClickIcon } from "lucide-react"
 
-import { useNodes } from "../data/node"
+import { useAnySession, usePlaces } from "../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../data/nodes"
 import { computerUsers, useComputerUseSettings, useStopComputerUse } from "./computer-use"
 
@@ -20,12 +20,11 @@ export function ComputerUseNotice({
   className?: string
 }) {
   const user = computerUsers(place).find((one) => one.sessionId === sessionId)
-  const { sessions } = useNodes()
+  const title = useAnySession(sessionId)?.title
   const { stop, isStopping } = useStopComputerUse(place, sessionId)
   const openSettings = useComputerUseSettings(place)
   if (!user) return null
   const { isBlocked } = user
-  const title = sessions.find(({ id }) => id === sessionId)?.title
   const { isHere } = place
   return (
     <Notice className={className}>
@@ -49,7 +48,7 @@ export function ComputerUseNotice({
  * it does use are said on the composer.
  */
 export function ComputersNotAllowed({ sessionId, className }: { sessionId: string; className: string }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   return places
     .filter((place) => isPlaceHeld(place) && place.view.protocol < ASKS_TO_PERMIT_SINCE)
     .filter((place) => computerUsers(place).some((user) => user.sessionId === sessionId && user.isBlocked))

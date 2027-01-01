@@ -4,12 +4,15 @@ import { forgetConnections } from "./far/connection-log"
 import { type KeptChats, keptChats } from "./kept-chats"
 import { onlyTalksOf } from "./kept-talks"
 import type { NodeStore } from "./node"
-import type { NodeView, Reach } from "./node-view"
+import type { CalmView, NodeView, Reach } from "./node-view"
 import { type Row, rowsOf } from "./row-of"
 import { unread } from "./unread"
 import { unsent } from "./unsent"
 
-/** A computer whose chats the pages show. */
+/**
+ * A computer whose chats the pages show. Its view has nothing of what is told often: until something else is new it is
+ * the same one, and who draws it does nothing.
+ */
 export type Place = {
   /** Undefined: the one this page comes from. */
   id: string | undefined
@@ -22,10 +25,13 @@ export type Place = {
   /** What it is called: by the person, or else by its system. Of two called the same each has more: `distinctNames`. */
   name: string
   node: NodeStore
-  view: NodeView
+  view: CalmView
   /** Without the node of the one this page comes from there is no way to another one's: then it is as far as that. */
   reach: Reach
 }
+
+/** With all that it tells, so another one with each word of it. */
+export type LivePlace = Place & { view: NodeView }
 
 /** Gone for so long that nobody knows what goes on there now. */
 export const isGone = ({ reach }: Pick<Place, "reach">): boolean => reach === "away" || reach === "off"
@@ -105,7 +111,7 @@ export const yoursAt = ({ view }: Place, engine = view.config.web.engine): { id:
   view.webEngines ? yoursOf(view.webEngines, { ...view.config.web, engine }) : undefined
 
 /** Which of the two is too old for the other: the page, or Veynode there. Undefined while they understand each other. */
-export const tooOld = ({ status, protocol }: NodeView): "page" | "computer" | undefined =>
+export const tooOld = ({ status, protocol }: CalmView): "page" | "computer" | undefined =>
   status !== "outdated" ? undefined : protocol < OLDEST_PROTOCOL ? "computer" : "page"
 
 /** Whether there is a newer version than its own for this computer. One that is too old may not have looked for it yet. */
@@ -128,9 +134,12 @@ export const isOwnHost = (host: string): boolean => /^(localhost|127(\.\d+){3}|\
 type View = {
   /** This one first, then the others it knows. A gateway's page has only these, or none. */
   places: Place[]
+  live: LivePlace[]
   /** The chats of all of them, the newest first. */
   sessions: Row[]
 }
+
+const isSame = (a: Place, b: Place): boolean => (Object.keys(b) as (keyof Place)[]).every((key) => a[key] === b[key])
 
 type Listener = () => void
 type Connect = (computerId: string, kept: KeptChats) => NodeStore
@@ -166,7 +175,7 @@ export class Nodes {
       isHere: false,
       name: "",
       node: own,
-      view: own.view(),
+      view: own.calm(),
       reach: own.view().reach,
     }
   }
@@ -256,21 +265,6 @@ export class Nodes {
 
   #read(): View {
     const own = this.#own.view()
-    const last = this.#view?.places ?? []
-    /** The same one as long as nothing of it changed: another computer's news draws nothing again. */
-    const place = ({ id, device, node, isControlled }: (typeof all)[number], name: string): Place => {
-      const view = node.view()
-      const isHere = id === undefined && (!this.#started || this.#isOpenHere!())
-      const reach = own.reach === "there" ? view.reach : own.reach
-      const before = last.find((one) => one.node === node)
-      return before?.view === view &&
-        before.name === name &&
-        before.isHere === isHere &&
-        before.reach === reach &&
-        before.isControlled === isControlled
-        ? before
-        : { id, device, isControlled, isHere, name, node, view, reach }
-    }
     /** `known` is as it was when the two connected. One that is too old does not say what the person calls it. */
     const nameOf = ({ view }: NodeStore, known: string) => {
       const { config, status, name } = view()
@@ -287,13 +281,27 @@ export class Nodes {
     ]
     // The nodes give them the same, for the agents.
     const names = distinctNames(all.map(({ device, name }) => ({ id: device, name })))
-    const places = all.map((one, i) => place(one, names[i]!))
-    const lists = places.map((one) => (isGone(one) ? atRest(rowsOf(one.view)) : rowsOf(one.view)))
+    const before = this.#view
+    /** The same ones as before, in the same list, as long as nothing of them changed. */
+    const placesWith = <V extends CalmView>(last: (Place & { view: V })[], viewOf: (node: NodeStore) => V) => {
+      const now = all.map((one, i) => {
+        const view = viewOf(one.node)
+        const isHere = one.id === undefined && (!this.#started || this.#isOpenHere!())
+        const reach = own.reach === "there" ? view.reach : own.reach
+        const place = { ...one, name: names[i]!, isHere, view, reach }
+        const known = last.find(({ node }) => node === one.node)
+        return known && isSame(known, place) ? known : place
+      })
+      return now.length === last.length && now.every((one, i) => one === last[i]) ? last : now
+    }
+    const live = placesWith(before?.live ?? [], (node) => node.view())
+    const places = placesWith(before?.places ?? [], (node) => node.calm())
+    const lists = live.map((one) => (isGone(one) ? atRest(rowsOf(one.view)) : rowsOf(one.view)))
     // Other news about a computer leaves its chats, and their order across computers, alone.
     const previous = this.#lists
     if (previous?.length === lists.length && lists.every((list, i) => list === previous[i]))
-      return { places, sessions: this.#view.sessions }
+      return { places, live, sessions: this.#view.sessions }
     this.#lists = lists
-    return { places, sessions: combined(lists) }
+    return { places, live, sessions: combined(lists) }
   }
 }

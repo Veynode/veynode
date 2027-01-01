@@ -4,7 +4,7 @@ import type { Params } from "@veynode/protocol"
 import { DialogDescription, DialogHeader, DialogSave, DialogTitle, Input, Textarea, shake, toast } from "@veynode/ui"
 import { useRef } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { Labeled } from "../../shell/Labeled"
@@ -19,7 +19,7 @@ const field = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } 
 
 /** Adds a program of the person's own that is an agent, to the computer `overlay.param`. */
 export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
-  const { places } = useNodes()
+  const places = usePlaces()
   const { place, missing } = usePlaceOf(overlay.param)
   if (!place) return <Missing>{missing}</Missing>
   const where = places.length > 1 ? ` to ${place.isHere ? "this computer" : place.name}` : ""

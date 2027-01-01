@@ -3,7 +3,7 @@ import { type OverlayComponent, useMode } from "@veynode/navigation/react"
 import { Action, Actions, DialogSubject } from "@veynode/ui"
 import { MonitorSmartphoneIcon, SquarePenIcon } from "lucide-react"
 
-import { useNodes, usePlace } from "../../data/node"
+import { usePlace, usePlaces } from "../../data/node"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
@@ -23,7 +23,7 @@ export const FolderDialog: OverlayComponent = ({ overlay }) => {
   const paint = useMutation(nodeMutation("folder/icon", place.node))
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
-  const { places } = useNodes()
+  const places = usePlaces()
   const path = session?.cwd
   if (path === undefined) return <Missing>{missing}</Missing>
   return (

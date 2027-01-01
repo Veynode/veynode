@@ -12,7 +12,7 @@ import {
 } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
@@ -27,7 +27,7 @@ import { useInstallApp } from "./use-install-app"
 
 /** One App of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAppDialog: OverlayComponent = ({ overlay }) => {
-  const there = useNodes().places.filter(({ view }) => view.status === "online")
+  const there = usePlaces().filter(({ view }) => view.status === "online")
   const { data, error, isLoading } = useQuery(appsQuery(there))
   const app = overlay.param === GIT.id ? GIT : data?.find(({ id }) => id === overlay.param)
   if (there.length === 0) return <DialogSubject icon={null} name="Not connected" />

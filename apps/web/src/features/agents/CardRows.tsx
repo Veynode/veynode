@@ -5,6 +5,7 @@ import { Button, Sticker, Tooltip, TooltipContent } from "@veynode/ui"
 import { SquareIcon, XIcon } from "lucide-react"
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react"
 
+import { useAnySession, useOften } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { AgentIcon } from "../../shell/AgentIcon"
@@ -57,7 +58,8 @@ export function CardRows({ session, place, isOpen, onGo }: CardRowsProps) {
   }
   useEffect(() => stay, [])
 
-  const { running = [], sides } = place.view
+  const running = useOften(place, (view) => view.running) ?? []
+  const sides = useOften(place, (view) => view.sides)
   const isOwn = (id: string) =>
     id === session.id || sides.some((side) => side.id === id && side.parentSessionId === session.id)
   const tasks = running.flatMap(({ sessionId, tasks }) =>
@@ -171,7 +173,7 @@ function TaskRow({ session, sessionId, place, task, look, isLooked, onGo }: Task
   const { title, since } = saidOf(task)
   const seconds = useSeconds(since)
   const { kind, workflow, port } = task
-  const agent = [session, ...place.view.sides].find(({ id }) => id === sessionId)?.agent
+  const agent = useAnySession(sessionId)?.agent
   return (
     <Row
       icon={

@@ -3,7 +3,7 @@ import { isArchive } from "@veynode/protocol"
 import { Action, Actions, DialogHeader, DialogTitle } from "@veynode/ui"
 import { DownloadIcon, FileArchiveIcon, StarIcon } from "lucide-react"
 
-import { useNodes } from "../../../data/node"
+import { usePlaces } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { useChosen } from "./chosen"
 import { aboutIn } from "./dialogs"
@@ -14,13 +14,13 @@ import { childOf, type Spot, thingsOf, topsOf } from "./where"
 
 /** On a phone: what else can be done with what is chosen, for which the foot has no room. */
 export const DiskMoreDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   return place ? <More tab={tab} spot={spot} place={place} close={close} /> : null
 }
 
 function More({ tab, spot, place, close }: { tab: string; spot: Spot; place: Place; close: () => void }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const [{ names }] = useChosen(tab, `${spot.on} ${spot.path}`)
   const { entries } = useListed(place, spot.path, tab)
   const paths = topsOf(names).map((name) => childOf(spot.path, name))

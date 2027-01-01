@@ -3,8 +3,8 @@ import { toast } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useEffect } from "react"
 
-import { nodes, useNodes } from "../data/node"
-import { placeKey } from "../data/nodes"
+import { nodes, usePlaces } from "../data/node"
+import { type Place, placeKey } from "../data/nodes"
 import { BravePushOff, endPush, pushAddress } from "../data/push"
 import { windowBridge } from "../data/web"
 import { sessionPages, useAppNavigator } from "../navigation"
@@ -64,7 +64,7 @@ export async function endNotices(): Promise<void> {
 
 /** The computers that are there: another text once one is connected anew. */
 function useThere(): string {
-  const { places } = useNodes()
+  const places = usePlaces()
   const there = places.filter(({ view }) => view.status === "online")
   return there.map(placeKey).join(" ")
 }
@@ -184,7 +184,7 @@ function showNotices(): void {
 }
 
 // Out here: React Compiler skips a component that writes to what a hook gave.
-function showFor(places: ReturnType<typeof useNodes>["places"], here: ReturnType<typeof useNodes>["places"][number]) {
+function showFor(places: Place[], here: Place) {
   for (const { node } of places)
     node.onNotice = (notice) => {
       if (showsNotices) here.node.request("notices/show", { notice }).catch(console.warn)
@@ -195,7 +195,7 @@ function showFor(places: ReturnType<typeof useNodes>["places"], here: ReturnType
 export function Notices(): null {
   const navigator = useAppNavigator()
   const pageHere = usePageHere()
-  const { places } = useNodes()
+  const places = usePlaces()
   const there = useThere()
   useRegister(there)
   useEffect(attend, [])

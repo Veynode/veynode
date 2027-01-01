@@ -17,7 +17,7 @@ import { VirtualList } from "@veynode/virtual-list"
 import { ChevronLeftIcon, ChevronRightIcon, HardDriveIcon } from "lucide-react"
 import { useState } from "react"
 
-import { useNodes } from "../../../data/node"
+import { usePlaces } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { ComputerIcon } from "../../../shell/ComputerIcon"
 import { KeptFolder } from "../KeptFolder"
@@ -31,7 +31,7 @@ import { childOf, goesTo, homeOf, nameOf, parentOf, thingsOf, topsOf } from "./w
 
 /** What is chosen in a tab goes to any folder of its computer, without being dragged: the person walks to it here. */
 export const DiskMoveDialog: OverlayComponent = ({ overlay, close }) => {
-  useNodes()
+  usePlaces()
   const { tab, spot, place } = aboutIn(overlay.param)
   const [{ names }, choose] = useChosen(tab, `${spot.on} ${spot.path}`)
   const [at, setAt] = useState<string | undefined>(spot.path)

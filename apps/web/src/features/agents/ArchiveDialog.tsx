@@ -1,7 +1,7 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
-import { usePlace } from "../../data/node"
+import { useOfNodes, usePlace } from "../../data/node"
 import { Missing } from "../../shell/Missing"
 import { useSessionOf } from "../../shell/use-session-of"
 import { shellsBeside, useArchiveNow } from "./use-archive"
@@ -11,8 +11,8 @@ export const ArchiveDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   const place = usePlace(session?.id ?? "")
   const archive = useArchiveNow()
+  const count = useOfNodes(() => (session ? shellsBeside(place, session).length : 0))
   if (!session) return <Missing>{missing}</Missing>
-  const count = shellsBeside(place, session).length
   return (
     <>
       <DialogHeader>

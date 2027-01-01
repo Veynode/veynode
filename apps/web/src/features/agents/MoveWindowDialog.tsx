@@ -4,7 +4,7 @@ import { VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
 import { SquarePenIcon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
+import { useSessions } from "../../data/node"
 import { NEW_CHAT, unsent, useUnsent, windowIn } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
 import { writesAtOnceAtom } from "../../shell/new-chat"
@@ -17,7 +17,7 @@ import { isArchived } from "./use-archive"
 /** The chats that the window which was added last can go to instead. The overlay is about the chat that has it. */
 export const MoveWindowDialog: OverlayComponent = ({ overlay, close }) => {
   const from = overlay.param ?? NEW_CHAT
-  const { sessions } = useNodes()
+  const sessions = useSessions()
   const [now] = useUnsent(from)
   const one = windowIn(now)
   const navigator = useAppNavigator()

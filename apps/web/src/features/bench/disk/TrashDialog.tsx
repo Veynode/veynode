@@ -15,7 +15,7 @@ import {
 } from "@veynode/ui"
 import { useState } from "react"
 
-import { useNodes } from "../../../data/node"
+import { usePlaces } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { useAppNavigator } from "../../../navigation"
 import { Missing } from "../../../shell/Missing"
@@ -32,7 +32,7 @@ import "./disk.css"
  */
 export const DiskTrashDialog: OverlayComponent = ({ overlay, close }) => {
   const { place, missing } = usePlaceOf(overlay.param)
-  useNodes()
+  usePlaces()
   return place ? <TrashOf place={place} param={overlay.param} close={close} /> : <Missing>{missing}</Missing>
 }
 

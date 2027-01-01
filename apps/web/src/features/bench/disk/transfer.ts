@@ -610,8 +610,10 @@ export function saysOfChat(
   const name = there.view.agents.find(({ id }) => id === session.agent)?.name ?? session.agent
   return { says: `Give to ${name}`, can: true }
 }
-const sessionIn = ({ view: { sessions, sides } }: Place, chat: string): Session | undefined =>
-  sessions.find(({ id }) => id === chat) ?? sides.find(({ id }) => id === chat)
+function sessionIn({ node }: Place, chat: string): Session | undefined {
+  const { sessions, sides } = node.view()
+  return sessions.find(({ id }) => id === chat) ?? sides.find(({ id }) => id === chat)
+}
 
 /** They go along with the next words of a chat. From another computer they are copied to its own first. */
 export function give({ from: key, paths }: Held, chat: string): void {

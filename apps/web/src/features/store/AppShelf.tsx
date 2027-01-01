@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import type { StoreApp } from "@veynode/protocol"
 import { AppSticker, Button, ROW_MARK, Spinner, Sticker } from "@veynode/ui"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AppIcon } from "../../shell/AppIcon"
@@ -16,7 +16,7 @@ import { useInstallApp } from "./use-install-app"
 /** The MCP Apps of the Marketplace. Those with a picture come first, in pairs. */
 export function AppShelf({ query }: { query: string }) {
   const navigator = useAppNavigator()
-  const there = useNodes().places.filter(({ view }) => view.status === "online")
+  const there = usePlaces().filter(({ view }) => view.status === "online")
   const [first] = there
   const { data, error, refetch } = useQuery(appsQuery(there))
   if (!first) return <NotConnected />

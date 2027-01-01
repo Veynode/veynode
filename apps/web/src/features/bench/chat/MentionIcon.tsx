@@ -1,8 +1,8 @@
 import { computerMentionOf, type Mention, serverKey } from "@veynode/protocol"
 import { Sticker } from "@veynode/ui"
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback } from "react"
 
-import { nodes, useNodes, usePlaceAt } from "../../../data/node"
+import { nodes, useOfNodes, usePlaceAt, usePlaces } from "../../../data/node"
 import { useOfSession } from "../../../data/use-session"
 import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
@@ -29,7 +29,7 @@ const tintsNow = () =>
 
 /** Subtle tint color for `@computer` mentions only; other mention kinds stay neutral. */
 export function useMentionTint(): (mention: Pick<Mention, "kind" | "name" | "on">) => string | undefined {
-  const tints = useSyncExternalStore(nodes.subscribe, tintsNow, tintsNow)
+  const tints = useOfNodes(tintsNow)
   return useCallback(
     ({ kind, name, on }) => {
       if (kind !== "computer") return undefined
@@ -53,7 +53,7 @@ export function MentionIcon({ mention, beside, size }: Props) {
 }
 
 function NamedComputer({ name, on, size }: { name: string; on: string | undefined; size: number }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const place = mentionedComputerOf(places, { name, on })
   return place ? <ComputerIcon place={place} size={size} /> : <Sticker kind="desktop-any" size={size} flat={false} />
 }

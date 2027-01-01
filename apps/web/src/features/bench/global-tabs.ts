@@ -3,7 +3,7 @@ import { type BenchTab, canMove, OWN_APPS } from "@veynode/protocol"
 import { atom, useSetAtom } from "jotai"
 import { useCallback } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
@@ -51,7 +51,7 @@ export const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
 export const allOf = (places: Place[]) => places.flatMap(tabsOf)
 
 export function useGlobalCount(): number {
-  const { places } = useNodes()
+  const places = usePlaces()
   let count = 0
   for (const { view } of places) {
     if (view.global) for (const tab of view.global.bench.tabs) if (canMove(tab)) count++

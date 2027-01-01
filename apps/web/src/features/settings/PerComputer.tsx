@@ -2,7 +2,7 @@ import { Button, Spinner } from "@veynode/ui"
 import { PlusIcon, UnplugIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -19,7 +19,7 @@ type PerComputerProps = {
 
 /** What each computer has, under its name. Where there is only one, the page's title says enough. */
 export function PerComputer({ children, action }: PerComputerProps) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const [first, ...others] = places
   if (first && others.length === 0) return <Has place={first}>{children}</Has>
   return (

@@ -4,7 +4,7 @@ import { Button, Spinner, Sticker, Switch } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { MicIcon, MicOffIcon, PencilIcon, RefreshCwIcon, StoreIcon, Trash2Icon } from "lucide-react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { useAppNavigator } from "../../navigation"
@@ -107,7 +107,7 @@ function Server({ place, server }: { place: Place; server: McpServerInfo }) {
   const share = useMutation(nodeMutation("server/share", node))
   // One that is only controlled uses none. It hears of no others itself, and they use it all the same.
   const isControlled = useOnlyControlled()
-  const isUsed = useNodes().places.some((one) => one !== place && !one.isControlled)
+  const isUsed = usePlaces().some((one) => one !== place && !one.isControlled)
   const hasOthers = (isUsed || isControlled) && place.view.protocol >= SERVERS_ELSEWHERE_SINCE
   const { signIn, isPending } = useServerSignIn(place)
   const [microphones, setMicrophones] = useAtom(appMicrophonesAtom)

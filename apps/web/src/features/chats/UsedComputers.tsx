@@ -2,7 +2,7 @@ import { useMode } from "@veynode/navigation/react"
 import { SidebarFooter } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 
-import { useNodes } from "../../data/node"
+import { useLivePlaces } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { computerUsers } from "../../shell/computer-use"
 import { ComputerUseNotice } from "../../shell/ComputerUseNotice"
@@ -16,7 +16,7 @@ import { isArchived } from "../agents/use-archive"
  * as that of a folded folder, for there has to be a way to end it.
  */
 export function UsedComputers() {
-  const { places } = useNodes()
+  const places = useLivePlaces()
   const phone = useMode() === "stack"
   const open = useOpenSession()
   const closed = useAtomValue(closedAtom)

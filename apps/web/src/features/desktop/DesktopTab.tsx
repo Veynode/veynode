@@ -3,7 +3,7 @@ import type { BenchTab, Session } from "@veynode/protocol"
 
 import { useAtomValue } from "jotai"
 
-import { usePlace, usePlaceWith } from "../../data/node"
+import { useOfNodes, usePlace, usePlaceWith } from "../../data/node"
 import { type Place, showsDesktop } from "../../data/nodes"
 import { Empty } from "../../shell/Page"
 import { computerUsers } from "../../shell/computer-use"
@@ -32,15 +32,17 @@ function InTab({ session, place, isOther = false }: { session: Session; place: P
   const phone = useMode() === "stack"
   const talk = useTalk()
   const watched = useAtomValue(watchedAtom)
+  const isInGlobal = place.view.global?.session.id === session.id
+  /** Its agent wants the person to do something there. In Global that is any of that computer. */
+  const asks = useOfNodes(() =>
+    asksOnScreen(isInGlobal ? place.node.view() : { sessions: isOther ? [] : [session], sides: [] }),
+  )
   // The tabs are the same on every device, so it may have been opened on another one.
   if (place.isHere)
     return (
       <Empty title="You are at this computer" detail="Its screen shows here on your other devices" sticker="monitor" />
     )
   if (!showsDesktop(place)) return <Empty title={`${place.name} has no desktop`} sticker="monitor" state="gone" />
-  const isInGlobal = place.view.global?.session.id === session.id
-  /** Its agent wants the person to do something there. In Global that is any of that computer. */
-  const asks = asksOnScreen(isInGlobal ? place.view : { sessions: isOther ? [] : [session], sides: [] })
   const isWatched = watched.includes(
     watchedKey(session.id, isOther ? `screen-${place.view.global?.session.id}` : "desktop"),
   )

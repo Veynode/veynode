@@ -3,7 +3,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useState } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { COMPUTER_SETTINGS, computerOfParam, useAppNavigator } from "../../navigation"
 import { accountQuery } from "../../shell/account"
 import { Missing } from "../../shell/Missing"
@@ -13,7 +13,7 @@ import { useAccountChange } from "./InAccount"
 export const RemoveDeviceDialog: OverlayComponent = ({ overlay, close }) => {
   const navigator = useAppNavigator()
   const { data: account } = useQuery(accountQuery)
-  const { places } = useNodes()
+  const places = usePlaces()
   const removing = useAccountChange("account/remove_device", () => {
     close()
     // From its own settings to the list: a page on a phone, in the dialog on a wide screen.

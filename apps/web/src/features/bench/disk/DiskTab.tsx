@@ -54,7 +54,7 @@ import {
 } from "react"
 
 import { Disconnected } from "../../../data/link"
-import { useNodes, usePlace, usePlaceAt } from "../../../data/node"
+import { usePlace, usePlaceAt, usePlaces } from "../../../data/node"
 import { type Place, placeKey } from "../../../data/nodes"
 import { nodeMutation } from "../../../data/queries"
 import { useAppNavigator } from "../../../navigation"
@@ -666,7 +666,7 @@ function FolderOf({ session, tab, own, place, path, trail, onGo, opens }: Folder
       tell(error as Error)
     }
   }
-  const canSave = canDownload(useNodes().places)
+  const canSave = canDownload(usePlaces())
   const save = () => void download(place, paths)
   const copyPaths = () => void copyText((paths.length > 0 ? paths : [path]).join("\n"))
   // The other views show it themselves, and what is only in the cloud would come from there.
@@ -1447,7 +1447,7 @@ function Tool({
 
 /** Two folders side by side, to drag from one to the other: this one again, or what is on another computer. */
 function BesideButton({ here, onOpen }: { here: Folder; onOpen: (folder: Folder) => void }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const others = places.flatMap((place) => {
     const path = homeOf(place)
     return place !== here.place && path !== undefined && canBrowse(place) ? [{ place, path }] : []

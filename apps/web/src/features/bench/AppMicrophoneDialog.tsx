@@ -2,14 +2,14 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 import { useAtom } from "jotai"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { placeKey } from "../../data/nodes"
 import { appMicrophonesAtom, serverOf } from "../../shell/app-microphones"
 
 /** Asks whether the Apps of an MCP server may use the microphone. `overlay.param`: its `microphoneKey`. */
 export const AppMicrophoneDialog: OverlayComponent = ({ overlay: { param = "" }, close }) => {
   const [answers, setAnswers] = useAtom(appMicrophonesAtom)
-  const { places } = useNodes()
+  const places = usePlaces()
   // Another one may have a server of this name.
   const place = places.length > 1 ? places.find((one) => param.startsWith(`${placeKey(one)} `)) : undefined
   return (

@@ -1,6 +1,6 @@
 import { Button, Notice } from "@veynode/ui"
 
-import { usePlace } from "../../../data/node"
+import { useOften, usePlace } from "../../../data/node"
 import { isPlaceHeld } from "../../../data/nodes"
 import { useBenchTabs, useBringTab } from "../use-tabs"
 
@@ -9,7 +9,7 @@ import { useBenchTabs, useBringTab } from "../use-tabs"
  */
 export function SideChatNotice({ sessionId, className }: { sessionId: string; className: string }) {
   const place = usePlace(sessionId)
-  const { sides } = place.view
+  const sides = useOften(place, (view) => view.sides)
   const { tabs, panes, front } = useBenchTabs(sessionId)
   const bringTab = useBringTab(sessionId)
   // Nobody knows it without the node.

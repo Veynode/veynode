@@ -1,7 +1,6 @@
 import { defaultColor, paints, Sticker, type StickerColor, type StickerKind, type Thing } from "@veynode/ui"
-import { useSyncExternalStore } from "react"
 
-import { nodes } from "../data/node"
+import { nodes, useOfNodes } from "../data/node"
 import type { Place } from "../data/nodes"
 import { colorsOf } from "./computer-colors"
 import { lookOf } from "./look"
@@ -63,7 +62,7 @@ const toastOfLook = (sticker: StickerKind, color: StickerColor | undefined) => (
 /** The color a computer has now: the one the person chose, or else one assigned from its stable machine fingerprint. */
 function useComputerColor(place: Place): StickerColor | undefined {
   const read = () => colorOf(place)
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 /** The color it would have without a choice of its own. */
@@ -72,7 +71,7 @@ export function useUsualComputerColor(place: Place): StickerColor | undefined {
     const { places } = nodes.view()
     return colorsFor(places, (one) => one.node === place.node)[places.findIndex((one) => one.node === place.node)]
   }
-  return useSyncExternalStore(nodes.subscribe, read, read)
+  return useOfNodes(read)
 }
 
 /** What it looks like, wherever it is shown. */

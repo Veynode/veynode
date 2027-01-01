@@ -13,7 +13,7 @@ import {
 } from "@veynode/ui"
 import { useEffect, useRef, useState } from "react"
 
-import { useAnySession, useNodes, usePlace } from "../../data/node"
+import { useAnySession, usePlace, usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useAppNavigator } from "../../navigation"
@@ -38,7 +38,7 @@ const WAIT_MS = 15_000
 export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   const here = usePlace(session?.id ?? "")
-  const { places } = useNodes()
+  const places = usePlaces()
   const phone = useMode() === "stack"
   const path = session?.cwd
   const { data, error } = useQuery({

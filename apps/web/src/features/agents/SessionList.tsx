@@ -47,7 +47,7 @@ import {
   useState,
 } from "react"
 
-import { useNodes } from "../../data/node"
+import { useOfNodes, usePlaces, useSessions } from "../../data/node"
 import { isGone, isPlaceHeld, type Place } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
@@ -74,6 +74,7 @@ import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
 import { hasSticker, SessionIcon } from "./SessionIcon"
 import { PullIcon } from "./PullIcon"
+import { sameFolder } from "./same-folder"
 import { pullsQuery } from "./queries"
 import { SessionHoverCard, type SessionPreview } from "./SessionHoverCard"
 import { useSessionLink } from "./session-link"
@@ -119,6 +120,8 @@ const samples = {
 /** The list of the folders, among those that can be put in order. The others are the chats of a folder, by its key. */
 const FOLDERS = ""
 
+const dayNow = () => new Date().toDateString()
+
 /** What the rows do, each with the key of its list. It is one object for good, or every row would be drawn again. */
 type Hands = {
   close: (key: string, closes: boolean) => void
@@ -141,7 +144,10 @@ type Hands = {
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
  */
 export function SessionList() {
-  const { places, sessions } = useNodes()
+  // Under another page of a phone nobody sees it, and each row would be drawn, measured and moved for nothing.
+  const isShown = usePageShown()
+  const places = usePlaces()
+  const sessions = useSessions(isShown)
   const wide = useMode() !== "stack"
   const open = useStackState().stack.find(isSession)?.params.sessionId
   const linkTo = useSessionLink()
@@ -213,7 +219,9 @@ export function SessionList() {
         archived++
         continue
       }
-      const source = sourceOf.get(session.id)!
+      const source = sourceOf.get(session.id)
+      // It is gone, and the list is still the one from before it was covered.
+      if (source === undefined) continue
       const key = keyOf(sources[source]!, session)
       let folder = byKey.get(key)
       if (!folder) {
@@ -300,10 +308,11 @@ export function SessionList() {
     () => JSON.stringify([drag?.list, rows.map(({ folder, ids }) => [folder.key, ids])]),
     [drag?.list, rows],
   )
-  // Under another page of a phone nobody sees it, and each row would be measured and moved while a first message is sent there.
-  const isShown = usePageShown()
+  // What came meanwhile is there at once when it is seen again: only what moves from then on glides.
+  const [wasShown, setWasShown] = useState(isShown)
+  useEffect(() => setWasShown(isShown), [isShown])
   const [layout, setLayout] = useState(laidOut)
-  if (isShown && layout !== laidOut) setLayout(laidOut)
+  if (isShown && wasShown && layout !== laidOut) setLayout(laidOut)
   const idsIn = (name: string) =>
     name === FOLDERS ? keys : (rows.find(({ folder }) => folder.key === name)?.ids ?? [])
   const underOf = (name: string) => folders.find(({ key }) => key === name)?.under
@@ -339,14 +348,17 @@ export function SessionList() {
     unfold: (id) => drawn.current.unfold(id),
     archive: (session) => drawn.current.archive(session),
   }))
+  // Asked with each word of a computer, as the times in the rows are.
+  const today = useOfNodes(dayNow)
   const live = useMemo(() => {
     const placeOf = (id: string) => places[sourceOf.get(id)!]
     return folders.map((folder) => ({
       ...folder,
       place: folder.source === undefined ? undefined : places[folder.source],
       placeOf,
+      today,
     }))
-  }, [places, folders, sourceOf])
+  }, [places, folders, sourceOf, today])
   const hasOwn = places.some(({ id }) => id === undefined)
   const showComputer = places.length > 1
   const lookupPreview = (id: string): SessionPreview | undefined => {
@@ -417,9 +429,8 @@ function ArchivedRow({ count }: { count: number }) {
   )
 }
 
-/** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
-const FolderGroup = memo(function FolderGroup(props: {
-  folder: Folder & { started: Map<string, Session[]> }
+type FolderGroupProps = {
+  folder: Folder & { started: Map<string, Session[]>; today: string }
   /** Those of its chats that have a row. */
   shown: Session[]
   ids: string[]
@@ -439,7 +450,10 @@ const FolderGroup = memo(function FolderGroup(props: {
   pulls: Record<string, Pull>
   /** One of the computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
-}) {
+}
+
+/** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
+const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
   const { folder, layout, hands, closed, ids } = props
   const { place, placeOf, inside, under } = folder
   // Where all are on one computer, and none is the page's own, its name in each row would say nothing.
@@ -532,7 +546,7 @@ const FolderGroup = memo(function FolderGroup(props: {
       </Collapsible>
     </SidebarMenuItem>
   )
-})
+}, sameFolder)
 
 /** Index the children once for both the sidebar and its previews. */
 function childrenOf({ inside, under }: Pick<Folder, "inside" | "under">) {

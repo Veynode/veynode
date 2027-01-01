@@ -17,7 +17,7 @@ import { useEffect } from "react"
 
 import { HOSTED } from "../../data/hosted"
 import { connected } from "../../data/mailed-link"
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { PROVIDERS } from "../../data/social"
 import { hasProviders, wordsFor } from "../../data/to-provider"
 import { useAppNavigator } from "../../navigation"
@@ -131,7 +131,7 @@ function SignedIn({ email, gateway, devices, here, passkeys, passwordOff }: MyAc
 }
 
 function DeviceRow({ device, isThis }: { device: Device; isThis: boolean }) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const navigator = useAppNavigator()
   const isBrowser = device.kind === "browser"
   // As it is called and looks elsewhere.

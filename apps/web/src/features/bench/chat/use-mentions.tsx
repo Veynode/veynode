@@ -15,7 +15,7 @@ import {
 import { Sticker } from "@veynode/ui"
 import { type ComponentProps, useMemo, useState } from "react"
 
-import { useNodes } from "../../../data/node"
+import { useAnySession, useOfNodes, usePlaces } from "../../../data/node"
 import type { Place } from "../../../data/nodes"
 import { AgentIcon } from "../../../shell/AgentIcon"
 import { AppIcon } from "../../../shell/AppIcon"
@@ -28,7 +28,7 @@ import { namedAgentsQuery } from "../list-queries"
 import { appsQuery, foundQuery, listingQuery } from "../queries"
 import { DesktopAppIcon } from "./DesktopAppIcon"
 import { withFolders } from "./mention-paths"
-import { recentChats } from "./recent-chats"
+import { recentChats, sameChats } from "./recent-chats"
 
 type Mentions = NonNullable<ComponentProps<typeof AgentComposer>["mentions"]>
 
@@ -72,7 +72,7 @@ export function useMentions(
   }, [words, found, top])
 
   const { servers, config } = view
-  const { places } = useNodes()
+  const places = usePlaces()
   const { data: agents = [] } = useQuery({
     ...namedAgentsQuery(place),
     enabled: !isSide && view.protocol >= NAMES_AGENTS_SINCE && view.status === "online",
@@ -81,7 +81,7 @@ export function useMentions(
     const name = appMentionOf(called)
     return name ? [{ name, detail, icon: <AgentIcon agent={id} size={SIZE} /> }] : []
   }
-  const own = view.sessions.find(({ id }) => id === sessionId)?.agent
+  const own = useAnySession(sessionId ?? "")?.agent
   const offered: Mentions["offered"] = agents.flatMap(({ id, name, signedOut }) =>
     id === own ? [] : agentRow(name, signedOut ? "Agent, not signed in" : "Agent", id),
   )
@@ -136,15 +136,15 @@ export function useMentions(
       offer({ name: its, detail: "MCP server", icon, far })
     }
   }
-  const { sessions } = view
+  const recent = useOfNodes(() => recentChats(node.view().sessions, sessionId), sameChats)
   const chats = useMemo(
     () =>
-      recentChats(sessions, sessionId).map(({ name, chat }) => ({
+      recent.map(({ name, chat }) => ({
         name,
         detail: chat.noFolder ? "Chat" : `Chat in ${splitPath(chat.cwd)[0]}`,
         icon: <AgentIcon agent={chat.agent} size={SIZE} />,
       })),
-    [sessions, sessionId],
+    [recent],
   )
   const namesApps = config.computerUse && !isSide && view.protocol >= APPS_SINCE
   const { data: installed } = useQuery({ ...appsQuery(place), enabled: namesApps && view.status === "online" })

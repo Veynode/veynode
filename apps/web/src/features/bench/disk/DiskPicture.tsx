@@ -2,7 +2,7 @@ import { useQueries, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
 
-import { nodes, useAnySession, useNodes } from "../../../data/node"
+import { nodes, useAnySession, usePlaces } from "../../../data/node"
 import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { srcOf } from "../file/FilePicture"
@@ -16,7 +16,7 @@ import { childOf, nameOf, parentOf } from "./where"
 
 /** A picture of any folder on the whole screen, and a swipe away those beside it. About the same as the dialogs. */
 export const DiskPictureOverlay: OverlayComponent = ({ overlay, close, closing, onGone }) => {
-  useNodes()
+  usePlaces()
   const navigator = useAppNavigator()
   const id = overlay.param ?? ""
   const { tab, spot, place } = aboutIn(id)

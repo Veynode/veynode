@@ -4,7 +4,7 @@ import type { AgentInfo, StoreAgent } from "@veynode/protocol"
 import { Button, DialogSubject, Spinner } from "@veynode/ui"
 import type { ReactNode } from "react"
 
-import { useNodes } from "../../data/node"
+import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { AgentIcon, AgentMark } from "../../shell/AgentIcon"
@@ -20,7 +20,7 @@ import { useInstallAgent } from "./use-install-agent"
 /** One agent of the Marketplace, `overlay.param`, and the computers it can be on. */
 export const StoreAgentDialog: OverlayComponent = ({ overlay }) => {
   const id = overlay.param ?? ""
-  const there = useNodes().places.filter(({ view }) => view.status === "online")
+  const there = usePlaces().filter(({ view }) => view.status === "online")
   const [first] = there
   if (!first) return <DialogSubject icon={null} name="Not connected" />
   return <About id={id} first={first} there={there} />

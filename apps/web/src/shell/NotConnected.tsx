@@ -1,6 +1,6 @@
 import { Button, Spinner } from "@veynode/ui"
 
-import { node, useNode, useNodes, useOwnName } from "../data/node"
+import { node, useNode, useOwnName, usePlaces } from "../data/node"
 import { type Place, tooOld } from "../data/nodes"
 import { HomeButton, Lost, LostButton } from "./Lost"
 import { StartVeynode, useNeverStarted } from "./never-started"
@@ -17,7 +17,7 @@ type NotConnectedProps = {
 
 /** In place of what only a computer's node can tell. */
 export function NotConnected({ place, main = false }: NotConnectedProps) {
-  const { places } = useNodes()
+  const places = usePlaces()
   const ownView = useNode()
   const own = ownView.status
   const ownName = useOwnName().name

@@ -1,7 +1,7 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { Button, DialogAnswers, DialogDescription, DialogHeader, DialogTitle } from "@veynode/ui"
 
-import { nodes } from "../../data/node"
+import { nodes, useOfNodes } from "../../data/node"
 import { connected } from "../../shell/connected"
 import { Missing } from "../../shell/Missing"
 import { takeAway } from "../../shell/take-away"
@@ -12,9 +12,13 @@ import { useLeaveSession } from "./session-link"
 export const DeleteDialog: OverlayComponent = ({ overlay, close }) => {
   const leave = useLeaveSession()
   const { session, missing } = useSessionOf(overlay)
+  const others = useOfNodes(() => {
+    if (!session) return 0
+    const { sides } = nodes.of(session.id).node.view()
+    return sides.filter(({ full, parentSessionId }) => full && parentSessionId === session.id).length
+  })
   if (!session) return <Missing>{missing}</Missing>
   const { id, title, agent } = session
-  const others = nodes.of(id).view.sides.filter(({ full, parentSessionId }) => full && parentSessionId === id).length
   const remove = () => {
     const { node: there } = nodes.of(id)
     if (!connected(there)) return

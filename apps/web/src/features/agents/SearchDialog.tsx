@@ -18,8 +18,9 @@ import { useAtom } from "jotai"
 import { ArchiveIcon } from "lucide-react"
 import { memo, type PointerEvent, type ReactNode, useEffect, useMemo, useState } from "react"
 
-import { useNodes } from "../../data/node"
-import { type Place, placeKey, tooOld } from "../../data/nodes"
+import { sameList } from "../../data/by-frame"
+import { nodes, useOfNodes, usePlaces } from "../../data/node"
+import { type LivePlace, type Place, placeKey, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { useFocusesUnasked } from "../../shell/keys-free"
 import { orElse, savedAtom } from "../../shell/use-saved"
@@ -75,6 +76,34 @@ type IndexedChat = {
   last: string | undefined
 }
 
+/** The chats of all computers. One is the same as before until something changed that is searched. */
+function chatsIn(places: LivePlace[], index: WeakMap<Session, IndexedChat>): IndexedChat[] {
+  const chats: IndexedChat[] = []
+  for (const place of places) {
+    const { sessions, sides, agents, removedAgents } = place.view
+    const computer = searchedName(place)
+    const names = new Map([...agents, ...removedAgents].map(({ id, name }) => [id, name]))
+    const include = (session: Session) => {
+      const agent = names.get(session.agent ?? "") ?? ""
+      let chat = index.get(session)
+      if (!chat || chat.agent !== agent || chat.computer !== computer) {
+        chat = {
+          session,
+          agent,
+          computer,
+          about: aboutChat(session, agent, computer),
+          last: session.said && folded(session.said),
+        }
+        index.set(session, chat)
+      }
+      chats.push(chat)
+    }
+    for (const session of sessions) include(session)
+    for (const session of sides) if (session.full) include(session)
+  }
+  return chats
+}
+
 /**
  * The chats and the files of all computers with these words, archived chats too. Files are found by their names. Chats whose title, folder or agent has them are there
  * at once, and below them come those in which they were said, the last words of each at once too. Each shows the place
@@ -86,7 +115,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const where = useWhere()
   const phone = useMode() === "stack"
   const focuses = useFocusesUnasked()
-  const { places } = useNodes()
+  const places = usePlaces()
   const openFiles = useOpenFiles(undefined)
   const [searchesFiles, setSearchesFiles] = useAtom(searchesFilesAtom)
   /** The words of which all files are wanted. */
@@ -108,32 +137,7 @@ export const SearchDialog: OverlayComponent = ({ close }) => {
   const goesOn = isEnough(words) && (isFetching || files.isLooking || isLast)
 
   const [index] = useState(() => new WeakMap<Session, IndexedChat>())
-  const chats = useMemo(() => {
-    const chats: IndexedChat[] = []
-    for (const place of places) {
-      const { sessions, sides, agents, removedAgents } = place.view
-      const computer = searchedName(place)
-      const names = new Map([...agents, ...removedAgents].map(({ id, name }) => [id, name]))
-      const include = (session: Session) => {
-        const agent = names.get(session.agent ?? "") ?? ""
-        let chat = index.get(session)
-        if (!chat || chat.agent !== agent || chat.computer !== computer) {
-          chat = {
-            session,
-            agent,
-            computer,
-            about: aboutChat(session, agent, computer),
-            last: session.said && folded(session.said),
-          }
-          index.set(session, chat)
-        }
-        chats.push(chat)
-      }
-      for (const session of sessions) include(session)
-      for (const session of sides) if (session.full) include(session)
-    }
-    return chats
-  }, [places, index])
+  const chats = useOfNodes(() => chatsIn(nodes.view().live, index), sameList)
   // Only previous search hits need to be checked against a chat by id.
   const hasHits = !!data?.found.length
   const all = useMemo(() => {

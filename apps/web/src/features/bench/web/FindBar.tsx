@@ -7,15 +7,32 @@ import { usePageView } from "./use-page"
 
 const WAIT_MS = 150
 
-/** Looks for words in the page. Opened anew it takes the keys again. */
-export function FindBar({ page, asked, onClose }: { page: LivePage; asked: number; onClose: () => void }) {
+/** How much of the page the floating bar covers, with what is free around it. */
+const COVER = { width: 340, height: 56 }
+
+/**
+ * Looks for words in the page. Opened anew it takes the keys again. `scale`: how large the page is shown that it floats
+ * over, as in a file and a chat. Without one it is a row above the page.
+ */
+export function FindBar({
+  page,
+  asked,
+  scale,
+  onClose,
+}: {
+  page: LivePage
+  asked: number
+  scale?: number
+  onClose: () => void
+}) {
   const [text, setText] = useState("")
   const [found, setFound] = useState<Found>()
   const { url, isLoading } = usePageView(page)
   const turn = useRef(0)
   const find = (step: number, text: string) => {
     const mine = ++turn.current
-    void page.find(text, step).then(
+    const cover = scale && { width: COVER.width / scale, height: COVER.height / scale }
+    void page.find(text, step, cover || undefined).then(
       (found) => mine === turn.current && setFound(text.trim() ? found : undefined),
       () => {},
     )
@@ -28,8 +45,9 @@ export function FindBar({ page, asked, onClose }: { page: LivePage; asked: numbe
     return () => clearTimeout(timer)
   }, [text, url, isLoading])
   useEffect(() => () => void page.find("", 0).catch(() => {}), [page])
-  return (
+  const bar = (
     <Bar
+      look={scale === undefined ? undefined : "float"}
       label="Find in page"
       text={text}
       onText={setText}
@@ -39,4 +57,6 @@ export function FindBar({ page, asked, onClose }: { page: LivePage; asked: numbe
       asked={asked}
     />
   )
+  if (scale === undefined) return bar
+  return <div className="absolute top-2 right-3 w-80 max-w-[calc(100%-24px)]">{bar}</div>
 }

@@ -13,7 +13,7 @@ import { useFocusesUnasked } from "../../../shell/keys-free"
 import { markWords, placesOrLinks } from "../../../shell/marks"
 import { findQuery } from "../queries"
 import { beginAt, lastSaid, outOfView, stepFrom } from "./find-steps"
-import { backToComposer, type Finding, leaveAt } from "./finding"
+import { closeFind, type Finding, leaveAt } from "./finding"
 import { goToEntry, rowOfEntry, stayIn } from "./go-to-entry"
 
 /** Until the person has stopped typing. */
@@ -26,7 +26,7 @@ const AROUND_TALK = '[data-slot="transcript"]'
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
 
 /**
- * The bar under a talk, and the marks in it. It counts the messages that the node has found, as most of them are not in
+ * The bar over a talk, on a phone under it, and the marks in it. It counts the messages that the node has found, as most of them are not in
  * the page, and marks the words in those that are.
  */
 export function FindInTalk({
@@ -195,11 +195,30 @@ export function FindInTalk({
   }
 
   const close = () => {
-    backToComposer(sessionId)
+    closeFind(sessionId)
     // Only a keyboard that is there already stays.
     if (phone || !(focuses || document.activeElement instanceof HTMLInputElement)) return
     box.current?.querySelector<HTMLElement>('[data-slot="composer-editor"]')?.focus({ preventScroll: true })
   }
+  const bar = (
+    <FindBar
+      look={phone ? "composer" : "float"}
+      label="Find in chat"
+      text={text}
+      onText={setText}
+      found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
+      onStep={step}
+      onClose={close}
+      asked={finding.asked === before ? undefined : finding.asked}
+    />
+  )
+  // As in a file. The talk keeps room for it: `data-finds`.
+  if (!phone)
+    return (
+      <div className="absolute top-[calc(var(--title-inset,0px)+8px)] right-3 z-2 w-80 max-w-[calc(100%-24px)]">
+        {bar}
+      </div>
+    )
   return (
     // The composer keeps its state and what is written in it. The frame is what the talk fades out behind.
     <div
@@ -208,16 +227,7 @@ export function FindInTalk({
       data-keyboard-field=""
       className="relative mx-auto w-full max-w-3xl"
     >
-      <FindBar
-        look="composer"
-        label="Find in chat"
-        text={text}
-        onText={setText}
-        found={found && { count: found.length, at: Math.max(at, 0) + 1, more: data?.more }}
-        onStep={step}
-        onClose={close}
-        asked={finding.asked === before ? undefined : finding.asked}
-      />
+      {bar}
     </div>
   )
 }

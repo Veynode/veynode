@@ -737,6 +737,8 @@ export function setMenu(): void {
       submenu: [
         { label: "Reload Page", accelerator: "CmdOrCtrl+R", click: () => say({ command: "reload" }) },
         { label: "Open Address…", accelerator: "CmdOrCtrl+L", click: () => say({ command: "address" }) },
+        // The app and the page have the keys first: this is for a page that leaves them.
+        { label: "Find in Page…", accelerator: "CmdOrCtrl+F", click: () => say({ command: "find" }) },
         { type: "separator" },
         { role: "resetZoom" },
         { role: "zoomIn" },

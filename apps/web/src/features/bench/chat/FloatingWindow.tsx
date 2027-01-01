@@ -81,10 +81,10 @@ export function FloatingWindow({ sessionId, timeline }: { sessionId: string; tim
   const out = place.side === "left" ? "-100%" : "100%"
   const form = useForm(sessionId, what)
   return (
-    // Clear of the title bar, and of the composer with the button to the end over it.
+    // Clear of the title bar, of the search under that, and of the composer with the button to the end over it.
     <div
       ref={area}
-      className="pointer-events-none absolute inset-x-0 top-[calc(var(--title-inset,0px)+8px)] bottom-[calc(var(--composer-inset,0px)+52px)] z-1"
+      className="pointer-events-none absolute inset-x-0 top-[calc(var(--title-inset,0px)+8px)] bottom-[calc(var(--composer-inset,0px)+52px)] z-1 in-data-finds:top-[calc(var(--title-inset,0px)+56px)]"
     >
       <AnimatePresence initial={false} custom={leaves}>
         {tab && isAtEdge && (

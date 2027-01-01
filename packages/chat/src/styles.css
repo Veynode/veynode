@@ -2520,6 +2520,10 @@ button[data-slot="workflow-agent"] {
     scroll-padding-bottom: calc(var(--composer-inset, 0px) + var(--talk-below, 0px) + 60px);
   }
 }
+/* A search floats over the start of the talk: what it finds comes to rest below that. */
+[data-finds] [data-keyboard-scroll] {
+  scroll-padding-top: calc(var(--title-inset, 0px) + 56px);
+}
 /* No row reads them. As they change in each frame while the composer or the room rises, all that is in the rows would get
    new styles. */
 [data-row] {

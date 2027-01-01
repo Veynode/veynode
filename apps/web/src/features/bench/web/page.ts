@@ -30,7 +30,7 @@ import type { NodeStore } from "../../../data/node"
 import type { Sound } from "../../../shell/sound/player"
 import { Devices, type Wants } from "./devices"
 import { typeOfFile } from "./file-type"
-import { findIn, type Found } from "./find"
+import { type Cover, findIn, type Found } from "./find"
 import { followIcon } from "./icon"
 import {
   type Field,
@@ -535,9 +535,9 @@ export class LivePage {
   write(text: string): void {
     if (text) this.tell("Input.insertText", { text })
   }
-  async find(text: string, step: number): Promise<Found> {
+  async find(text: string, step: number, cover: Cover = { width: 0, height: 0 }): Promise<Found> {
     const { result } = await this.ask<{ result: { value?: Found } }>("Runtime.evaluate", {
-      expression: `(${findIn.toString()})(${JSON.stringify(text)}, ${step})`,
+      expression: `(${findIn.toString()})(${JSON.stringify(text)}, ${step}, ${JSON.stringify(cover)})`,
       returnByValue: true,
     })
     return result.value ?? { count: 0, at: 0 }

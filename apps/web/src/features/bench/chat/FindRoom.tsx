@@ -1,4 +1,4 @@
-import { usePage } from "@veynode/navigation/react"
+import { useMode, usePage } from "@veynode/navigation/react"
 import type { Session } from "@veynode/protocol"
 import { useAtomValue } from "jotai"
 import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef } from "react"
@@ -14,11 +14,14 @@ const BoxContext = createContext<RefObject<HTMLElement | null>>({ current: null 
 /** The rooms that are drawn, and of which chat each is. */
 const rooms = new Map<object, string>()
 
-/** Around the room of a chat, which can be looked through: the bar for that is `FindInstead`. */
+/** Around the room of a chat, which can be looked through. On a wide screen the bar for that floats over its start. */
 export function FindRoom({ session, children }: { session: Session; children: ReactNode }) {
   const { id: sessionId } = session
   const { active } = usePage()
   const box = useRef<HTMLDivElement>(null)
+  const phone = useMode() === "stack"
+  const finding = useAtomValue(findingAtom).get(sessionId)
+  const floats = !phone && finding !== undefined
   const canFind = useCanFind(session)
   useFinder(box, active && canFind, session.parentSessionId === undefined, () => openFind(sessionId))
 
@@ -33,15 +36,17 @@ export function FindRoom({ session, children }: { session: Session; children: Re
     }
   }, [sessionId])
   return (
-    <div ref={box} className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={box} data-finds={floats ? "" : undefined} className="relative flex min-h-0 flex-1 flex-col">
       <BoxContext value={box}>{children}</BoxContext>
+      {floats && <FindInTalk key={finding.id} session={session} finding={finding} box={box} />}
     </div>
   )
 }
 
-/** The bar, while the person looks for something: it takes the place of all that comes after it in the composer. */
+/** The bar on a phone, where the thumb and the keyboard are: it takes the place of all that comes after it in the composer. */
 export function FindInstead({ session }: { session: Session }) {
   const box = useContext(BoxContext)
+  const phone = useMode() === "stack"
   const finding = useAtomValue(findingAtom).get(session.id)
-  return finding && <FindInTalk key={finding.id} session={session} finding={finding} box={box} />
+  return phone && finding && <FindInTalk key={finding.id} session={session} finding={finding} box={box} />
 }

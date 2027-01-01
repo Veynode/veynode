@@ -1,11 +1,14 @@
+/** In the pixels of the page. */
+export type Cover = { width: number; height: number }
 /** `at`: which of them is shown, from 1. */
 export type Found = { count: number; at: number }
 
 /**
  * Runs in the page: marks where a text stands in it, and brings one of these places to where it is seen. `step`: 0 the
- * first one from here, 1 the next, -1 the one before. Without a text the marks go.
+ * first one from here, 1 the next, -1 the one before. Without a text the marks go. `cover`: how much of the page's upper
+ * right corner is under the bar, where nothing is seen.
  */
-export function findIn(text: string, step: number): Found {
+export function findIn(text: string, step: number, cover: Cover): Found {
   const world = globalThis as unknown as {
     veynodeFind?: { text: string; at: number; style: CSSStyleSheet; ranges: Range[] }
   }
@@ -120,7 +123,8 @@ export function findIn(text: string, step: number): Found {
   CSS.highlights.set(NAMES[0], new Highlight(...ranges.filter((range) => range !== now)))
   CSS.highlights.set(NAMES[1], new Highlight(now))
   const { top, bottom, left, right } = box ?? now.getBoundingClientRect()
-  if (top < 0 || left < 0 || bottom > innerHeight || right > innerWidth)
+  const isCovered = top < cover.height && right > innerWidth - cover.width
+  if (isCovered || top < 0 || left < 0 || bottom > innerHeight || right > innerWidth)
     now.startContainer.parentElement?.scrollIntoView({ block: "center", inline: "nearest" })
   return { count: ranges.length, at: at + 1 }
 }

@@ -1,7 +1,7 @@
 import { useMode, usePage, useStackState } from "@veynode/navigation/react"
 import { type BenchTab, engineOf, isLocalAddress, searchFor, type Session } from "@veynode/protocol"
 import { Button, Picker, SearchInput, Toggle } from "@veynode/ui"
-import { useAtom, useSetAtom } from "jotai"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -35,6 +35,7 @@ import { assign } from "../assign"
 import { AddressBar } from "./AddressBar"
 import { AllowBrowser } from "./AllowBrowser"
 import { FindBar } from "./FindBar"
+import { overAtom } from "./here"
 import { NoBrowser } from "./NoBrowser"
 import { hostOf, type LivePage, problemOf } from "./page"
 import { pictureOfPage } from "./pick"
@@ -164,7 +165,9 @@ function Shown({
   const [finds, setFinds] = useState<number>()
   const find = () => setFinds((count = 0) => count + 1)
   const box = useRef<HTMLDivElement>(null)
-  useFinder(box, isSeen && url !== "", false, find)
+  // In this window the bar is over the webview, which is not in the tab's own box.
+  const over = useAtomValue(overAtom)[tab.id]
+  useFinder(box, isSeen && url !== "", false, find, over)
   const [isPicking, setPicking] = useState(false)
   /** What is written in the field of a tab that has no page yet. */
   const [wanted, setWanted] = useKept(`wanted ${tab.id}`, "")
@@ -207,7 +210,12 @@ function Shown({
     return () => clearInterval(timer)
   }, [page, refused, isSeen, isVisible])
   const { search } = useStackState()
-  const hear = useEffectEvent((command: "reload" | "address") => {
+  const hear = useEffectEvent((command: "reload" | "address" | "find") => {
+    // Everything else hears these keys by itself: use-shortcuts.ts.
+    if (command === "find") {
+      if (url !== "" && document.activeElement?.id === tab.id) find()
+      return
+    }
     // The bench can show more than one: the address names the one that is used.
     const named = new URLSearchParams(search).get("tab")
     if (named !== null && named !== tab.id && named !== paramOf(session.id, tab.id)) return
@@ -218,7 +226,8 @@ function Shown({
     () =>
       isSeen
         ? windowBridge()?.listen((said) => {
-            if ("command" in said && (said.command === "reload" || said.command === "address")) hear(said.command)
+            if (!("command" in said)) return
+            if (said.command === "reload" || said.command === "address" || said.command === "find") hear(said.command)
           })
         : undefined,
     [isSeen],
@@ -229,6 +238,10 @@ function Shown({
     if (!hasMouse()) return
     const at = isHere ? document.getElementById(tab.id) : body.current?.querySelector<HTMLElement>("[data-page-keys]")
     at?.focus({ preventScroll: true })
+  }
+  const closeFind = () => {
+    setFinds(undefined)
+    focusPage()
   }
 
   const added = () => {
@@ -381,16 +394,7 @@ function Shown({
           <EllipsisIcon />
         </Picker>
       </div>
-      {finds !== undefined && (
-        <FindBar
-          page={page}
-          asked={finds}
-          onClose={() => {
-            setFinds(undefined)
-            focusPage()
-          }}
-        />
-      )}
+      {phone && finds !== undefined && <FindBar page={page} asked={finds} onClose={closeFind} />}
       <div ref={body} className="flex min-h-0 flex-1 flex-col">
         <Stage
           tabId={tab.id}
@@ -472,6 +476,9 @@ function Shown({
                   }}
                   onEnd={() => setPicking(false)}
                 />
+              )}
+              {!phone && finds !== undefined && (
+                <FindBar page={page} asked={finds} scale={drawn.scale} onClose={closeFind} />
               )}
               <PageMenu
                 page={page}

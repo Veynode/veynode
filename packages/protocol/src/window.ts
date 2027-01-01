@@ -74,7 +74,7 @@ export type WindowShot = { shot: string; app: string } & (
 export type WindowSaid =
   | { page: number; method: string; params: object }
   /** `address`: they want to write one. */
-  | { command: "reload" | "address" }
+  | { command: "reload" | "address" | "find" }
   /** Both keys were pressed, and it is not known yet which window that is. Only the window hears it, and not the page. */
   | { command: "shot-pressed"; shot: string }
   /** A picture is being taken of the window there. It flashes: the page has nothing to do yet. */

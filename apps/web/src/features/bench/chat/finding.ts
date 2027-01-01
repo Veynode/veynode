@@ -45,9 +45,13 @@ export const openFindAt = (sessionId: string, text: string, seq: number, takesKe
 
 export const closeFind = (sessionId: string) => change(sessionId, () => undefined)
 
-/** Closes it where the composer is needed: that is back once this returns, and can be given the focus in the same press. */
+/**
+ * Closes a bar that is in the place of the composer, where that is needed: it is back once this returns, and can be given
+ * the focus in the same press. One that floats over the talk stays.
+ */
 export function backToComposer(sessionId: string) {
-  if (getDefaultStore().get(findingAtom).has(sessionId)) flushSync(() => closeFind(sessionId))
+  if (document.querySelector(`[data-chat="${CSS.escape(sessionId)}"] [data-instead]`))
+    flushSync(() => closeFind(sessionId))
 }
 
 export const finds = ({ view }: Place, session: Session | undefined) =>

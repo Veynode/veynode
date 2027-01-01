@@ -50,3 +50,20 @@ test("a search that ends before it has seen all says so", async () => {
   const root = folder("note-1", "a/note-2", "a/b/note-3");
   expect(await find("note", root, 3)).toEqual({ found: ["note-1", "a/note-2"], more: false, cut: true });
 });
+
+test("a repeated query keeps original spellings and folders, and a different query starts afresh", async () => {
+  const root = folder("Cafe\u0301.txt", "Note10.txt", "Note2.txt", "Notes/item");
+  const expected = { found: ["Notes/", "Note2.txt", "Note10.txt"], more: false };
+  expect(await find("note", root)).toEqual(expected);
+  expect(await find(" NOTE ", root)).toEqual(expected);
+  expect(await find("café", root)).toEqual({ found: ["Cafe\u0301.txt"], more: false });
+  expect(await find("note", root)).toEqual(expected);
+});
+
+test("a later exact match displaces the last prefix match without losing the result limit", async () => {
+  const root = folder(...Array.from({ length: 100 }, (_, i) => `note${i}`), "sub/note");
+  expect(await find("note", root)).toEqual({
+    found: ["sub/note", ...Array.from({ length: 99 }, (_, i) => `note${i}`)],
+    more: true,
+  });
+});

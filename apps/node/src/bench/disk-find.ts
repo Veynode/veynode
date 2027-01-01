@@ -32,7 +32,15 @@ const FOLDER = "/";
  */
 type Listed = { path: string; names: string; plain: string };
 /** `cut`: it ended before all was seen. */
-type Walk = { root: string; listed: Listed[]; isOver: boolean; cut: boolean; ended: Promise<void> };
+type Walk = {
+  root: string;
+  listed: Listed[];
+  isOver: boolean;
+  cut: boolean;
+  ended: Promise<void>;
+  /** Folders are only appended. Keep the best matches so far for the last query. */
+  previous?: { query: string; length: number; found: Found[]; count: number };
+};
 
 /** While the person types, each letter asks again: the disk is read once for all of them, and that is soon forgotten. */
 const KEPT_MS = 10_000;
@@ -96,10 +104,21 @@ function readNames(walk: Walk, most: number): Promise<void> {
 
 type Found = { path: string; folder: boolean; rank: number };
 const { compare } = new Intl.Collator("en", { numeric: true });
-const best = (found: Found[]) =>
-  found
-    .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path))
-    .slice(0, MOST_FOUND);
+const order = (a: Found, b: Found) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path);
+
+/** Insert after ties, as a stable sort of all matches would. */
+function keep(found: Found[], entry: Found): void {
+  if (found.length === MOST_FOUND && order(entry, found[MOST_FOUND - 1]!) >= 0) return;
+  let low = 0;
+  let high = found.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (order(entry, found[middle]!) < 0) high = middle;
+    else low = middle + 1;
+  }
+  found.splice(low, 0, entry);
+  if (found.length > MOST_FOUND) found.pop();
+}
 
 /**
  * What has all of these words in its name, the best first. While the disk is still read it is what was found until now,
@@ -120,30 +139,47 @@ export async function findOnDisk(
   // As it is now: more may come while it is looked through.
   const { isOver, cut, listed } = walk;
   const { length } = listed;
-  let found: Found[] = [];
-  let count = 0;
+  const query = words.join(" ");
+  const previous = walk.previous?.query === query ? walk.previous : undefined;
+  const found = previous?.found.slice() ?? [];
+  let count = previous?.count ?? 0;
   let since = performance.now();
-  for (let at = 0; at < length; at++) {
-    const folder = listed[at]!;
-    if (!words.every((word) => folder.plain.includes(word))) continue;
-    const names = folder.names.split(BETWEEN);
-    for (const [i, own] of folder.plain.split(BETWEEN).entries()) {
-      const isFolder = own.endsWith(FOLDER);
-      const name = isFolder ? own.slice(0, -1) : own;
-      if (!words.every((word) => name.includes(word))) continue;
-      count++;
-      const rank = name === words.join(" ") ? 0 : name.startsWith(words[0]!) ? 1 : 2;
-      const called = isFolder ? names[i]!.slice(0, -1) : names[i]!;
-      found.push({ path: join(folder.path, called), folder: isFolder, rank });
-    }
-    if (found.length > 20 * MOST_FOUND) found = best(found);
+  for (let at = previous?.length ?? 0; at < length; at++) {
     if (performance.now() - since > BUSY_MS) {
       await new Promise((goOn) => setImmediate(goOn));
       since = performance.now();
     }
+    const folder = listed[at]!;
+    if (!words.every((word) => folder.plain.includes(word))) continue;
+    // Normalization can change the length of a name. Advance through both strings without splitting either.
+    let original = 0;
+    let prefix: string | undefined;
+    let checked = 0;
+    for (let start = 0; start < folder.plain.length;) {
+      if (++checked % 512 === 0 && performance.now() - since > BUSY_MS) {
+        await new Promise((goOn) => setImmediate(goOn));
+        since = performance.now();
+      }
+      const next = folder.plain.indexOf(BETWEEN, start);
+      const end = next < 0 ? folder.plain.length : next;
+      const last = next < 0 ? folder.names.length : folder.names.indexOf(BETWEEN, original);
+      const isFolder = folder.plain[end - 1] === FOLDER;
+      const name = folder.plain.slice(start, isFolder ? end - 1 : end);
+      if (words.every((word) => name.includes(word))) {
+        count++;
+        const rank = name === query ? 0 : name.startsWith(words[0]!) ? 1 : 2;
+        const called = folder.names.slice(original, isFolder ? last - 1 : last);
+        // Directory entries are single path components, so the joined prefix is the same for every match.
+        prefix ??= join(folder.path, called).slice(0, -called.length);
+        keep(found, { path: prefix + called, folder: isFolder, rank });
+      }
+      start = end + 1;
+      original = last + 1;
+    }
   }
+  walk.previous = { query, length, found, count };
   return {
-    found: best(found).map(({ path, folder }) => ({ path: plainPath(path), ...(folder && { folder: true as const }) })),
+    found: found.map(({ path, folder }) => ({ path: plainPath(path), ...(folder && { folder: true as const }) })),
     more: count > MOST_FOUND,
     ...(!isOver && { goesOn: true as const }),
     ...(cut && { cut: true as const }),

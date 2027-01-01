@@ -5,17 +5,14 @@ import { blockOf, linesOf, px, textIn, type TextReading, widthOf, WORDS } from "
 
 import { AppCard } from "../apps/AppCard"
 import { InlineAppFrame } from "../apps/InlineApp"
-import type { ChatTakeover } from "../model"
-import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { mentionsIn } from "./mentions"
 import { type Answers, answersOf } from "./option-label"
 import { gridHeight, madeHeight, sentHeight, sizeAt } from "./picture-size"
-import { answeredOf } from "./QuestionCard"
-import { commandOf, isBeingAllowed, noteOf } from "./ToolStep"
+import { commandOf, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
-import { askedIn, askedOf, stepsOf } from "./question-form"
+import { answeredOf, headOf, stepsOf } from "./question-form"
 import {
   cardsOf,
   loosePictures,
@@ -29,7 +26,6 @@ import {
   type ToolItem,
 } from "./timeline"
 import { isAsking, type Row } from "./rows"
-import { givenOf } from "./SecretCard"
 import { cameToNothing, textOf } from "./steps"
 import { TurnEnd } from "./TurnEnd"
 import { videoHeight } from "./video-room"
@@ -38,7 +34,7 @@ import { rowsOfWorkflow } from "./workflow"
 /**
  * How high an agent's rows are, before they are drawn. The rows below are drawn once out of sight, and what is said
  * here is only how others differ from them. Undefined for a row that is drawn to know: a question about a change or
- * a text that is open above it, a secret that is asked for, and what still grows.
+ * a text that is open above it, several questions, a form, a secret, and what still grows.
  */
 
 /** Without the item's own id and place in the log, which do not show. */
@@ -262,99 +258,83 @@ const permission: Sample<(answers: number | undefined, command?: string, note?: 
   },
 }
 
-const CHOICES = [{ value: "sample", label: WORDS, description: WORDS }]
-const field = { name: "sample", label: WORDS, required: false }
 const ASKED: Field[] = [
-  { ...field, type: "choice", choices: CHOICES },
-  { ...field, type: "choices", choices: CHOICES },
-  { ...field, type: "boolean" },
-  { ...field, type: "text" },
+  {
+    name: "sample",
+    label: WORDS,
+    required: false,
+    type: "choice",
+    choices: [{ value: "sample", label: WORDS, description: WORDS }],
+  },
+  { name: "sample own", label: "", required: false, type: "text" },
 ]
+/** The head of a card to fill in: as high as its sticker, or as its words. */
+const headIn = (card: Element) => {
+  const head = find(card, "form-head")
+  const [title, line] = [textIn(head.querySelector("h4")!), textIn(head.querySelector("p")!)]
+  const least = heightOf(head.firstElementChild!)
+  const height = (titled: string, lined: string | undefined) => {
+    const words = sum([title.height(titled), lined ? line.height(lined) : 0])
+    return words && Math.max(least, words)
+  }
+  return { drawn: heightOf(head), height }
+}
 
 const question: Sample<(item: QuestionItem) => number | undefined> = {
-  node: row({ kind: "question", message: WORDS, fields: ASKED.map((one, i) => ({ ...one, name: `sample ${i}` })) }),
+  node: row({ kind: "question", message: `${WORDS}?`, fields: ASKED }),
   read: (el) => {
     const card = find(el, "question")
-    const parts = [...card.children]
-    const gap = px(getComputedStyle(card).rowGap)
-    const around = heightOf(card) - parts.reduce((all, part) => all + heightOf(part), gap * (parts.length - 1))
-    const line = (part: Element) => {
-      const text = textIn(part)
-      const frame = heightOf(part) - text.drawn
-      return (said: string) => sum([frame, text.height(said)])
-    }
-    const chosen = (set: Element) => {
-      const one = find(set, "question-choice")
-      const asked = textIn(find(set, "field-legend"))
-      const [label, description] = [...one.lastElementChild!.children] as [Element, Element]
-      const [name, more] = [textIn(label), textIn(description)]
-      // The line between two rows of the list.
-      const between = 1
-      const frame = heightOf(one) - name.drawn - more.drawn
-      const rest = heightOf(set) - asked.drawn - heightOf(one)
-      return (said: string, choices: typeof CHOICES | { label: string; description?: string | undefined }[]) => {
-        const list = sum([
-          between * Math.max(0, choices.length - 1),
-          ...choices.flatMap((choice) => [
-            frame,
-            name.height(choice.label),
-            choice.description ? more.height(choice.description) : 0,
-          ]),
-        ])
-        return sum([rest, asked.height(said), list])
-      }
-    }
-    const [message, choice, choices, toggle, input, buttons] = parts as [
-      Element,
-      Element,
-      Element,
-      Element,
-      Element,
-      Element,
-    ]
-    const messageHeight = line(message)
-    const byType = { choice: chosen(choice), choices: chosen(choices) }
-    const least = heightOf(find(toggle, "switch"))
-    const toggled = textIn(toggle)
-    const inputHeight = line(input)
-    const end = heightOf(buttons)
-    const fieldHeight = (one: Field, words: string) => {
-      if ("choices" in one) return byType[one.type](words, one.choices)
-      if (one.type !== "boolean") return inputHeight(words)
-      const height = toggled.height(one.label)
-      return height === undefined ? undefined : Math.max(least, height)
-    }
+    const head = headIn(card)
+    const choice = find(card, "question-choice")
+    const [name, more] = [...choice.lastElementChild!.children].map(textIn) as [TextReading, TextReading]
+    // With the line over it, which is its own border.
+    const own = heightOf(find(card, "input"))
+    const around = heightOf(card) - head.drawn - heightOf(choice) - own
+    const frame = heightOf(choice) - name.drawn - more.drawn
     return ({ message, fields }) => {
-      // Steps are drawn to know.
-      if (stepsOf(fields)) return undefined
-      const asked = askedIn(fields)
-      const heights = fields.map((one) => fieldHeight(one, asked(one)))
-      return sum([around, gap * (fields.length + 1), messageHeight(message), ...heights, end])
+      const steps = stepsOf(fields)
+      // Several, and any other form, are drawn to know.
+      if (steps?.length !== 1) return undefined
+      const [asks, ...rest] = steps[0]!
+      if (!asks || !("choices" in asks)) return undefined
+      const { title, line } = headOf(asks, { message, isOnly: true })
+      return sum([
+        around,
+        head.height(title, line),
+        LINE * Math.max(0, asks.choices.length - 1),
+        ...asks.choices.flatMap(({ label, description }) => [
+          frame,
+          name.height(label),
+          description ? more.height(description) : 0,
+        ]),
+        own * rest.length,
+      ])
     }
   },
 }
+/** Between two choices. */
+const LINE = 1
 
-const answered: Sample<(item: Pick<QuestionItem, "fields" | "answer">) => number | undefined> = {
-  node: row({ kind: "question", message: "", fields: [{ ...field, type: "text" }], answer: { sample: WORDS } }),
+const answered: Sample<(item: QuestionItem) => number | undefined> = {
+  node: row({ kind: "question", message: WORDS, fields: ASKED, answer: { sample: "sample" } }),
   read: (el) => {
     const card = find(el, "question")
-    const [asked, said] = [textIn(card.querySelector("dt")!), textIn(card.querySelector("dd")!)]
-    const gap = px(getComputedStyle(card).rowGap)
-    const around = heightOf(card) - asked.drawn - said.drawn
-    return ({ fields, answer }) => {
-      const lines = answeredOf(fields, answer ?? null)
-      if (!lines[0]) return sum([around, asked.height("Question skipped")])
-      const heights = lines.flatMap(({ field, text }) => [asked.height(askedOf(field)), text ? said.height(text) : 0])
-      return sum([around, gap * (lines.length - 1), ...heights])
+    const [title, text] = [textIn(card.querySelector("dt")!), textIn(card.querySelector("dd > span")!)]
+    const gap = px(getComputedStyle(card.querySelector("dl")!).rowGap)
+    const least = heightOf(card.querySelector("dl")!.previousElementSibling!)
+    const around = heightOf(card) - Math.max(least, title.drawn + text.drawn)
+    return (item) => {
+      const all = answeredOf(item)
+      const words = sum([
+        gap * (all.length - 1),
+        ...all.flatMap((one) => [title.height(one.title), text.height(one.text ?? "Skipped")]),
+      ])
+      return words && around + Math.max(least, words)
     }
   },
 }
 
 const help = { reason: "", until: "", place: "Sample", sticker: "monitor", state: "waiting" } as const
-const takeover: Sample<(takeover: Pick<ChatTakeover, "task" | "state">) => number | undefined> = {
-  node: <TakeoverCard takeover={{ ...help, task: WORDS, note: WORDS }} />,
-  read: readTakeover,
-}
 
 const PHASE = { id: 1, title: "Sample" }
 const workflow: Sample<(phases: number) => number> = {
@@ -406,7 +386,9 @@ export const agentSamples = {
   answers,
   question,
   answered,
-  takeover,
+  takeover: heightSample(<TakeoverCard takeover={{ ...help, task: "Sample" }} />),
+  /** A question of Veynode's own, folded. */
+  asked: heightSample(tool([], { title: "Sample", card: { about: "tabs", line: "Sample" } })),
   workflow,
   /** An App's card, in a session that draws them (see `AppsContext`): as high whatever it says. */
   app: heightSample(<AppCard app={SAMPLE_APP} />),
@@ -480,16 +462,19 @@ function heightInside(
     case "takeover":
       // As many lines as the command takes.
       if (item.takeover.terminal?.command !== undefined) return undefined
-      return by.takeover({ task: item.takeover.task, state: item.answer ?? "waiting" })
+      // Until it is answered it may have a picture, if its place has one. There is one at most.
+      if (item.answer === undefined && !item.takeover.terminal && item.takeover.server === undefined) return undefined
+      return by.takeover
+    // As many lines as the place takes that it goes to.
     case "secret":
-      return item.answer === undefined ? undefined : by.answered(givenOf(item))
+      return undefined
     case "tool": {
       if (item.app && apps) return appHeight === undefined ? by.app : by.appFrame + appHeight
       if (item.workflow) return by.workflow(rowsOfWorkflow(item.workflow).length)
       if (item.card) {
+        const { card } = item
         // As many lines as what is unfolded, or runs, takes.
-        if (item.card.open || item.card.command !== undefined) return undefined
-        return by.takeover({ task: item.title, state: isAsking(item) || isBeingAllowed(item) ? "waiting" : "done" })
+        return card.open || card.command !== undefined ? undefined : by.asked
       }
       const { ask, toolKind } = item
       if (nested.some(isAsking)) return undefined

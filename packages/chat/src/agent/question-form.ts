@@ -22,7 +22,7 @@ export function contentOf(fields: Field[], values: Values): Values | undefined {
 }
 
 /** The words that ask for it: a choice has a whole question, the others a name. */
-export const askedOf = (field: Field) => ("choices" in field ? (field.description ?? field.label) : field.label)
+const askedOf = (field: Field) => ("choices" in field ? (field.description ?? field.label) : field.label)
 
 /** As many letters as an empty field shows on a phone. */
 const FITS = 34
@@ -40,8 +40,8 @@ export function askedIn(fields: Field[]): (field: Field) => string {
 }
 
 /**
- * Several questions are shown one at a time, each a choice with the field for one's own words after it, which is named
- * for it. Undefined for one question, and for any other form: all of it is shown at once.
+ * Questions are shown one at a time, each a choice with the field for one's own words after it, which is named for it.
+ * Undefined for any other form: all of it is shown at once.
  */
 export function stepsOf(fields: Field[]): Field[][] | undefined {
   const steps: Field[][] = []
@@ -51,7 +51,7 @@ export function stepsOf(fields: Field[]): Field[][] | undefined {
     else if (field.type === "text" && asks && field.name.startsWith(asks.name)) steps.at(-1)!.push(field)
     else return undefined
   }
-  return steps.length > 1 ? steps : undefined
+  return steps[0] && steps
 }
 
 /** Whether something of a step is filled in. */
@@ -64,4 +64,43 @@ export const isFilled = (step: Field[], values: Values): boolean =>
  */
 export function namedOf({ label, description = label }: Field): { name: string; words: string } {
   return description.length < label.length ? { name: description, words: label } : { name: label, words: description }
+}
+
+/** What Codex and Claude say over questions that say all there is by themselves. */
+const SAYS_NOTHING = /^(Codex needs your input to continue|Please answer the following questions)\.$/
+
+/** A question's own words as the title, and under it what else there is to know: the agent's message, or its name. */
+export function headOf(asks: Field, { message, isOnly }: { message: string; isOnly: boolean }) {
+  const { name, words } = namedOf(asks)
+  const isSaid = !SAYS_NOTHING.test(message)
+  // Claude has the words of a single question in the message, and only its name here.
+  const [title, line] =
+    isOnly && isSaid && asks.description === undefined ? [message, name] : [words, isSaid ? message : name]
+  return { title, line: line === title ? undefined : line }
+}
+
+type Asked = { message: string; fields: Field[]; answer?: Values | null | undefined }
+
+/** What is left of it: each question with its answer. Without a text for one that was skipped. */
+export function answeredOf({ message, fields, answer }: Asked): { title: string; text?: string }[] {
+  const steps = stepsOf(fields)
+  const asked = steps
+    ? steps.map((step) => ({ title: headOf(step[0]!, { message, isOnly: steps.length === 1 }).title, step }))
+    : fields.map((field) => ({ title: askedOf(field), step: [field] }))
+  const answered = asked.flatMap(({ title, step }) => {
+    const said = step.flatMap((field) => {
+      const value = answer?.[field.name]
+      return value === undefined ? [] : [wordsOf(field, value)]
+    })
+    return said[0] === undefined ? [] : [{ title, text: said.filter(Boolean).join(", ") || "Left empty" }]
+  })
+  if (answered[0]) return answered
+  const isSaid = !SAYS_NOTHING.test(message)
+  return [{ title: asked.length === 1 ? asked[0]!.title : isSaid ? message : `${asked.length} questions` }]
+}
+
+function wordsOf(field: Field, value: Value): string {
+  const label = (v: string) => ("choices" in field && field.choices.find((c) => c.value === v)?.label) || v
+  if (typeof value === "boolean") return value ? "Yes" : "No"
+  return Array.isArray(value) ? value.map(label).join(", ") : label(String(value))
 }

@@ -711,7 +711,7 @@ export const JA_PAGES: LocalizedPages = {
       heading: "Veynode での設定",
       steps: [
         "Claude Code か Codex が入っている PC に Veynode を入れ、チャットを始めます。",
-        "制限に達すると、リセット時刻の入ったカードがチャットに出ます。「Continue at …」のスイッチをオンにします（最初はオフです）。",
+        "制限に達すると、リセット時刻の入ったカードがチャットに出ます。カードのスイッチをオンにします（最初はオフです）。",
         "別の指示を送りたいときは、文章を書いてから + メニューの Send later → When the limit resets を選びます。",
         "画面は閉じてかまいません。Veynode が裏で待ち、時間になったら送ります。",
       ],

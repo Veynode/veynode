@@ -125,7 +125,7 @@ export type SessionRecord = AgentRecord & {
   told?: Told | undefined;
   /** The last moves that brought it here. */
   arrivals?: string[];
-  /** Where the secrets are that the person gave for a file. Only where: the rest of what is known of them is nowhere. */
+  /** Where the secrets are that the person gave for a file, which an older Veynode offered. Only where. */
   secrets?: { path: string; name: string }[];
   /** A stop requested before a restart. Older nodes also marked turns they replayed. */
   cut?: "went on" | "stopped" | undefined;

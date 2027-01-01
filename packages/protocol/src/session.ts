@@ -243,11 +243,17 @@ export type SecretAsk = {
 export type SecretPlace =
   /** A terminal where something waits for it. `asks`: the last lines there. */
   | { kind: "terminal"; tabId: string; title: string; asks: string }
-  /** What this command asks for, which starts in a new terminal once the person has given it. */
-  | { kind: "command"; command: string }
+  /**
+   * What this command needs, which starts in a new terminal once the person has given it. `variable`: it has it in this
+   * one of its environment. Else it asks for it.
+   */
+  | { kind: "command"; command: string; variable?: string | undefined }
   /** A field on the screen of the session's computer, which hides what is in it. */
   | { kind: "field"; app: string; window: string; field: string }
-  /** A line of a file of settings, such as `.env`. `path`: from the session's folder. The agent can read that file. */
+  /**
+   * A line of a file of settings, such as `.env`. `path`: from the session's folder. The agent can read that file,
+   * so a node asks for none since 165: an older one does, and a log may have it.
+   */
   | { kind: "file"; path: string; name: string };
 
 /** A session the agent has from elsewhere, such as its own program in a terminal. */

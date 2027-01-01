@@ -33,7 +33,7 @@ import { ScrollToEnd } from "./ScrollToEnd"
 import { useAppInHand } from "./use-app-in-hand"
 import { useLine } from "./use-line"
 
-const QUESTION_FIELD = 'form[data-slot="question"] :is(input, textarea)'
+const QUESTION_FIELD = 'form:is([data-slot="question"], [data-slot="takeover"]) :is(input, textarea)'
 
 /** What every row says of itself, whoever talks. */
 export type ListRow = {

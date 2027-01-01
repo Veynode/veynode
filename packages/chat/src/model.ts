@@ -62,8 +62,10 @@ export type ChatTakeover = {
   /** What the person should do, and when that is enough. */
   task: string
   until: string
-  /** Where they do it ("Mac mini", "This computer"), and its sticker. */
-  place: string
+  /** The computer they do it on ("Mac mini"), unless it is the one before them. */
+  place?: string | undefined
+  /** What it is on there ("appstoreconnect.apple.com", "Terminal · zsh"). */
+  site?: string | undefined
   sticker: StickerKind
   /** They only have to run this. */
   command?: string | undefined

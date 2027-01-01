@@ -23,7 +23,8 @@ const by: Parameters<typeof agentRowHeight>[2] = {
   answers: ({ shown }) => 1000 * shown.length,
   question: (item) => 300 + item.message.length,
   answered: () => 400,
-  takeover: () => 450,
+  takeover: 450,
+  asked: 700,
   workflow: (phases) => 600 + phases,
   app: 500,
   appFrame: 40,
@@ -129,12 +130,6 @@ const ask = { options: [{ name: "Yes" }, { name: "No" }] }
 test("a question", () => {
   expect(heightOf({ kind: "question", message: "ab" })).toBe(302)
   expect(heightOf({ kind: "question", message: "ab", answer: null })).toBe(400)
-})
-
-test("a secret that is asked for is drawn, and one that was given is as high as an answer", () => {
-  const secret = { what: "Key", reason: "", place: { kind: "file", path: ".env", name: "KEY" } }
-  expect(heightOf({ kind: "secret", secret })).toBeUndefined()
-  expect(heightOf({ kind: "secret", secret, answer: "done" })).toBe(400)
 })
 
 test("a step that asks has its card under it", () => {

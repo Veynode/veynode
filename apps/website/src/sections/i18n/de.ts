@@ -572,7 +572,7 @@ export const DE_PAGES: LocalizedPages = {
       heading: "So geht es mit Veynode",
       steps: [
         "Installiere Veynode auf dem Rechner mit Claude Code oder Codex und starte einen Chat.",
-        "Ist das Limit erreicht, zeigt eine Karte im Chat, wann es zurückgesetzt wird. Schalte dort „Continue at …“ ein; anfangs ist es aus.",
+        "Ist das Limit erreicht, zeigt eine Karte im Chat, wann es zurückgesetzt wird. Lege dort den Schalter um; anfangs ist er aus.",
         "Willst du etwas anderes schicken, schreib es und wähle im Menü + Send later → When the limit resets.",
         "Die Seite kannst du schließen. Veynode wartet im Hintergrund und schickt es zur richtigen Zeit.",
       ],

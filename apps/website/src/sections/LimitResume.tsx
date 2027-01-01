@@ -170,8 +170,8 @@ export function LimitResume() {
               <a href="/install">Install Veynode</a> on the computer with Claude Code or Codex, and start a chat there.
             </li>
             <li>
-              When the agent reaches a limit, a card in the chat says when it resets. Switch on <b>Continue at</b> with
-              that time. It is off until you do.
+              When the agent reaches a limit, a card in the chat says when it resets. Turn on the switch on that card.
+              It is off until you do.
             </li>
             <li>
               To say something else than to go on, write it, and choose <b>Send later</b> and{" "}

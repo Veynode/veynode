@@ -88,7 +88,7 @@ export async function pictureOfScreen(hands: string[], most: number): Promise<De
   const failed = "No picture could be taken of the screen";
   if (process.platform === "darwin") {
     const { screen_recording } = (await ask(hands, ["permissions"], failed)) as Permissions;
-    if (screen_recording?.state !== "granted") throw new Error(failed);
+    if (screen_recording?.state !== "granted") throw new Error("Veynode may not record this screen");
   }
   return take(hands, "--screen=0", most, failed);
 }

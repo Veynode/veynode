@@ -1,11 +1,13 @@
-import type { Setup } from "@veynode/protocol"
+import type { Setup, SetupStep } from "@veynode/protocol"
 import { Button, type StickerColor, type StickerKind } from "@veynode/ui"
+import { CheckIcon } from "lucide-react"
 import { createContext, use, useState } from "react"
 
-import { spent } from "../parts/Elapsed"
+import { CardLine } from "../parts/CardLine"
+import { MoreWays } from "../parts/MoreWays"
 import { StateMark } from "../parts/StateMark"
-import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
-import { bytesInWords, setupInWords, type SetupWay } from "./setup-words"
+import { TalkCard } from "../parts/TalkCard"
+import { setupInWords, type SetupWay } from "./setup-words"
 
 /** Where the project of a chat comes to, and what can be done about it. */
 export type SetsUp = {
@@ -20,81 +22,87 @@ export const SetsUpContext = createContext<SetsUp>({ computer: "this computer", 
 
 const MARKS = { next: "waiting", going: "running", done: "done", failed: "failed", skipped: "waiting" } as const
 
-/** How the project of a chat comes to its computer: each step, and what the person can do when one fails. */
-export function SetupCard({ setup, agent }: { setup: Setup; agent: string }) {
+/**
+ * How the project of a chat comes to its computer, and what the talk keeps of it. It is as high from the beginning to the
+ * end: the steps are a bar of parts in its last line, and in words behind the three dots.
+ */
+export function SetupCard({ setup, agent = "the agent" }: { setup: Setup; agent?: string | undefined }) {
   const { computer, sticker, color, onDo } = use(SetsUpContext)
   const [asking, setAsking] = useState(false)
-  const { title, detail, about, failed, steps, ways } = setupInWords(setup, computer, agent)
-  const { arrived, bytes } = setup
+  const { title, detail, about, failed, steps, way, more, error, note } = setupInWords(setup, computer, agent)
+  const { is, arrived, bytes } = setup
+  const waits = asking || !onDo
+  const choose = (to: SetupWay) => {
+    setAsking(true)
+    void onDo?.(to).finally(() => setAsking(false))
+  }
+  /** How much of a step is done. Undefined: that is not known. */
+  const partOf = (kind: SetupStep) =>
+    kind === "project" && arrived !== undefined && bytes ? Math.min(arrived / bytes, 1) : undefined
   return (
     <TalkCard
+      oneLine
       sticker={about === "project" ? "folder" : sticker}
       color={about === "project" ? undefined : color}
       failed={failed}
       title={title}
       detail={detail}
     >
-      {steps && (
-        <ul data-slot="setup-steps">
-          {steps.map(({ kind, is, name, says, end }) => (
-            <li key={kind} data-is={is}>
-              <StateMark state={MARKS[is]} />
-              <div>
-                {name}
-                {kind === "project" && is !== "done" && arrived !== undefined && bytes !== undefined && bytes > 0 && (
-                  <progress aria-label={name} max={bytes} value={Math.min(arrived, bytes)} />
-                )}
-                {says && <small>{says}</small>}
-              </div>
-              {end && <span>{end}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      <TalkCardFoot>
-        {ways.map(({ to, name, isMain }) => (
-          <Button
-            key={to}
-            data-wide=""
-            data-way-on={isMain ? "" : undefined}
-            variant="ghost"
-            size="lg"
-            disabled={asking || !onDo}
-            onClick={() => {
-              setAsking(true)
-              void onDo?.(to).finally(() => setAsking(false))
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </TalkCardFoot>
+      <CardLine
+        ways={
+          <>
+            <MoreWays
+              title={title}
+              name="Details"
+              why={
+                <>
+                  <ul data-slot="setup-steps">
+                    {steps.map(({ kind, is, name, end }) => (
+                      <li key={kind} data-is={is}>
+                        <StateMark state={MARKS[is]} />
+                        <span>{name}</span>
+                        {end && <span>{end}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  {error && <pre data-slot="setup-error">{error}</pre>}
+                  {note && <p>{note}</p>}
+                </>
+              }
+              ways={more.map(({ to, name }) => ({ name, disabled: waits, onChoose: () => choose(to) }))}
+              button={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+            />
+            {way && (
+              <Button
+                size="sm"
+                variant={way.isMain ? "default" : "outline"}
+                disabled={waits}
+                onClick={() => choose(way.to)}
+              >
+                {way.name}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {is === "done" ? (
+          <>
+            <CheckIcon aria-hidden className="size-3.5 flex-none" />
+            Done
+          </>
+        ) : (
+          <div data-slot="setup-parts" aria-hidden>
+            {steps.map(({ kind, is }) => {
+              const part = is === "going" ? partOf(kind) : undefined
+              return (
+                <i key={kind} data-is={is} data-unknown={is === "going" && part === undefined ? "" : undefined}>
+                  <b style={part === undefined ? undefined : { transform: `scaleX(${part})` }} />
+                </i>
+              )
+            })}
+          </div>
+        )}
+      </CardLine>
     </TalkCard>
-  )
-}
-
-/** What the talk keeps of it. */
-export function SetupDone({ setup }: { setup: Setup }) {
-  const { project, from, to, bytes, startedAt, endedAt, left, steps } = setup
-  const { computer } = use(SetsUpContext)
-  const skipped = steps.some(({ kind, is }) => kind === "install" && is === "skipped") && "without dependencies"
-  const facts = [
-    `From ${from}`,
-    bytes !== undefined && bytesInWords(bytes),
-    endedAt !== undefined && spent(Math.max(1, Math.round((endedAt - startedAt) / 1000))),
-    skipped,
-  ]
-  return (
-    <TalkCard
-      sticker="folder"
-      failed={false}
-      title={`${project} is ready on ${to ?? computer}`}
-      detail={
-        <>
-          {facts.filter(Boolean).join(" · ")}
-          {left && left.length > 0 && <span className="block">Did not come along: {left.join(", ")}</span>}
-        </>
-      }
-    />
   )
 }

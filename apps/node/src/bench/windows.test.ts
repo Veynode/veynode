@@ -61,7 +61,7 @@ test.skipIf(process.platform !== "darwin")(
       );
     try {
       allow("denied");
-      await expect(pictureOfScreen([hands], 800)).rejects.toThrow("No picture could be taken");
+      await expect(pictureOfScreen([hands], 800)).rejects.toThrow("may not record this screen");
       expect(existsSync(join(home, "taken"))).toBe(false);
       allow("granted");
       expect((await pictureOfScreen([hands], 800)).data.length).toBeGreaterThan(20);

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { fieldsOf } from "./question-fields"
-import { askedIn, contentOf, defaultsOf, hintOf, namedOf, stepsOf } from "./question-form"
+import { type Field, fieldsOf } from "./question-fields"
+import { answeredOf, askedIn, contentOf, defaultsOf, headOf, hintOf, namedOf, stepsOf } from "./question-form"
 
 test("what is sent is what the form shows: defaults, a switch that is off, and what was emptied", () => {
   const fields = fieldsOf({
@@ -41,7 +41,7 @@ test("what an empty field has no room for on a phone stands over it, so that non
   expect([askedIn(short)(short[0]!), hintOf(short[0]!)]).toEqual(["Other", "A name"])
 })
 
-test("several questions are steps, each with the field for one's own words; another form is not", () => {
+test("questions are steps, each with the field for one's own words; another form is not", () => {
   const choice = (title: string, description: string) => ({ type: "string" as const, title, description, enum: ["a"] })
   const own = { type: "string" as const, title: "Other" }
   const fields = fieldsOf({
@@ -60,6 +60,38 @@ test("several questions are steps, each with the field for one's own words; anot
     { name: "Store", words: "Which database?" },
     { name: "Port", words: "Which port should it use?" },
   ])
-  expect(stepsOf(fields.slice(0, 2))).toBeUndefined()
+  expect(stepsOf(fields.slice(0, 2))).toHaveLength(1)
   expect(stepsOf([...fields, ...fieldsOf({ type: "object", properties: { name: own } })])).toBeUndefined()
+})
+
+test("the title is the question, wherever the agent has it, and what an agent always says is left out", () => {
+  const [claude, codex] = fieldsOf({
+    type: "object",
+    properties: {
+      question_0: { type: "string", title: "Store", enum: ["a"] },
+      second: { type: "string", title: "Which port should it use?", description: "Port", enum: ["a"] },
+    },
+  }) as [Field, Field]
+  expect(headOf(claude, { message: "Which database?", isOnly: true })).toEqual({
+    title: "Which database?",
+    line: "Store",
+  })
+  const message = "Codex needs your input to continue."
+  expect(headOf(codex, { message, isOnly: true })).toEqual({ title: "Which port should it use?", line: "Port" })
+  expect(headOf(codex, { message: "For the server", isOnly: true }).line).toBe("For the server")
+})
+
+test("an answer stands under its question with one's own words, and a skipped one has none", () => {
+  const fields = fieldsOf({
+    type: "object",
+    properties: {
+      q: { type: "string", title: "Store", oneOf: [{ const: "a", title: "SQLite" }] },
+      q_custom: { type: "string", title: "Other" },
+    },
+  })
+  const message = "Which database?"
+  expect(answeredOf({ message, fields, answer: { q: "a", q_custom: "in memory" } })).toEqual([
+    { title: message, text: "SQLite, in memory" },
+  ])
+  expect(answeredOf({ message, fields, answer: null })).toEqual([{ title: message }])
 })

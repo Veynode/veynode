@@ -55,9 +55,9 @@ export function AppCard({ app, shown = false, onOpen }: AppCardProps) {
       aria-label={`Open ${app.title}`}
       onClick={onOpen}
     >
-      {use(AppIconContext)(app.server, 32)}
+      {use(AppIconContext)(app.server, 40)}
       <span className="flex min-w-0 flex-1 flex-col text-sm">
-        <span className="truncate font-medium">{app.title}</span>
+        <span className="truncate font-semibold">{app.title}</span>
         <span className="truncate text-muted-foreground">
           {shown ? "Open beside the chat" : app.result === null ? `${from} · No result` : from}
         </span>

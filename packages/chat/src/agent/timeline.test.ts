@@ -426,7 +426,7 @@ test("a step that runs again in its old place stops at the new turn's end", () =
   const summary = update({ sessionUpdate: "compaction_update", compactionId: "c", status: "in_progress" })
   const events = log(prompt, summary, call, end, prompt, summary, call, end)
   const whole = extend(emptyTimeline, events)
-  expect(whole.items).toMatchObject([{}, { summary: undefined }, { status: "stopped" }, {}])
+  expect(whole.items).toMatchObject([{}, { summary: "failed" }, { status: "stopped" }, {}])
   expect(extend(extend(emptyTimeline, events.slice(0, 4)), events.slice(4))).toEqual(whole)
 })
 
@@ -445,7 +445,7 @@ test("a summary of the context keeps its numbers, and does not run on after its 
   expect(read(prompt, begun, begun).items[1]).toMatchObject({ summary: "running", startedAt: 2000 })
   const { items } = read(prompt, begun, done, summing("completed"))
   expect(items).toMatchObject([{}, { summary: "done", detail: "369K → 18K" }])
-  expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: undefined })
+  expect(read(prompt, begun, end).items[1]).toMatchObject({ summary: "failed" })
   const _meta = { jetbrains: { air: { contextCompaction: { version: 1 } } } }
   const codex = update({ sessionUpdate: "tool_call", toolCallId: "t", title: "Compact conversation", _meta })
   // As the node sends it once it is over.

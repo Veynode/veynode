@@ -77,7 +77,7 @@ import { nextTitle } from "../bench/terminals";
 import { CommandTools, tabOfCommand } from "../mcp/command-tool";
 import { RemoteTools } from "../mcp/remote-tools";
 import type { Screens } from "../mcp/screens";
-import type { SecretTarget } from "../mcp/secret";
+import { type GivenSecrets, PUT_MS, type SecretTarget } from "../mcp/secret";
 import { signInTo, veynodeServer } from "../mcp/veynode";
 import type { Suggesting } from "../mcp/suggest-tool";
 import {
@@ -240,8 +240,6 @@ const MOST_ARRIVALS = 20;
 const KEEP_TAKEN_MS = 10 * 60_000;
 /** How long an agent has to stop its turn when told to. */
 const CANCEL_MS = 10_000;
-/** How long a command has to ask for the secret it was started for. */
-const PUT_MS = 30_000;
 const TITLE_LENGTH = 80;
 /** Not in ACP, but what the adapters agreed on. It answers how that went: `injected` when the turn has the prompt. */
 const STEER = "_session/steering";
@@ -399,6 +397,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   #movesAfter: Setup | undefined;
   /** By its name, what takes back the question about a server the agent wants. */
   readonly #offered = new Map<string, AbortController>();
+  readonly #givenSecrets: GivenSecrets = new Map();
   #cancelled = false;
   /** The person has chosen another mode than that in which nobody is asked, and the agent has not answered yet. */
   #endsBypass = false;
@@ -2137,7 +2136,7 @@ export class AgentSession extends BaseSession implements Correspondent {
   }
 
   protected override log(entry: SessionEntry): void {
-    // An agent may have come across a secret all the same, such as in the file it is in.
+    // An agent may have come across a secret all the same, such as in what a command printed.
     this.#pieces.add(entry);
   }
 
@@ -2665,7 +2664,7 @@ export class AgentSession extends BaseSession implements Correspondent {
         ...(!this.#parent && {
           handOver: (takeover: Takeover, sees?: Sees) => this.#handOver(takeover, sees),
           askSecret: {
-            folder: this.session.cwd,
+            given: this.#givenSecrets,
             field: this.#screens.fieldFor(this.#computerUser()),
             show: (secret: Omit<SecretAsk, "place">, target: SecretTarget) => this.#askSecret(secret, target),
           },
@@ -3185,7 +3184,6 @@ export class AgentSession extends BaseSession implements Correspondent {
       hidden.add(given);
       try {
         went = await target.put(given, AbortSignal.any([stopped.signal, AbortSignal.timeout(PUT_MS)]));
-        if (target.place.kind === "file") this.#keepPlace(target.place);
       } catch (error) {
         went = hidden.clean((error as Error).message);
         // The one before may have it.
@@ -3209,12 +3207,6 @@ export class AgentSession extends BaseSession implements Correspondent {
       ...{ isOn, chat: this.session.id, apps: this.#storeApps, suggested: this.#suggested },
       servers: () => this.servers.list(),
     };
-  }
-
-  #keepPlace({ path, name }: { path: string; name: string }): void {
-    const others = (this.record.secrets ?? []).filter((one) => one.path !== path || one.name !== name);
-    this.record.secrets = [...others, { path, name }];
-    this.save();
   }
 
   /**
@@ -3688,11 +3680,12 @@ function handedBack({ task }: Takeover, answer: Given): PromptContent[] {
       ),
     ];
   if (answer.kind !== "handed_back")
-    return [withAgentsWords(`Skip this: ${task}\n\nGo on without it, or find another way`)];
+    return [withAgentsWords(`Skip this: ${task}\n\nGo on without it, or find another way, and say which`)];
   if ("ended" in answer) return [withAgentsWords(`The command has ended: ${task}\n\nLook in the terminal how it went`)];
   const note = answer.note?.trim();
   const went = `${answer.done ? "Done" : "I could not do it"}: ${task}`;
-  return note ? [withAgentsWords(`${went}\n`), { type: "text", text: note }] : [withAgentsWords(went)];
+  if (note) return [withAgentsWords(`${went}\n`), { type: "text", text: note }];
+  return [withAgentsWords(answer.done ? went : `${went}\n\nLook at what is in the way, and say what we can do`)];
 }
 
 /** What the person says of a secret they were asked for, without it. */

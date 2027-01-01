@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 
 import type { ChatTakeover, TakeoverState } from "../model"
 import { AskHead } from "./AskHead"
-import { useKept } from "./kept"
+import { type MoreWay, MoreWays } from "./MoreWays"
 
 /**
  * What the person does with a request for help. `done`: they did it on the screen before them. Elsewhere they give it
@@ -16,8 +16,8 @@ export type TakeoverCardProps = {
   takeover: ChatTakeover
   /** In the place of its sticker. */
   icon?: ReactNode
-  /** What it is kept as, where one row can have several. */
-  name?: string | undefined
+  /** What the place shows now, or why that is not known. It fills its frame, and a press on it leads there too. */
+  picture?: ReactNode
   /** It can be put off. */
   postpones?: boolean | undefined
   /** It can be refused, and not only skipped. */
@@ -27,10 +27,9 @@ export type TakeoverCardProps = {
   onAction?: ((action: TakeoverAction) => void) | undefined
 }
 
-/** While it waits, the place alone says enough. */
 const labels: Record<Exclude<TakeoverState, "waiting">, string> = {
   later: "Postponed",
-  active: "You are in control",
+  active: "You are on it",
   running: "Running",
   checking: "Checking",
   done: "Done",
@@ -47,55 +46,134 @@ function StateSign({ state }: { state: TakeoverState }) {
   if (state === "waiting") return <span data-state-dot="waiting" className="flex-none" />
   if (state === "later") return <span data-state-dot="idle" className="flex-none" />
   if (state === "active") return <span data-state-dot="done" className="flex-none" />
-  if (state === "checking" || state === "running") return <Spinner className="size-3 flex-none" />
+  if (state === "checking" || state === "running") return <Spinner className="mx-px size-3 flex-none" />
   if (state === "done") return <CheckIcon aria-hidden className="size-3.5 flex-none" />
   return state === "ended" ? null : <XIcon aria-hidden className="size-3.5 flex-none" />
 }
 
 /**
- * The agent is stuck on something only the person can do (a login, a code, a system prompt). It says what to do and on
- * which computer, and on a click why and when that is enough. The person does it, skips it or refuses it. The buttons
- * stay where they are while they are at it. Controlled: the state lives in the model.
+ * The agent is stuck on something only the person can do (a login, a code, a system prompt). It says what to do, on
+ * what, and whose turn it is on which computer, with the way there beside that. While they are at it they can say here
+ * too that it is done, and not only where they work. Its `picture` goes with the answer. Why, when that is enough, and
+ * how else to answer it are behind the three dots, with the whole of a long title. So it is as high in every state, but
+ * for the picture. Controlled: the state lives in the model.
  */
 export function TakeoverCard({
   takeover,
   icon,
-  name = "",
+  picture,
   postpones = true,
   refuses = true,
   away = true,
   onAction,
 }: TakeoverCardProps) {
-  const { state, command, place, action } = takeover
+  const { task, state, command, place, site, action, reason, until, waited, note } = takeover
   const isAtIt = state === "active" || state === "running"
-  const open = state === "waiting" || state === "later" || isAtIt
-  const [told, setTold] = useKept(`${name} takeover`, false)
+  const isOpen = state === "waiting" || state === "later" || isAtIt
   const there = PLACES[takeover.sticker] ?? "screen"
+  const isPictured = isOpen && picture !== undefined
   const act = (action: TakeoverAction) => () => onAction?.(action)
+  const more: MoreWay[] = []
+  // What runs already is ended where it runs.
+  if (isOpen && state !== "running") {
+    // Such as a sign-in they agreed to on their phone. What has a button of its own is not done elsewhere.
+    if (!isAtIt && away && command === undefined && action === undefined)
+      more.push({ name: "Done", detail: "You did it without going there", onChoose: act("done") })
+    if (state === "waiting" && postpones) more.push({ name: "Later", onChoose: act("later") })
+    more.push({ name: "Skip", detail: "The agent goes on without it", onChoose: act("skip") })
+    if (refuses)
+      more.push({
+        name: "Decline",
+        detail: "The agent drops it and tries no other way",
+        onChoose: act("decline"),
+      })
+  }
+  const where = [site, place].filter(Boolean).join(" · ")
+  // What is ended where it runs, or seen by the node itself, needs no word of theirs.
+  const canSayDone = state === "active" && command === undefined && action === undefined
+  const why = [
+    reason,
+    until && `Done when: ${until}`,
+    where && `Where: ${where}`,
+    state === "waiting" && waited,
+    note && `You said: ${note}`,
+  ].filter((words) => typeof words === "string" && words !== "")
   return (
-    <section data-slot="takeover" data-state={state} aria-label={takeover.task}>
+    <section data-slot="takeover" data-state={state} data-pictured={isPictured || undefined} aria-label={task}>
+      {isPictured && (
+        // The button under it does the same and has a name, so the keyboard and a screen reader meet only that.
+        <button
+          type="button"
+          data-slot="takeover-picture"
+          aria-hidden
+          tabIndex={-1}
+          // A press would give it the focus all the same.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={act("take")}
+        >
+          {picture}
+        </button>
+      )}
       <AskHead
-        icon={icon ?? <Sticker kind={takeover.sticker} size={40} />}
-        title={takeover.task}
+        icon={isPictured ? null : (icon ?? <Sticker kind={takeover.sticker} size={40} />)}
+        title={task}
+        line={site ?? reason}
+        first="title"
         state={
           <>
             <StateSign state={state} />
-            <span className="truncate">{state === "waiting" ? place : `${labels[state]} · ${place}`}</span>
+            <span className="truncate">
+              {state === "waiting" ? (place ? `Your turn on ${place}` : "Your turn") : labels[state]}
+            </span>
           </>
         }
-        open={told}
-        onOpenChange={setTold}
+        ways={
+          <>
+            <MoreWays
+              title={task}
+              why={why.length > 0 && why.map((words, i) => <p key={i}>{words}</p>)}
+              ways={more}
+              button={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />}
+            />
+            {isAtIt ? (
+              <>
+                <Button size="sm" variant="outline" aria-label={`Back to the ${there}`} onClick={act("take")}>
+                  Back
+                </Button>
+                {canSayDone && (
+                  <Button size="sm" onClick={act("done")}>
+                    Done
+                  </Button>
+                )}
+              </>
+            ) : (
+              isOpen &&
+              (command !== undefined ? (
+                <Button size="sm" onClick={act("run")}>
+                  Run
+                </Button>
+              ) : action !== undefined ? (
+                <Button size="sm" onClick={act("take")}>
+                  {action}
+                </Button>
+              ) : away ? (
+                <Button size="sm" aria-label={`Open the ${there}`} onClick={act("take")}>
+                  Open
+                </Button>
+              ) : (
+                <Button size="sm" onClick={act("done")}>
+                  Done
+                </Button>
+              ))
+            )}
+          </>
+        }
       >
-        {takeover.reason && <p>{takeover.reason}</p>}
-        {takeover.until && <p>Done when: {takeover.until}</p>}
-        {state === "waiting" && takeover.waited && <p>{takeover.waited}</p>}
-      </AskHead>
-      {command !== undefined && (
-        <div data-slot="takeover-command">
-          <code aria-label="Command">
-            <CommandWords command={command} />
-          </code>
-          {(state === "waiting" || state === "later") && (
+        {command !== undefined && (
+          <div data-slot="takeover-command">
+            <code aria-label="Command">
+              <CommandWords command={command} />
+            </code>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -105,54 +183,9 @@ export function TakeoverCard({
             >
               <SquareTerminalIcon />
             </Button>
-          )}
-        </div>
-      )}
-      {takeover.note && <p className="text-sm text-muted-foreground">You said: {takeover.note}</p>}
-      {open && (
-        <div data-slot="takeover-ways">
-          {/* What runs already is ended where it runs. */}
-          {state !== "running" && (
-            <>
-              {refuses && (
-                <Button
-                  variant="ghost"
-                  className="text-muted-foreground"
-                  title="It is not to be done, and not in another way either"
-                  onClick={act("decline")}
-                >
-                  Decline
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                className="text-muted-foreground"
-                title="The agent goes on without it, or finds another way"
-                onClick={act("skip")}
-              >
-                Skip
-              </Button>
-              {state === "waiting" && postpones && (
-                <Button variant="ghost" className="text-muted-foreground" onClick={act("later")}>
-                  Later
-                </Button>
-              )}
-            </>
-          )}
-          {isAtIt ? (
-            <Button data-takeover-return variant="outline" className="ml-auto" onClick={act("take")}>
-              Back to the {there}
-            </Button>
-          ) : (
-            <Button
-              className="ml-auto"
-              onClick={act(command !== undefined ? "run" : away || action !== undefined ? "take" : "done")}
-            >
-              {command !== undefined ? "Run" : action !== undefined ? action : away ? `Open the ${there}` : "Done"}
-            </Button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </AskHead>
     </section>
   )
 }

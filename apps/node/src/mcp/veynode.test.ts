@@ -45,6 +45,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
       enter: () => Promise.resolve(),
       enterInto: () => Promise.resolve("t2"),
       mustTakeSecrets: () => Promise.resolve(),
+      dropIdle: () => Promise.resolve(),
     },
     servers: {
       mustHaveOwn: () => {
@@ -81,7 +82,7 @@ function setup({ onlyReads = false, isWhole = false, output = undefined as strin
     readChat: (id) => Promise.resolve(id),
     hidden,
     ...(!onlyReads && {
-      askSecret: { folder: "/", show: (_: object, { place }: { place: SecretPlace }) => places.push(place) },
+      askSecret: { given: new Map(), show: (_: object, { place }: { place: SecretPlace }) => places.push(place) },
       handOver: (takeover: Takeover) => handed.push(takeover),
       offerServer: (name: string, config: McpServerConfig) => offered.push([name, config]),
     }),
@@ -199,16 +200,18 @@ test("a secret has one place, which the person can read, and a terminal has to w
     { tab: "t3" },
     { tab: "gone" },
     { ref: "@s1:e1" },
-    { file: ".env" },
-    { file: ".env", variable: "A=1\nB" },
+    { tab: "t1", variable: "KEY" },
+    { command: "bun test", variable: "A=1\nB" },
   ])
     expect(await ask(where)).toMatchObject({ isError: true });
   expect(places).toEqual([]);
   await ask({ tab: "t1" });
   await ask({ command: "sudo ls" });
+  await ask({ command: "bun test", variable: "KEY" });
   expect(places).toEqual([
     { kind: "terminal", tabId: "t1", title: "Terminal", asks: "Password:" },
     { kind: "command", command: "sudo ls" },
+    { kind: "command", command: "bun test", variable: "KEY" },
   ]);
 });
 

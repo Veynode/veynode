@@ -363,6 +363,15 @@ export const drawings = {
       `<path d="${BUBBLE}" fill="${body}"/><path d="M0 40h64v24H0Z" fill="${shade}"/>` +
       `<path d="M32 20v18 M23 29h18" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"/>`,
   },
+  /** What an agent wants to know. */
+  question: {
+    tilt: -4,
+    sil: BUBBLE,
+    art: ([body, shade, , ink]) =>
+      `<path d="${BUBBLE}" fill="${body}"/><path d="M0 40h64v24H0Z" fill="${shade}"/>` +
+      `<path d="M26 22.5a6.2 6.2 0 1 1 8.6 5.7c-1.8.8-2.6 1.8-2.6 3.6" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle cx="32" cy="40" r="3" fill="${ink}"/>`,
+  },
   /** A branch that leaves the line it comes from. */
   git: {
     tilt: 5,
@@ -583,6 +592,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   git: "orange",
   gear: "slate",
   newChat: "sage",
+  question: "blue",
   search: "lagoon",
   store: "steel",
   daylight: "yellow",

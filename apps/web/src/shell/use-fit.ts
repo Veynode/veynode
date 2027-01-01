@@ -45,7 +45,7 @@ const labelOf = (at: Field) => at.ariaLabel ?? at.labels?.[0]?.textContent ?? nu
 const fieldsAs = ({ label, text }: Pick<Writing, "label" | "text">) =>
   [...document.querySelectorAll<Field>("input, textarea")].filter((at) => labelOf(at) === label && at.value === text)
 /** What of the page itself one writes in besides its composer. */
-const OF_PAGE = '[data-slot="find-bar"], [data-slot="question"]'
+const OF_PAGE = '[data-slot="find-bar"], [data-slot="question"], form[data-slot="takeover"]'
 
 /**
  * The field that lost the keys since the window became too narrow for the page and its bench, which hides the page

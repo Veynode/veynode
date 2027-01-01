@@ -574,7 +574,7 @@ export const FR_PAGES: LocalizedPages = {
       heading: "Avec Veynode",
       steps: [
         "Installez Veynode sur l'ordinateur où se trouve Claude Code ou Codex, puis ouvrez une conversation.",
-        "Quand l'agent atteint sa limite, une carte indique l'heure de réinitialisation. Activez « Continue at … » ; l'option est désactivée au départ.",
+        "Quand l'agent atteint sa limite, une carte indique l'heure de réinitialisation. Activez l'interrupteur de la carte ; il est désactivé au départ.",
         "Pour envoyer une autre consigne, écrivez-la puis choisissez Send later → When the limit resets dans le menu +.",
         "Vous pouvez fermer la page. Veynode attend en arrière-plan et l'envoie à l'heure prévue.",
       ],

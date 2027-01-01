@@ -1408,6 +1408,10 @@ html[data-stack-bleed] [data-slot="drawer-popup"] {
   border: 0;
   border-radius: 0;
 }
+/* What is there to be read may take two lines, which fill the row: it has more room over and under them. */
+[data-slot="card"] > [data-slot="item-group"][data-read] [data-slot="item"] {
+  padding-block: 10px;
+}
 [data-slot="card"] > [data-slot="item-group"] [data-slot="item-media"] {
   align-self: center;
   translate: none;

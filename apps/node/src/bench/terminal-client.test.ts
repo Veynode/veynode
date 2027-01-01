@@ -2,12 +2,14 @@ import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { readOutput } from "@veynode/protocol";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { Bench } from "../bench";
+import { isWindows } from "../programs";
 import { TerminalClient } from "./terminal-client";
 import { HOST_VERSION, type HostRequest } from "./terminal-host";
 import { Terminals } from "./terminals";
+import { withSecret } from "./with-secret";
 
 const GRID = { cols: 80, rows: 24 };
 const before = process.env.SHELL ?? "/bin/bash";
@@ -99,6 +101,30 @@ test("a command is started for a secret and gets it, and one that does not ask f
   expect(await terminals.read(other!)).not.toContain("made-up");
   expect(await terminals.asks(other!)).toBeUndefined();
 });
+
+test.skipIf(isWindows)(
+  "only the command has the secret that it runs with, whatever is in either",
+  async () => {
+    const { connect } = setup();
+    const terminals = new Terminals("/", new Bench([], () => {}), connect());
+    const secret = `it's "$HOME" \\n !! é`;
+    const got = join(mkdtempSync(join(tmpdir(), "veynode-got-")), "got");
+    ends.push(() => rmSync(dirname(got), { recursive: true }));
+    const command = `printf %s "$KEY" > '${got}'; echo "same:"" $KEY"`;
+    const id = await terminals.enterInto(withSecret(command, "KEY"), secret, AbortSignal.timeout(20_000));
+    for (let said = ""; !said.includes("same: [hidden]");) said = (await terminals.read(id)) ?? "";
+    expect(readFileSync(got, "utf8")).toBe(secret);
+    expect(await terminals.isOver(id, () => true)).toBe(true);
+    const { watching, opened } = terminals
+      .get(id)
+      .watch(0, GRID, (output) => watching.ack(readOutput(output).bytes.length));
+    await opened;
+    watching.type(new TextEncoder().encode(`echo "left:""\${KEY-none}"\r`));
+    for (let said = ""; !said.includes("left:none");) said = (await terminals.read(id)) ?? "";
+    expect(await terminals.read(id)).not.toContain(secret);
+  },
+  20_000,
+);
 
 test("a command that the person runs is over when the shell has its prompt again, whatever it did to the terminal", async () => {
   const { connect } = setup();

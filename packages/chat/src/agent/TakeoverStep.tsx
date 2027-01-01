@@ -1,4 +1,4 @@
-import { createContext, use } from "react"
+import { createContext, type ReactNode, use } from "react"
 
 import { AppIconContext } from "../apps/AppCard"
 import { TakeoverCard } from "../parts/TakeoverCard"
@@ -21,6 +21,8 @@ export type Takeovers = {
   onRun: (item: TakeoverItem) => void
   /** Goes there. How it went is said there, too. */
   onTake: (item: Pick<TakeoverItem, "id" | "takeover">) => void
+  /** What its page or screen shows now, for who can go there. Undefined where there is no picture of it. */
+  drawPlace?: ((takeover: TakeoverItem["takeover"]) => ReactNode) | undefined
 }
 export const TakeoversContext = createContext<Takeovers | null>(null)
 
@@ -34,22 +36,26 @@ export function TakeoverStep({ item, onAnswer }: { item: TakeoverItem; onAnswer:
     running,
     onTake,
     onRun,
+    drawPlace,
   } = use(TakeoversContext) ?? {}
   const drawApp = use(AppIconContext)
   const { id, answer } = item
   const { terminal, web, server, ...said } = item.takeover
-  const tab = terminal?.title ?? web?.site
-  const away = tab !== undefined || !isHere
+  const away = terminal !== undefined || web !== undefined || !isHere
+  const picture = answer === undefined ? drawPlace?.(item.takeover) : undefined
   return (
     <TakeoverCard
-      name={id}
+      picture={picture}
       icon={server === undefined ? undefined : drawApp(server, 40)}
       postpones={false}
       refuses={refuses}
       away={away}
       takeover={{
         ...said,
-        place: [tab, isHere ? "This computer" : computer].filter(Boolean).join(" · "),
+        place: isHere ? undefined : computer,
+        site: terminal
+          ? `Terminal · ${terminal.title}`
+          : (web?.site ?? (server === undefined && picture === undefined ? "On the screen" : undefined)),
         command: terminal?.command,
         action: server === undefined ? undefined : "Sign in",
         sticker: server !== undefined ? "cloud" : terminal ? "terminal" : web ? "globe" : isHere ? "laptop" : "monitor",

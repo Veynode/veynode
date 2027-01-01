@@ -1098,44 +1098,56 @@ test("a secret goes to its place once, and nobody else gets to see it", async ()
   for (const page of [{ ask }, witness]) await page.ask("session/open", { sessionId, after: 0 });
   const secret = 'made-up "one"';
   const wants = { what: "Key of the shop", reason: "To read the orders" };
-  const asks = async () => {
-    await turn(sessionId, `call ask_secret ${JSON.stringify({ ...wants, file: ".env", variable: "KEY" })}`);
+  const command = "bun test";
+  const call = (more = {}) =>
+    turn(sessionId, `call ask_secret ${JSON.stringify({ ...wants, command, variable: "KEY", ...more })}`);
+  const asks = async (more = {}) => {
+    await call(more);
     return (await entry("secret")).requestId;
   };
+  // No terminal can be started here: what it would type is tested with it.
+  const typed: string[] = [];
+  const enterInto = spyOn(Terminals.prototype, "enterInto").mockImplementation(function (this: Terminals, _, given) {
+    typed.push(given);
+    return Promise.resolve(this.add());
+  });
+  const takes = spyOn(Terminals.prototype, "mustTakeSecrets").mockResolvedValue();
   const give = (requestId: string) => ask("session/secret", { sessionId, requestId, secret });
   const said = (start: string) =>
     entry("prompt", ({ content: [first] }) => first?.type === "text" && first.text.startsWith(start));
 
   const requestId = await asks();
-  expect((await entry("secret")).secret).toEqual({ ...wants, place: { kind: "file", path: ".env", name: "KEY" } });
+  expect((await entry("secret")).secret).toEqual({ ...wants, place: { kind: "command", command, variable: "KEY" } });
   // Not as an answer, which is kept.
   const answer = { kind: "form" as const, content: { secret } };
   expect(await refusal(ask("session/answer", { sessionId, requestId, answer }))).not.toBe("");
   const twice = await Promise.all([refusal(give(requestId)), refusal(give(requestId))]);
   expect(twice).toEqual(["", "This question is no longer open"]);
   await said("Done: Key of the shop");
-  expect(readFileSync(join(cwd, ".env"), "utf8")).toBe(`KEY='${secret}'\n`);
-  // An agent that has read the file. The second prompt waits for the first, which every page is told.
+  expect(typed).toEqual([secret]);
+  // The very same command, for which nobody is asked.
+  expect(JSON.stringify(await call())).toContain("which they gave before");
+  expect(typed).toEqual([secret, secret]);
+  // An agent that has got at it all the same. The second prompt waits for the first, which every page is told.
   const read = `prompt ${JSON.stringify({ secret })}`;
   const first = turn(sessionId, read);
   await ask("session/prompt", { sessionId, id: crypto.randomUUID(), prompt: [{ type: "text", text: read }] });
   expect(JSON.stringify(await first)).toContain("[hidden]");
 
   // What it says when it does not work.
-  const second = await asks();
-  rmSync(join(cwd, ".env"));
-  mkdirSync(join(cwd, ".env"));
-  expect(await refusal(give(second))).toContain("no such file");
+  const second = await asks({ anew: true });
+  enterInto.mockRejectedValueOnce(new Error(`Not there: ${secret}`));
+  expect(await refusal(give(second))).toBe("Not there: [hidden]");
   expect((await entry("answer")).answer).toEqual({ kind: "given", done: false });
   await said("It did not work: Key of the shop");
-  rmSync(join(cwd, ".env"), { recursive: true });
 
   // Stop takes it back.
-  const third = await asks();
+  const third = await asks({ command: "true" });
   await ask("session/cancel", { sessionId });
   expect((await entry("answer")).answer).toEqual({ kind: "cancelled" });
   expect(await refusal(give(third))).toContain("no longer open");
-  expect(existsSync(join(cwd, ".env"))).toBe(false);
+  expect(typed).toEqual([secret, secret]);
+  for (const mock of [enterInto, takes]) mock.mockRestore();
 
   await later.ask("session/open", { sessionId, after: 0 });
   const log = readFileSync(join(home, "data", "sessions", sessionId, "events.jsonl"), "utf8");

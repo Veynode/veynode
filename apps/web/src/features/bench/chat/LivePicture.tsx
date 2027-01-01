@@ -31,13 +31,16 @@ export function LivePicture({
   place,
   isLive,
   onSize,
+  onPicture,
 }: {
   sessionId: string
   tab: WatchedTab
   place: Place
   isLive: boolean
   /** How large the page or the screen is, once it is known. */
-  onSize: (size: WebSight) => void
+  onSize?: ((size: WebSight) => void) | undefined
+  /** One is drawn. */
+  onPicture?: (() => void) | undefined
 }) {
   /** Its last picture and the part of it that was seen go by this. */
   const id = `${sessionId} ${tab.id}`
@@ -49,7 +52,11 @@ export function LivePicture({
   const [view, setView] = useState(() => views.get(id))
   const [hand] = useState((): { onPointer: ((pointer: WebPointer) => void) | undefined } => ({ onPointer: undefined }))
   const room = useSize(box)
-  const tell = useEffectEvent(onSize)
+  const tell = useEffectEvent((size: WebSight) => onSize?.(size))
+  const drew = useEffectEvent(() => {
+    setShown(true)
+    onPicture?.()
+  })
   const sight = view?.sight
   useEffect(() => {
     if (sight) tell(sight)
@@ -58,7 +65,7 @@ export function LivePicture({
     // A page says how large it is by its sight: a picture of it may be of a part only.
     const now = eyeOn(
       canvas.current!,
-      () => setShown(true),
+      () => drew(),
       (size) => tab.kind !== "web" && tell(size),
     )
     eye.current = now

@@ -134,7 +134,7 @@ export type NoticeItem = Base & {
   title: string
   detail?: string | undefined
   /** The context was summarised here, or is being: a line across the talk, as a time is. */
-  summary?: "running" | "done" | undefined
+  summary?: "running" | "done" | "failed" | undefined
   /** Since when it is being summarised. */
   startedAt?: number | undefined
   /** The chat that `title` is about, and leads to. `name`: its title, or the computer it is on when that is another. */
@@ -987,7 +987,7 @@ function summarise(
       ? // It is said more than once that it is done, and only one of them has the numbers.
         { title: SUMMARISED, detail: savedIn(said._meta) ?? known?.detail, summary: "done" }
       : said.status === "failed"
-        ? { title: NOT_SUMMARISED, detail: said.error ?? undefined }
+        ? { title: NOT_SUMMARISED, detail: said.error ?? undefined, summary: "failed" }
         : { title: "Summarising context…", summary: "running", startedAt: known?.startedAt ?? at }
   const item: NoticeItem = { ...base, id, kind: "notice", tone: "info", ...state, turnEndedAt: known?.turnEndedAt }
   if (known) replace(timeline, known, { ...item, seq: known.seq })
@@ -1148,7 +1148,7 @@ function ended(item: TimelineItem, at: number, all: boolean, status: "stopped" |
   if (item.kind === "tool" && item.status === "running" && (all || !item.outlives)) return { ...item, status }
   if (item.kind === "thought" && item.endedAt === undefined) return { ...item, endedAt: at }
   if (item.kind === "notice" && item.summary === "running")
-    return { ...item, title: NOT_SUMMARISED, summary: undefined, startedAt: undefined }
+    return { ...item, title: NOT_SUMMARISED, summary: "failed", startedAt: undefined }
   return item
 }
 

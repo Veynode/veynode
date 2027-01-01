@@ -60,7 +60,7 @@ export type OwnServer = {
 /** `onlyReads`: for the agent of a side chat, which must not get in the way of the work. */
 type Beside = {
   bench: Bench;
-  terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets">;
+  terminals: Pick<Terminals, "add" | "read" | "asks" | "enter" | "enterInto" | "mustTakeSecrets" | "dropIdle">;
   servers: Pick<McpServers, "mustHaveOwn" | "all" | "mustBeFree" | "restart">;
   pages: PageUser;
   onlyReads: boolean;
@@ -74,7 +74,7 @@ type Beside = {
   nameOf: (of: string) => string | undefined;
   handOver?: HandOver;
   /** Asks the person for a secret the agent does not get to see. Their next prompt says whether it is in its place. */
-  askSecret?: Pick<SecretPlaces, "folder" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
+  askSecret?: Pick<SecretPlaces, "given" | "field"> & { show: Parameters<typeof askSecretTool>[1] };
   /** Asks the person whether this server is to be added. `app`: it is that one of the Marketplace. Their next prompt says how it went. */
   offerServer?: (name: string, config: McpServerConfig, app?: StoreApp) => void;
   /**
@@ -149,8 +149,8 @@ const NO_WAY_BACK = `Ask the person before you send, buy, publish or delete some
 an app.`;
 
 const SECRETS = `Never ask for a password, a key or a token in the conversation or in a question: what they answer there is \
-kept in its log. Call ask_secret, also instead of a command of yours that would ask for one, such as sudo: they write it into \
-a card that you do not see.`;
+kept in its log. Call ask_secret, also instead of a command of yours that needs one, such as sudo or tests with a key: they \
+write it into a card that you do not see.`;
 
 const TABS = `Beside the conversation are tabs, the same on all the person's devices: terminals, web pages, Git, the \
 details of the session, side chats and Apps. Read a terminal of theirs when they speak of what it shows, such as an \
@@ -428,7 +428,9 @@ function handOverTool({ bench, pages: { web } }: Beside, handOver: HandOver): Ow
     title: "Ask the person to do it by hand",
     description:
       "Asks the person to do what only they can: sign in, use a passkey, enter a code, answer a prompt of the system. For " +
-      "a password or a key alone there is ask_secret, for a command offer_command. It does not wait for them. End your " +
+      "a password or a key alone there is ask_secret, for a command offer_command. Its card shows only the task, so first " +
+      "say in the conversation, in a few sentences, why it is needed, what they do there step by step, and what to do " +
+      "if it looks different, such as a code that does not come. It does not wait for them. End your " +
       "turn after it: their next message says how it went, and then you check it yourself before you go on. Until then no " +
       "agent can use that place, so do first what else you need there.",
     reads: false,
@@ -471,8 +473,8 @@ function offerCommandTool({ bench, terminals }: Beside, handOver: HandOver): Own
     title: "Offer a command to run",
     description:
       "Shows the person a command in the conversation, with a button that runs it in a new terminal of theirs. For one " +
-      "that they want to run themselves, that asks them for something, or that goes on, such as a dev server. It does not " +
-      "wait for them. End your turn after it: their next message says that it has ended, or how it went.",
+      "that they want to run themselves, that asks them for something, or that goes on, such as a dev server. First say in " +
+      "the conversation what it does and what it will ask them for. It does not wait for them. End your turn after it: their next message says that it has ended, or how it went.",
     reads: false,
     input: z.strictObject({
       command: plainLine(2000).describe(
@@ -504,8 +506,8 @@ function signInServerTool(servers: Beside["servers"], handOver: HandOver): OwnTo
     title: "Ask to sign in to an MCP server",
     description:
       "Shows the person a card in the conversation with a button that signs them in to an MCP server of Veynode on this " +
-      "computer, one whose status in read_settings is sign_in. Do not send them to Settings for that. It does not wait " +
-      "for them. End your turn after it: once they are signed in you get a message by itself, and have its tools.",
+      "computer, one whose status in read_settings is sign_in. Do not send them to Settings for that. First say in the " +
+      "conversation what you need it for. It does not wait for them. End your turn after it: once they are signed in you get a message by itself, and have its tools.",
     reads: false,
     input: z.strictObject({
       name: words(100).describe("The name of the server, as read_settings has it"),

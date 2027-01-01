@@ -1,10 +1,11 @@
 import { Button } from "@veynode/ui"
 import { type CSSProperties, use, useState } from "react"
 
+import { CardLine } from "../parts/CardLine"
 import { spent, useSeconds } from "../parts/Elapsed"
 import { useKept } from "../parts/kept"
 import { StateMark } from "../parts/StateMark"
-import { TalkCard, TalkCardFoot } from "../parts/TalkCard"
+import { TalkCard } from "../parts/TalkCard"
 import type { WorkflowItem } from "./timeline"
 import { useSomeAgents } from "./use-some-agents"
 import { type Phase, TaskDetailContext, TasksContext, useStanding } from "./workflow"
@@ -33,12 +34,9 @@ export function WorkflowCard({
     <TalkCard
       sticker="workflow"
       failed={failed > 0 || status === "failed"}
-      title={<span className="block truncate">{item.workflow.title}</span>}
-      detail={
-        <span className="block truncate tabular-nums">
-          {[...line, ...(seconds === undefined ? [] : [spent(seconds)])].join(" · ")}
-        </span>
-      }
+      oneLine
+      title={item.workflow.title}
+      detail={[...line, ...(seconds === undefined ? [] : [spent(seconds)])].join(" · ")}
     >
       <div data-slot="workflow-phases" style={{ "--digits": digits } as CSSProperties}>
         {phases.map((phase) => (
@@ -63,32 +61,36 @@ export function WorkflowCard({
           </div>
         ))}
       </div>
-      <TalkCardFoot>
+      <CardLine
+        ways={
+          task?.canStop &&
+          status === "running" &&
+          stop && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={stopping}
+              onClick={() => {
+                setStopping(true)
+                void stop(task.id).finally(() => setStopping(false))
+              }}
+            >
+              Stop
+            </Button>
+          )
+        }
+      >
         <Button
-          data-wide=""
+          data-at-start=""
+          size="sm"
           variant="ghost"
-          size="lg"
           {...(onSteps
             ? { "aria-haspopup": "dialog", onClick: () => onSteps(item.id) }
             : { "aria-expanded": open, onClick: () => setOpen(!open) })}
         >
           {open ? "Hide agents" : "Show agents"}
         </Button>
-        {task?.canStop && status === "running" && stop && (
-          <Button
-            data-wide=""
-            variant="ghost"
-            size="lg"
-            disabled={stopping}
-            onClick={() => {
-              setStopping(true)
-              void stop(task.id).finally(() => setStopping(false))
-            }}
-          >
-            Stop
-          </Button>
-        )}
-      </TalkCardFoot>
+      </CardLine>
     </TalkCard>
   )
 }

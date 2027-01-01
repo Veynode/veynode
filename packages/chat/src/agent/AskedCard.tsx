@@ -36,7 +36,7 @@ export type AskedItem = ToolItem & { card: AskCard }
 
 /**
  * An agent wants to do something in Veynode itself: what, with which consequence, and on a click the rest. It is the card
- * of `TakeoverCard`, with a yes in place of what the person does by hand, and stays when it is answered.
+ * of `TakeoverCard`, with a yes in place of what the person does by hand, and stays when it is answered, as high as it was.
  */
 export function AskedCard({ item, onAnswer }: { item: AskedItem; onAnswer: OnAnswer }) {
   const { id, card, ask, status } = item
@@ -68,66 +68,98 @@ export function AskedCard({ item, onAnswer }: { item: AskedItem; onAnswer: OnAns
       </code>
     </div>
   )
-  const ways = asks && (
-    <div data-slot="takeover-ways">
-      {no && (
-        <Button variant="ghost" className="text-muted-foreground" onClick={answer(no.optionId)}>
-          {no.name}
-        </Button>
-      )}
-      {yes && (
-        <Button className="ml-auto" variant={ends ? "destructive" : "default"} onClick={answer(yes.optionId)}>
-          {system && away !== undefined ? `Open settings on ${away}` : yes.name}
-        </Button>
-      )}
-    </div>
+  const yesButton = yes && (
+    <Button
+      size="sm"
+      aria-label={system && away !== undefined ? `Open settings on ${away}` : undefined}
+      variant={ends ? "destructive" : "default"}
+      onClick={answer(yes.optionId)}
+    >
+      {system && away !== undefined ? "Open settings" : yes.name}
+    </Button>
   )
+  const now = asks ? "Waiting" : isDoing ? "Working" : endOf({ ask, status })
   return (
     <section data-slot="takeover" data-state={asks || isDoing ? "waiting" : "ended"} aria-label={title}>
       <AskHead
         icon={icon}
         title={title}
+        line={line}
+        first={line === "" ? "title" : "line"}
         state={
           <>
             {asks ? (
               <span data-state-dot="waiting" className="flex-none" />
             ) : isDoing ? (
-              <Spinner className="size-3.5" />
+              <Spinner className="mx-px size-3 flex-none" />
             ) : (
               <EndSign item={item} />
             )}
-            {/* Unfolded, all of the line is there too. */}
-            <span className={told ? undefined : "truncate"}>
-              {asks || isDoing ? line : `${endOf({ ask, status })} · ${line}`}
-            </span>
+            <span className="truncate">{now}</span>
           </>
         }
-        open={told}
-        onOpenChange={setTold}
-      >
-        <LongText
-          name={id}
-          title={title}
-          note={line}
-          answers={
+        ways={
+          asks ? (
             <>
-              {runs}
-              {ways}
+              {no && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={no.name}
+                  title={no.name}
+                  onClick={answer(no.optionId)}
+                >
+                  <XIcon />
+                </Button>
+              )}
+              {yesButton}
             </>
-          }
-        >
-          <MessageResponse className="text-sm">{textOf(item)}</MessageResponse>
-        </LongText>
+          ) : (
+            isDoing &&
+            openSystem && (
+              <Button size="sm" variant="ghost" aria-label="Show the window again" onClick={openSystem}>
+                Show again
+              </Button>
+            )
+          )
+        }
+        more={{
+          open: told,
+          onOpenChange: setTold,
+          content: (
+            <LongText
+              name={id}
+              title={title}
+              note={line}
+              answers={
+                <>
+                  {runs}
+                  {asks && (
+                    <div data-slot="takeover-ways">
+                      {no && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-muted-foreground"
+                          onClick={answer(no.optionId)}
+                        >
+                          {no.name}
+                        </Button>
+                      )}
+                      {yesButton}
+                    </div>
+                  )}
+                </>
+              }
+            >
+              <MessageResponse className="text-sm">{textOf(item)}</MessageResponse>
+            </LongText>
+          ),
+        }}
+      >
+        {runs}
       </AskHead>
-      {runs}
-      {ways}
-      {isDoing && openSystem && (
-        <div data-slot="takeover-ways">
-          <Button variant="ghost" onClick={openSystem}>
-            Show the window again
-          </Button>
-        </div>
-      )}
     </section>
   )
 }

@@ -580,7 +580,7 @@ export const ES_PAGES: LocalizedPages = {
       heading: "Cómo activarlo en Veynode",
       steps: [
         "Instala Veynode en el ordenador donde tienes Claude Code o Codex y empieza un chat.",
-        "Cuando el agente llega al límite, una tarjeta del chat indica a qué hora se reinicia. Activa «Continue at …»; al principio está desactivado.",
+        "Cuando el agente llega al límite, una tarjeta del chat indica a qué hora se reinicia. Activa el interruptor de la tarjeta; al principio está desactivado.",
         "Si quieres enviar otra instrucción, escríbela y elige Send later → When the limit resets en el menú +.",
         "Puedes cerrar la página. Veynode espera en segundo plano y la envía a su hora.",
       ],

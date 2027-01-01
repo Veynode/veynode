@@ -31,6 +31,7 @@ import {
   REFUSALS_SINCE,
   type Session,
   tabOfTakeover,
+  WATCHES_SINCE,
   PLAN_TABS_SINCE,
 } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
@@ -40,7 +41,7 @@ import { type ComponentProps, useCallback, useDeferredValue, useEffect, useMemo,
 import { Disconnected } from "../../../data/link"
 import { isFromHere, useAnySession, usePlace, usePlaces } from "../../../data/node"
 import { useOfSession, useSessionAtRest } from "../../../data/use-session"
-import { isGone, type Place, placeKey } from "../../../data/nodes"
+import { isGone, type Place, placeKey, showsDesktop } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
 import { handOver } from "../../../data/hand-over"
 import { keepSent } from "../../../data/pictures"
@@ -78,6 +79,7 @@ import { useBenchTabs } from "../use-tabs"
 import { FloatingWindow } from "./FloatingWindow"
 import { FindInstead, FindRoom } from "./FindRoom"
 import { backToComposer } from "./finding"
+import { PagePicture, ScreenPicture } from "./PlacePicture"
 import { Talk } from "./Talk"
 import { MentionIcon, useMentionTint } from "./MentionIcon"
 import { opensAtNews } from "./opens-at"
@@ -140,7 +142,14 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
     openModels(composer.current)
   }, [sessionId])
   const onSecret = useCallback<OnSecret>(
-    (requestId, secret) => there.request("session/secret", { sessionId, requestId, secret }).then(() => {}, tell),
+    (requestId, secret) =>
+      there.request("session/secret", { sessionId, requestId, secret }).then(
+        () => true,
+        (error: Error) => {
+          tell(error)
+          return false
+        },
+      ),
     [there, sessionId],
   )
   const queries = useQueryClient()
@@ -554,6 +563,13 @@ function useTakeovers(
   const isGone = tabId !== undefined && !tabs.some(({ id }) => id === tabId)
   return useMemo(
     () => ({
+      drawPlace: ({ terminal, web, server }) => {
+        if (terminal || server !== undefined) return undefined
+        if (!web) return showsDesktop(place) ? <ScreenPicture place={place} /> : undefined
+        if (place.view.protocol < WATCHES_SINCE) return undefined
+        const tab = tabs.find(({ id }) => id === web.tabId)
+        return <PagePicture sessionId={parentSessionId ?? sessionId} tab={tab} place={place} />
+      },
       computer: name,
       isHere,
       refuses,
@@ -584,6 +600,23 @@ function useTakeovers(
         else if (!isHere) navigator.to(sessionPages.computer, { sessionId: page, computerId }, { search: { take: id } })
       },
     }),
-    [navigator, page, bringTab, name, isHere, refuses, computerId, isGone, taken, run, signIn, sessionId, takeover],
+    [
+      navigator,
+      page,
+      bringTab,
+      name,
+      place,
+      tabs,
+      isHere,
+      refuses,
+      computerId,
+      isGone,
+      taken,
+      run,
+      signIn,
+      sessionId,
+      parentSessionId,
+      takeover,
+    ],
   )
 }

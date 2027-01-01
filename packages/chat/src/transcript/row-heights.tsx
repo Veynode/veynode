@@ -1,9 +1,8 @@
 import { heightOf, heightSample, type Readings, type Sample } from "@veynode/virtual-list"
 import { px, textIn, WORDS } from "@veynode/virtual-list/text"
 
-import type { ChatApproval, ChatMessage, ChatTakeover } from "../model"
+import type { ChatApproval, ChatMessage } from "../model"
 import type { ChatSpeaker } from "../parts/SpeakerMark"
-import { readTakeover } from "../parts/takeover-height"
 import { MessageView } from "./MessageView"
 import { type MessageRow, replyTo } from "./rows"
 
@@ -88,11 +87,6 @@ function samplesOf(bot: ChatSpeaker) {
   }
 
   const help = { reason: "", until: "", place: "Sample", sticker: "monitor" } as const
-  const takeover: Sample<(takeover: ChatTakeover) => number | undefined> = {
-    node: view({ takeover: { ...help, task: WORDS, state: "waiting", note: WORDS } }),
-    read: readTakeover,
-  }
-
   return {
     mine: words("me"),
     said: words("bot"),
@@ -105,7 +99,7 @@ function samplesOf(bot: ChatSpeaker) {
     edits,
     answered,
     answers,
-    takeover,
+    takeover: heightSample(view({ takeover: { ...help, task: "Sample", state: "waiting" } })),
   }
 }
 
@@ -128,7 +122,7 @@ export function messageHeight(
     ...(work ? [by.work] : []),
     ...(edits ? [by.edits(edits.length)] : []),
     ...(approval ? [sum([by.answered(approval), approval.answer === undefined ? by.answers : 0])] : []),
-    ...(takeover ? [by.takeover(takeover)] : []),
+    ...(takeover ? [takeover.command === undefined ? by.takeover : undefined] : []),
   ]
   return sum([above, time ? by.frame.time : 0, by.frame.gap * Math.max(0, parts.length - 1), ...parts])
 }

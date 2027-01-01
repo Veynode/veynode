@@ -519,7 +519,7 @@ export const ZH_PAGES: LocalizedPages = {
       heading: "用 Veynode 设置",
       steps: [
         "在装了 Claude Code 或 Codex 的电脑上安装 Veynode，然后开始一个对话。",
-        "额度用完时，对话里会出现一张卡片，写着几点重置。打开上面的「Continue at …」开关；默认是关的。",
+        "额度用完时，对话里会出现一张卡片，写着几点重置。打开卡片上的开关；默认是关的。",
         "想换一句话再发，就先写好，在 + 菜单里选 Send later → When the limit resets。",
         "页面可以关掉。Veynode 在后台等，到点就发。",
       ],

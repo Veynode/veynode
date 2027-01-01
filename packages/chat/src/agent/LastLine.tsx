@@ -49,9 +49,10 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
   const since = waits ? quiet : at
   const isLate = useIsPast(unanswered && at !== undefined ? at + SLOW_MS : undefined)
   const [asking, setAsking] = useState(false)
-  /** The words were there when the turn ended. */
+  /** The words were seen when the turn ended. Those under a prompt on its way are not, until they begin to come. */
   const [goes, setGoes] = useState(false)
-  if (!end.ends && goes !== (since !== undefined)) setGoes(since !== undefined)
+  const isSeen = since !== undefined && (goes || !arrives)
+  if (!end.ends && goes !== isSeen) setGoes(isSeen)
   // `TurnEnd` is 32px high.
   if (end.ends)
     return (
@@ -74,6 +75,7 @@ export function LastLine({ end, at, again, arrives, unanswered }: LastLineProps)
           key={item.kind === "prompt" ? end.id : undefined}
           status="running"
           data-later={arrives ? "sent" : waits || undefined}
+          onAnimationStart={(event) => event.target === event.currentTarget && setGoes(true)}
         >
           <TraceSpark />
           <Words>{isLate ? "No answer yet" : word}</Words>

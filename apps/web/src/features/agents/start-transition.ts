@@ -4,7 +4,7 @@ import { duration } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
 /** Until a message is in its place (`lift`), and it is said that the agent thinks (`data-later`, both of @veynode/chat). */
-const WAY_MS = (duration.flight + duration.tint) * 1000
+const WAY_MS = (duration.travel + duration.tint) * 1000
 
 /**
  * From the page where a chat is started to the chat, where the first message is sent as any other: it moves as those do.

@@ -17,7 +17,7 @@ type FromWaitingProps = {
 type Place = { x: number; y: number }
 type Places = ReadonlyMap<string, Place>
 
-const WAITING = '[data-slot="waiting-prompts"]'
+export const WAITING = '[data-slot="waiting-prompts"]'
 
 /**
  * What waits under the talk stays where it was seen, or glides from there, also as it becomes a row: until then it

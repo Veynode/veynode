@@ -1,6 +1,7 @@
 import { duration, ease, wayMs } from "@veynode/ui"
 
 import { cardName, type Leaving, type LeavingNote } from "../room/leaving"
+import { WAITING } from "./FromWaiting"
 import { along } from "./pace"
 import { animate, curve, still } from "./use-glide"
 
@@ -83,6 +84,38 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
   }
   // Everything is measured before anything moves.
   for (const fly of flights) fly()
+  return ms
+}
+
+/**
+ * What comes under a message that is still on its way is there at once, with its room, but is seen only when that is in
+ * its place, `ms` from now. Returns what ends it: for the next message, which is under this one too.
+ */
+export function holdBack(row: Element, talk: Element, ms: number): () => void {
+  const lands = performance.now() + ms
+  const hide = (el: Element) => {
+    const isUnder = row.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING
+    const delay = lands - performance.now()
+    if (!row.isConnected || !isUnder || delay <= 0 || el.closest(WAITING)) return
+    el.animate([{ opacity: 0, easing: GLIDE }, { opacity: 1 }], {
+      duration: duration.tint * 1000,
+      delay,
+      fill: "backwards",
+    })
+  }
+  for (const el of talk.querySelectorAll("[data-row]")) hide(el)
+  // It tells before the next frame is painted. The list may draw a row later than it is given one.
+  const comes = new MutationObserver((changes) => {
+    for (const node of changes.flatMap(({ addedNodes }) => [...addedNodes]))
+      if (node instanceof Element)
+        for (const el of node.matches("[data-row]") ? [node] : node.querySelectorAll("[data-row]")) hide(el)
+  })
+  comes.observe(talk, { childList: true, subtree: true })
+  const over = setTimeout(() => comes.disconnect(), ms)
+  return () => {
+    clearTimeout(over)
+    comes.disconnect()
+  }
 }
 
 type Point = [x: number, y: number]

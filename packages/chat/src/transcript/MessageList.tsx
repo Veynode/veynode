@@ -25,7 +25,7 @@ import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
 import { FromWaiting } from "./FromWaiting"
 import { giveScreenful, HeldRoom } from "./HeldRoom"
-import { type Glide, lift } from "./lift"
+import { type Glide, holdBack, lift } from "./lift"
 import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { completedSince, type Reply, type Seen, seenIn, newsSince } from "./news"
@@ -270,6 +270,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
   })
 
   const [shown] = useState(() => new Set<string>())
+  const endHold = useRef<() => void>(undefined)
+  useEffect(() => () => endHold.current?.(), [])
   /** The last message that was sent. It has the view to itself, and its answer the rest of that. */
   const topmost = useRef<{ id: string; tall: number }>(undefined)
   const makeRoom = useEffectEvent(() => {
@@ -342,7 +344,15 @@ export function MessageList<T extends ListRow, S extends Samples>({
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
         if (row && how === "received") grow(row, inFrame)
-        else if (row && room?.editor.current) lift(row, room.editor.current, left, inFrame, up)
+        else if (row && room?.editor.current) {
+          const ms = lift(row, room.editor.current, left, inFrame, up)
+          endHold.current?.()
+          // Not one that waits: what the agent is writing above it goes on.
+          endHold.current =
+            ms !== undefined && id === topmost.current?.id && content.current
+              ? holdBack(row, content.current, ms)
+              : undefined
+        }
         return !row
       })
     }

@@ -28,6 +28,16 @@ test("what subagents do is one list under the first call, however deep", () => {
   expect(read([item("orphan", { parent: "gone" })])).toHaveLength(1)
 })
 
+test("children arriving before their parents keep their log order under the top call", () => {
+  const items = [tool("c", { parent: "b" }), tool("d", { parent: "c" }), tool("b", { parent: "a" }), tool("a")]
+  expect(read(items)[0]?.nested).toEqual(items.slice(0, 3))
+})
+
+test("a cycle of parent calls leaves each visible", () => {
+  const items = [tool("a", { parent: "b" }), tool("b", { parent: "a" })]
+  expect(read(items)[0]?.steps?.map(({ item }) => item.id)).toEqual(["a", "b"])
+})
+
 test("that list is the same one until something in it changes", () => {
   const items = [tool("a"), item("b", { parent: "a" })]
   const before = read(items)[0]!.nested
@@ -205,6 +215,9 @@ test("pictures that the agent shows one after the other are one row, and the sam
   ])
   expect(both?.news).toBe(2)
   expect(read([...items, item("u")])[1]?.pictures).toBe(both!.pictures!)
+  const more = read([...items.slice(0, 3), picture("extra")])[1]
+  expect(more?.pictures?.map(({ id }) => id)).toEqual(["a", "b", "extra"])
+  expect(both?.pictures).toHaveLength(2)
   expect(read([...items, picture("d")])[3]?.pictures?.map(({ id }) => id)).toEqual(["c", "d"])
 })
 

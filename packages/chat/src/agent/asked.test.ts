@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { askedAt, pathMention, shellIn } from "./asked"
+import { askedAt, bestMatches, pathMention, shellIn } from "./asked"
 import { recalled } from "./recalled"
 
 /** The caret is where the | is. */
@@ -44,4 +44,13 @@ test("what was asked comes back as it was typed", () => {
     "!ls a&b",
     "Why?",
   ])
+})
+
+test("the first suggestions leave room for later prefixes without changing the order of ties", () => {
+  const names = ["My Café", "New café", "cafe\u0301 2", "Café 1", "Else"].map((name) => ({ name }))
+  const matches = (typed: string, limit?: number) => bestMatches(names, typed, limit).map(({ name }) => name)
+  expect(matches("café", 3)).toEqual(["cafe\u0301 2", "Café 1", "My Café"])
+  expect(matches("café", 1)).toEqual(["cafe\u0301 2"])
+  expect(matches("café")).toEqual(["cafe\u0301 2", "Café 1", "My Café", "New café"])
+  expect(matches("", 2)).toEqual(["My Café", "New café"])
 })

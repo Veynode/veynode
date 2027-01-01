@@ -1,6 +1,6 @@
 import type { Size } from "@veynode/protocol"
 import { RoomPicture } from "@veynode/ui"
-import { type CSSProperties, use } from "react"
+import { type CSSProperties, memo, use } from "react"
 
 import { columnsOf, rowOf, sizeAt, UNKNOWN } from "./picture-size"
 import { DrawPictureContext, shownOf } from "./pictures"
@@ -13,19 +13,19 @@ export type OnPicture = ((id: string) => void) | undefined
 /** What the agent shows as pictures by themselves, not in its words, and what a tool gave. */
 export function MadePictures({ pictures, onOpen }: { pictures: { id: string; image: Drawn }[]; onOpen: OnPicture }) {
   const density = useDensity()
-  const { ratios, height } = rowOf(pictures.map(({ image }) => sizeAt(image, density)))
-  const isGrid = pictures.length > 2
-  const layout = isGrid ? { "--columns": columnsOf(pictures.length) } : { "--tile-height": height }
+  const row = pictures.length > 2 ? undefined : rowOf(pictures.map(({ image }) => sizeAt(image, density)))
+  const layout = row ? { "--tile-height": row.height } : { "--columns": columnsOf(pictures.length) }
   return (
     <div data-slot="made-pictures">
-      <div data-grid={isGrid || undefined} style={layout as CSSProperties}>
+      <div data-grid={row ? undefined : true} style={layout as CSSProperties}>
         {pictures.map(({ id, image }, i) => (
-          <Picture
+          <Tile
+            density={density}
             key={id}
             id={id}
             image={image}
             unknown={UNKNOWN.made}
-            style={isGrid ? undefined : { aspectRatio: ratios[i] }}
+            style={row ? { aspectRatio: row.ratios[i] } : undefined}
             onOpen={onOpen}
           />
         ))}
@@ -53,8 +53,20 @@ type PictureProps = {
 }
 
 /** One in a tile. How they stand beside each other is in styles.css, and how high that is in picture-size.ts. */
-export function Picture({ id, image, unknown = UNKNOWN.sent, style, onOpen }: PictureProps) {
-  const size = sizeAt(image, useDensity()) ?? unknown
+export function Picture(props: PictureProps) {
+  return <Tile {...props} density={useDensity()} />
+}
+
+// A growing grid shares one density subscription and keeps the tiles already drawn.
+const Tile = memo(function Tile({
+  id,
+  image,
+  unknown = UNKNOWN.sent,
+  style,
+  onOpen,
+  density,
+}: PictureProps & { density: number }) {
+  const size = sizeAt(image, density) ?? unknown
   const draw = use(DrawPictureContext)
   const room = { alt: "Picture", size }
   return (
@@ -69,4 +81,4 @@ export function Picture({ id, image, unknown = UNKNOWN.sent, style, onOpen }: Pi
       {image.named && draw ? draw(image.named, room) : <RoomPicture {...room} src={shownOf(image).src} />}
     </button>
   )
-}
+})

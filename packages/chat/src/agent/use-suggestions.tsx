@@ -1,9 +1,10 @@
 import type { Command, FarMention } from "@veynode/protocol"
 import { fileSticker, Sticker, useChoice } from "@veynode/ui"
+import { heightSample, VirtualList, type VirtualListHandle } from "@veynode/virtual-list"
 import { cn } from "cn"
-import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react"
+import { memo, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { askedAt, pathMention } from "./asked"
+import { askedAt, bestMatches, pathMention, plain } from "./asked"
 
 /** Something besides files that can be named with an @: an App, a tab. `far`: it is on another computer. */
 export type Mention = {
@@ -47,14 +48,41 @@ const mentionRow = ({ name, detail, icon }: Mention): Suggestion => ({
   icon,
   text: `@${name}`,
 })
-function pathRow(path: string): Suggestion {
+type Option = Suggestion | { id: string; path: string }
+const textOf = (one: Option) => ("path" in one ? pathMention(one.path) : one.text)
+
+/** Only split paths and make icons for the files in view. */
+function pathRow(path: string) {
   const [, folder = "", name = path] = /^(.*\/)?([^/]+\/?)$/.exec(path) ?? []
   const icon = <Sticker kind={path.endsWith("/") ? "folder" : fileSticker(name)} size={20} />
-  return { id: `@/${path}`, name, detail: folder, icon, text: pathMention(path) }
+  return { name, detail: folder, icon }
 }
 
-/** As it is compared: macOS may keep a letter and its accent apart. */
-const plain = (text: string) => text.normalize("NFC").toLowerCase()
+const OptionLabel = memo(function OptionLabel({ one }: { one: Option }) {
+  const { name, detail, icon } = "path" in one ? pathRow(one.path) : one
+  return (
+    <>
+      {icon}
+      <span className="max-w-full flex-none truncate font-medium">{name}</span>
+      <span className="min-w-0 truncate text-sm text-muted-foreground">{detail}</span>
+    </>
+  )
+})
+
+const rowClass = "flex gap-2 rounded-xl px-2 py-1.5 text-sm"
+const samples = {
+  file: heightSample(
+    <div className={cn(rowClass, "items-center")}>
+      <Sticker kind="folder" size={20} />
+      <span>Folder</span>
+    </div>,
+  ),
+  command: heightSample(
+    <div className={cn(rowClass, "items-baseline")}>
+      <span>/command</span>
+    </div>,
+  ),
+}
 
 type Options = {
   text: string
@@ -77,42 +105,53 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
   useEffect(() => onSearch?.(wanted), [onSearch, wanted])
 
   const typed = plain(words ?? "")
-  const has = (name: string) => plain(name).includes(typed)
-  /** Those that begin with the words are before those that only have them. */
-  const best = <T extends { name: string }>(all: T[]) => {
-    const begins = ({ name }: T) => plain(name).startsWith(typed)
-    return all.filter(({ name }) => has(name)).toSorted((a, b) => Number(begins(b)) - Number(begins(a)))
-  }
-  const found: Suggestion[] = !asked
-    ? []
-    : asked.sign === "/"
-      ? best(asked.first ? commands : named).map(commandRow)
-      : [
-          ...best(mentions?.offered ?? []).map(mentionRow),
-          ...best(mentions?.chats ?? [])
-            .slice(0, words ? MOST : FEW)
-            .map((chat) => ({ ...mentionRow(chat), id: `@chat ${chat.name}` })),
-          ...best(mentions?.apps ?? [])
-            .slice(0, words ? MOST : FEW)
-            .map((app) => ({ ...mentionRow(app), id: `@app ${app.name}` })),
-          ...(words ? best(mentions?.models ?? []) : [])
-            .slice(0, MOST)
-            .map((model) => ({ ...mentionRow(model), id: `@model ${model.name}` })),
-          // They may still be those for the letters before.
-          ...(mentions?.paths ?? []).filter(has).map(pathRow),
-        ]
-  const { chosen: at, choose, step, listId: id, optionId } = useChoice(found.map((one) => one.id))
-  const chosen = found.find((one) => one.id === at)
-  const take = (one: Suggestion) => {
+  const asking = asked?.sign === "@"
+  const available = asked?.sign === "/" ? (asked.first ? commands : named) : undefined
+  const { offered, chats, apps, models } = mentions ?? {}
+  const paths = wanted === undefined ? undefined : mentions?.paths
+  // Files and apps arrive separately. A change to one should leave the others in place.
+  const files = useMemo(() => {
+    const matches: Option[] = []
+    for (const path of paths ?? []) {
+      // The search may still be for the previous letters.
+      if (!typed || plain(path).includes(typed)) matches.push({ id: `@/${path}`, path })
+    }
+    return matches
+  }, [paths, typed])
+  const found = useMemo((): Option[] => {
+    if (!asking && !available) return []
+    if (available) return bestMatches(available, typed).map(commandRow)
+    const limit = typed ? MOST : FEW
+    const options: Option[] = [
+      ...bestMatches(offered ?? [], typed).map(mentionRow),
+      ...bestMatches(chats ?? [], typed, limit).map((chat) => ({
+        ...mentionRow(chat),
+        id: `@chat ${chat.name}`,
+      })),
+      ...bestMatches(apps ?? [], typed, limit).map((app) => ({
+        ...mentionRow(app),
+        id: `@app ${app.name}`,
+      })),
+      ...(typed ? bestMatches(models ?? [], typed, MOST) : []).map((model) => ({
+        ...mentionRow(model),
+        id: `@model ${model.name}`,
+      })),
+    ]
+    return options.length ? options.concat(files) : files
+  }, [asking, available, typed, offered, chats, apps, models, files])
+  const ids = useMemo(() => found.map(({ id }) => id), [found])
+  const { index: activeIndex, choose, step, listId: id, optionId } = useChoice(ids)
+  const chosen = found[activeIndex]
+  const take = (one: Option) => {
     if (!asked) return
     // Behind the space, also one that is there: the name is over then.
-    onTake(asked.from, text[asked.to] === " " ? asked.to + 1 : asked.to, `${one.text} `)
+    onTake(asked.from, text[asked.to] === " " ? asked.to + 1 : asked.to, `${textOf(one)} `)
     choose(undefined)
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!chosen || !asked) return
-    const isWhole = chosen.text.toLowerCase() === asked.sign + asked.words
+    const isWhole = textOf(chosen).toLowerCase() === asked.sign + asked.words
     if (step(event) !== undefined) return
     if (event.key === "Escape") setClosed(text)
     // A name written out is sent as it is.
@@ -121,40 +160,64 @@ export function useSuggestions({ text, caret, commands, named, mentions, onTake 
     event.preventDefault()
   }
 
+  const rows = useRef<VirtualListHandle>(null)
+  // A short menu fits in the overscan. Once virtual, keep the same list as filtering
+  // narrows it so the scroll position survives.
+  const [wasLong, setWasLong] = useState(false)
+  const long = found.length > 64 || (wasLong && found.length > 0)
+  if (wasLong !== long) setWasLong(long)
+  useLayoutEffect(() => {
+    if (chosen) rows.current?.scrollTo(chosen.id)
+  })
+
+  const row = (one: Option, index: number) => (
+    <div
+      key={one.id}
+      id={optionId(one.id)}
+      role="option"
+      aria-selected={index === activeIndex}
+      aria-posinset={long ? index + 1 : undefined}
+      aria-setsize={long ? found.length : undefined}
+      ref={!long && index === activeIndex ? (row) => row?.scrollIntoView({ block: "nearest" }) : undefined}
+      className={cn(
+        rowClass,
+        "path" in one || one.icon ? "items-center" : "items-baseline",
+        index === activeIndex && "bg-accent",
+      )}
+      onPointerMove={() => choose(one.id)}
+      // Before the words lose the focus.
+      onMouseDown={(event) => {
+        event.preventDefault()
+        take(one)
+      }}
+    >
+      <OptionLabel one={one} />
+    </div>
+  )
   const list = found.length > 0 && (
     // A tap in it, or a drag, is not one that puts the keyboard away.
-    <ul
+    <div
       data-slot="command-menu"
       data-keyboard-keep=""
       role="listbox"
       aria-label={asked?.sign === "@" ? "Mentions" : "Commands"}
       id={id}
     >
-      {found.map((one) => (
-        <li
-          key={one.id}
-          id={optionId(one.id)}
-          role="option"
-          aria-selected={one === chosen}
-          ref={one === chosen ? (row) => row?.scrollIntoView({ block: "nearest" }) : undefined}
-          className={cn(
-            "flex gap-2 rounded-xl px-2 py-1.5 text-sm",
-            one.icon ? "items-center" : "items-baseline",
-            one === chosen && "bg-accent",
-          )}
-          onPointerMove={() => choose(one.id)}
-          // Before the words lose the focus.
-          onMouseDown={(event) => {
-            event.preventDefault()
-            take(one)
-          }}
+      {long ? (
+        <VirtualList
+          ref={rows}
+          inListbox
+          activeIndex={activeIndex}
+          items={found}
+          samples={samples}
+          height={(one, _width, by) => ("path" in one || one.icon ? by.file : by.command)}
         >
-          {one.icon}
-          <span className="max-w-full flex-none truncate font-medium">{one.name}</span>
-          <span className="min-w-0 truncate text-sm text-muted-foreground">{one.detail}</span>
-        </li>
-      ))}
-    </ul>
+          {row}
+        </VirtualList>
+      ) : (
+        found.map(row)
+      )}
+    </div>
   )
   return {
     list,

@@ -8,6 +8,20 @@ const MOST = 148
 /** A few pictures, in milliseconds. */
 const CARET_LATE = 60
 
+/** Explicit lines still take this much room even if none wrap. */
+function fillsHeight(text: string, look: CSSStyleDeclaration, height: number) {
+  const line = parseFloat(look.lineHeight)
+  if (!Number.isInteger(line) || line <= 0) return false
+  let needed = parseFloat(look.paddingTop) + parseFloat(look.paddingBottom) + line
+  let end = -1
+  while (needed < height) {
+    end = text.indexOf("\n", end + 1)
+    if (end === -1) return false
+    needed += line
+  }
+  return needed >= height
+}
+
 /** How wide the words would be on one line, in the editor's own font. */
 export function lineWidth(words: HTMLTextAreaElement, text = words.value) {
   const ctx = document.createElement("canvas").getContext("2d")
@@ -95,21 +109,25 @@ export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | nu
   useLayoutEffect(() => {
     const words = editorRef.current
     if (!words) return
-    const seen = words.offsetHeight + stopGrowing(words)
+    const from = words.offsetHeight
     const { height } = words.style
-    // The field is measured collapsed. What is around it keeps its height meanwhile, or a page that scrolls would lose
-    // its place.
+    // Only collapse when the field might shrink. At minimum height or with overflowing text,
+    // scrollHeight already gives the measurement without a second layout.
     const place = words.parentElement!
-    place.style.minHeight = `${place.offsetHeight}px`
-    const release = () => void (place.style.minHeight = "")
-    words.style.height = "auto"
+    const look = getComputedStyle(words)
+    const minimum = parseFloat(look.minHeight)
     const written = words.value
+    const current = words.clientHeight
+    const collapse = current > minimum && words.scrollHeight <= current && !fillsHeight(written, look, current)
+    if (collapse) {
+      // Hold the surrounding height so a page that scrolls keeps its place.
+      place.style.minHeight = `${place.offsetHeight}px`
+      words.style.height = "auto"
+    }
     let next = stacked
     if (!stacked) {
       pillWidth.current = words.clientWidth
-      next =
-        written !== "" &&
-        (text.includes("\n") || words.scrollHeight > parseFloat(getComputedStyle(words).minHeight) + 1)
+      next = written !== "" && (text.includes("\n") || words.scrollHeight > minimum + 1)
       if (next) stackedAt.current = written.length
     } else if (!written) {
       next = false
@@ -117,22 +135,27 @@ export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | nu
       next = lineWidth(words) >= pillWidth.current - 28
     }
     if (next !== stacked) {
-      words.style.height = height // the move to the other shape starts from this one as it is seen
+      stopGrowing(words)
+      if (collapse) words.style.height = height // start the move from the shape as it is seen
       hideCaret(words, transitions.morph.duration * 1000) // it would be where the words will be, or were
       start.current = startOf(words)
-      release()
+      if (collapse) place.style.minHeight = ""
       setStacked(next)
       return
     }
-    const { paddingTop, paddingBottom } = getComputedStyle(words)
+    const { paddingTop, paddingBottom } = look
     const most = MOST + parseFloat(paddingTop) + parseFloat(paddingBottom)
     const now = Math.min(words.scrollHeight, most)
-    words.style.height = `${now}px`
+    if (collapse || height !== `${now}px`) words.style.height = `${now}px`
     const before = fitted.current
     fitted.current = { text, stacked }
     // The other shape is Motion's, and a window that is resized has it at once.
-    if (stacked && before?.stacked && before.text !== text) grow(words, words.offsetHeight - seen)
-    release() // only now: a glide begins as high as the field was
+    // Finish measuring before cancelling the old glide. Its margin moves the field without resizing it.
+    const resize = stacked && before?.stacked && before.text !== text
+    const to = resize ? words.offsetHeight : from
+    const glide = stopGrowing(words)
+    if (resize) grow(words, to - (from + (glide?.offset ?? 0)), glide?.rest)
+    if (collapse) place.style.minHeight = "" // only now: a glide begins as high as the field was
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)
   }, [editorRef, text, stacked, width])

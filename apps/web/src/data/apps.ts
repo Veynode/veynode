@@ -202,14 +202,17 @@ export class AppStore {
               // Its tab may have gone to where nothing is written.
               if (!this.#hasAgent(at.sessionId)) throw new Error("There is no chat here")
               const files = await Promise.all(uris.map((uri) => this.#request("app/file", { ...at, uri })))
-              for (const { path } of files) unsent.addFile(at.sessionId, path)
+              unsent.addFiles(
+                at.sessionId,
+                files.map(({ path }) => path),
+              )
             },
       onFiles: own
-        ? (files) => {
-            for (const file of files)
-              if (file.text === undefined) unsent.addFile(at.sessionId, file.path)
-              else unsent.addSelection(at.sessionId, file)
-          }
+        ? (files) =>
+            unsent.addFiles(
+              at.sessionId,
+              files.map((file) => (file.text === undefined ? file.path : file)),
+            )
         : undefined,
       onTools: own
         ? undefined

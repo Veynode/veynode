@@ -32,7 +32,8 @@ export const NOT_SENT = Symbol("not sent")
 export function haveRead(now: Unsent, one: Reading, attached: Attachment[] = []): Unsent {
   if (!now.reading.includes(one)) return now
   const reading = now.reading.filter((other) => other !== one)
-  if (one.to && attached.length > 0) return replaced({ ...now, reading }, one.to, attached)
+  if (!attached.length) return { ...now, reading }
+  if (one.to) return replaced({ ...now, reading }, one.to, attached)
   return { ...now, reading, attached: [...now.attached, ...attached] }
 }
 

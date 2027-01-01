@@ -3,6 +3,7 @@ import { Spinner, toast } from "@veynode/ui"
 import { PlayIcon, XIcon } from "lucide-react"
 import {
   type ComponentProps,
+  memo,
   use,
   useLayoutEffect,
   useMemo,
@@ -31,6 +32,7 @@ import {
   mentionsIn,
   MentionTintContext,
   PathIcon,
+  reuseNames,
 } from "./mentions"
 import { looksAs } from "./look"
 import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
@@ -98,10 +100,10 @@ export type AgentComposerProps = {
   context?: ConfigBarProps["context"] | undefined
   /** Where the agent's settings are: in a line under it, or only the model in the composer itself, as on a phone. */
   settings?: "under" | "inside"
-  /** Which agent the chat has, where it can have another: on a phone the + and the model offer that. */
-  other?: OtherAgent | undefined
   /** In place of "Ask" and the agent's name, while nothing is written. */
   placeholder?: string | undefined
+  /** Which agent the chat has, where it can have another: on a phone the + and the model offer that. */
+  other?: OtherAgent | undefined
   /** At the end of the line under it, before how full the context is: such as what chooses another agent. */
   end?: ReactNode
   /** A picture that is not sent was pressed, by its id in `unsentPicturesOf`. */
@@ -144,9 +146,9 @@ export function AgentComposer({
   onFolder,
   context = notKnown,
   settings = "under",
+  placeholder = `Ask ${agent}`,
   other,
   end,
-  placeholder = `Ask ${agent}`,
   onPicture,
   onOpen,
   drawPoster,
@@ -155,6 +157,7 @@ export function AgentComposer({
   const [{ text, attached, named = [], starting, reading, sending }, change] = unsent ?? own
   /** What the words ask on the side, if they do. */
   const asideIn = (words: string) => (onAside ? askedAside(words) : undefined)
+  const indexNames = useMemo(() => reuseNames(), [])
   const nameable = mentions
     ? [...mentions.offered, ...mentions.chats, ...mentions.apps, ...(mentions.models ?? [])]
     : []
@@ -163,7 +166,9 @@ export function AgentComposer({
   const isAside = asideIn(text) !== undefined
   const offered = isAside ? nameable.filter(isNear) : nameable
   const setText = (words: string) =>
-    change((now) => (now.starting ? now : { ...now, text: words, named: farIn(words, nameable, now.named) }))
+    change((now) =>
+      now.starting ? now : { ...now, text: words, named: farIn(indexNames, words, nameable, now.named) },
+    )
   const room = useChatRoom()
   const box = useRef<HTMLDivElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -205,7 +210,9 @@ export function AgentComposer({
   const tintOf = use(MentionTintContext)
   // Its tab was closed, or its computer is away.
   const noted = named.map((far) => ({ name: far.name, icon: iconOf(far, 20), tint: tintOf(far), far }))
-  const found = mentionsIn(text, [...nameable, ...noted]).filter(({ known }) => !isAside || !known || isNear(known))
+  const found = mentionsIn(text, noted.length ? [...nameable, ...noted] : nameable, indexNames).filter(
+    ({ known }) => !isAside || !known || isNear(known),
+  )
   const inWords = apartFrom(found, commandsIn(text, commands, state.commands))
   const names = found.map(({ from, to, known: one, path }) => ({
     ...{ from, to },
@@ -262,18 +269,37 @@ export function AgentComposer({
     if (files.reduce((sum, file) => sum + (getsSmaller(file) ? 0 : file.size), bytes) > MOST_BYTES) return tooMuch()
     const all = files.map((file) => {
       const { promise: givenUp, resolve } = Promise.withResolvers<undefined>()
-      return { file, givenUp, one: { name: file.name, giveUp: () => resolve(undefined) } }
+      const task = {
+        file,
+        givenUp,
+        cancelled: false,
+        one: {
+          name: file.name,
+          giveUp: () => {
+            task.cancelled = true
+            resolve(undefined)
+          },
+        },
+      }
+      return task
     })
-    change((now) => ({ ...now, reading: [...now.reading, ...all.map(({ one }) => one)] }))
+    const batch: Unsent["reading"] = all.map(({ one }) => one)
+    change((now) => ({ ...now, reading: [...now.reading, ...batch] }))
     let isBroken = false
     // One by one, as a phone has no room for ten photos at once, and each is there as soon as it can be.
-    for (const { file, givenUp, one } of all) {
+    for (const { file, givenUp, one, cancelled } of all) {
+      // A race would still start decoding a photo that was cancelled while it waited.
+      if (cancelled) continue
       const read = await Promise.race([givenUp, attach(file)]).catch(() => {
         isBroken = true
       })
       bytes += weightOf(read ?? [])
       if (bytes > MOST_BYTES) {
-        change((now) => all.reduce((left, { one: other }) => haveRead(left, other), now))
+        const stopped = new Set(batch)
+        change((now) => {
+          const reading = now.reading.filter((other) => !stopped.has(other))
+          return reading.length === now.reading.length ? now : { ...now, reading }
+        })
         return tooMuch()
       }
       change((now) => haveRead(now, one, read ?? []))
@@ -327,7 +353,7 @@ export function AgentComposer({
     }
     const aside = asideIn(words)
     const to = aside === undefined || !onAside ? onSend : onAside
-    const sent = { attached, named: farIn(words, nameable, named) }
+    const sent = { attached, named: farIn(indexNames, words, nameable, named) }
     const prompt = promptOf({ ...sent, text: aside ?? words })
     if (room && box.current) setLeaving(room, aside === undefined ? leavingFrom(box.current) : undefined)
     try {
@@ -445,100 +471,15 @@ export function AgentComposer({
             <>
               <SharedNotes notes={state.notes} onForget={onForget} />
               {attached.length + reading.length + shells.length > 0 && (
-                // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
-                <div className="flex flex-wrap gap-2 p-1 pb-2">
-                  {shells.map(({ command }, i) => (
-                    <AttachedFile
-                      key={i}
-                      name={command}
-                      detail="Running"
-                      sticker="terminal"
-                      className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
-                    />
-                  ))}
-                  {attached.map((one, i) => (
-                    <div key={i} data-attached={i} className="relative max-w-full min-w-0">
-                      {one.content.type === "image" ? (
-                        <button
-                          type="button"
-                          data-picture={unsentId(i)}
-                          aria-label={`Open ${one.name}`}
-                          className="block rounded-lg outline-none"
-                          onClick={() => onPicture?.(unsentId(i))}
-                        >
-                          <img
-                            src={shownOf(one.content).src}
-                            alt={one.name}
-                            // Dragged and let go, it would be there twice.
-                            draggable={false}
-                            className="block size-14 rounded-lg border object-cover"
-                          />
-                        </button>
-                      ) : one.pictures?.[0] ? (
-                        <div data-slot="composer-pictured">
-                          <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
-                          <FileCard
-                            one={one}
-                            onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
-                            detail={reading.some(({ to }) => to === one) ? "Reading its text…" : one.detail}
-                            sticker={null}
-                            className="pr-6 pl-2.5"
-                          />
-                        </div>
-                      ) : drawPoster && one.content.type === "path" && isVideo(one.content.path) ? (
-                        <FileCard
-                          one={one}
-                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
-                          sticker={null}
-                          before={
-                            <span data-slot="card-video">
-                              {drawPoster(one.content.path)}
-                              <PlayIcon data-play="" />
-                            </span>
-                          }
-                          className="min-w-0 pr-6 pl-2.5"
-                        />
-                      ) : (
-                        <FileCard
-                          one={one}
-                          onPicture={onPicture && (() => onPicture(unsentId(i)))}
-                          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
-                          detail={one.detail}
-                          sticker={one.sticker}
-                          className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
-                        />
-                      )}
-                      <button
-                        type="button"
-                        data-slot="composer-remove"
-                        aria-label={`Remove ${one.name}`}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => change((now) => replaced(now, one))}
-                      >
-                        <XIcon className="size-3" />
-                      </button>
-                    </div>
-                  ))}
-                  {reading.map((one, i) =>
-                    one.to ? null : (
-                      <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
-                        <Spinner aria-label={`Reading ${one.name}`} />
-                        <button
-                          type="button"
-                          data-slot="composer-remove"
-                          aria-label={`Leave out ${one.name}`}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            one.giveUp()
-                            change((now) => haveRead(now, one))
-                          }}
-                        >
-                          <XIcon className="size-3" />
-                        </button>
-                      </div>
-                    ),
-                  )}
-                </div>
+                <AttachmentCards
+                  shells={shells}
+                  attached={attached}
+                  reading={reading}
+                  change={change}
+                  onPicture={onPicture}
+                  onOpen={onOpen}
+                  drawPoster={drawPoster}
+                />
               )}
             </>
           }
@@ -560,6 +501,130 @@ function isAtTop(field: HTMLTextAreaElement): boolean {
   const [line = 0, above = 0, below = 0] = [lineHeight, paddingTop, paddingBottom].map(Number.parseFloat)
   return field.selectionStart === 0 || field.scrollHeight - above - below < 2 * line
 }
+
+type CardActions = Pick<AgentComposerProps, "onOpen" | "onPicture" | "drawPoster"> & {
+  change: NonNullable<AgentComposerProps["unsent"]>[1]
+}
+
+/** Typing leaves these alone. When another file finishes reading, only its card changes. */
+const AttachmentCards = memo(function AttachmentCards({
+  attached,
+  reading,
+  shells,
+  ...actions
+}: Pick<Unsent, "attached" | "reading"> & CardActions & { shells: { command: string }[] }) {
+  const pending = new Set(reading.map(({ to }) => to))
+  return (
+    // 8px from the capsule's edge, so a corner of 14px runs along its 22px.
+    <div className="flex flex-wrap gap-2 p-1 pb-2">
+      {shells.map(({ command }, i) => (
+        <AttachedFile
+          key={i}
+          name={command}
+          detail="Running"
+          sticker="terminal"
+          className="h-14 max-w-56 rounded-lg border pr-3 pl-2.5"
+        />
+      ))}
+      {attached.map((one, i) => (
+        <AttachmentCard key={i} one={one} i={i} isReading={pending.has(one)} {...actions} />
+      ))}
+      {reading.map((one, i) =>
+        one.to ? null : (
+          <div key={i} className="relative grid size-14 place-items-center rounded-lg border bg-muted">
+            <Spinner aria-label={`Reading ${one.name}`} />
+            <button
+              type="button"
+              data-slot="composer-remove"
+              aria-label={`Leave out ${one.name}`}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                one.giveUp()
+                actions.change((now) => haveRead(now, one))
+              }}
+            >
+              <XIcon className="size-3" />
+            </button>
+          </div>
+        ),
+      )}
+    </div>
+  )
+})
+
+const AttachmentCard = memo(function AttachmentCard({
+  one,
+  i,
+  isReading,
+  onOpen,
+  onPicture,
+  drawPoster,
+  change,
+}: CardActions & { one: Attachment; i: number; isReading: boolean }) {
+  return (
+    <div data-attached={i} className="relative max-w-full min-w-0">
+      {one.content.type === "image" ? (
+        <button
+          type="button"
+          data-picture={unsentId(i)}
+          aria-label={`Open ${one.name}`}
+          className="block rounded-lg outline-none"
+          onClick={() => onPicture?.(unsentId(i))}
+        >
+          <img
+            src={shownOf(one.content).src}
+            alt={one.name}
+            // Dragged and let go, it would be there twice.
+            draggable={false}
+            className="block size-14 rounded-lg border object-cover"
+          />
+        </button>
+      ) : one.pictures?.[0] ? (
+        <div data-slot="composer-pictured">
+          <CardPicture id={unsentId(i)} image={one.pictures[0]} onOpen={onPicture} />
+          <FileCard
+            one={one}
+            onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+            detail={isReading ? "Reading its text…" : one.detail}
+            sticker={null}
+            className="pr-6 pl-2.5"
+          />
+        </div>
+      ) : drawPoster && one.content.type === "path" && isVideo(one.content.path) ? (
+        <FileCard
+          one={one}
+          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+          sticker={null}
+          before={
+            <span data-slot="card-video">
+              {drawPoster(one.content.path)}
+              <PlayIcon data-play="" />
+            </span>
+          }
+          className="min-w-0 pr-6 pl-2.5"
+        />
+      ) : (
+        <FileCard
+          one={one}
+          onPicture={onPicture && (() => onPicture(unsentId(i)))}
+          onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
+          detail={one.detail}
+          sticker={one.sticker}
+          className="h-14 max-w-56 rounded-lg border pr-6 pl-2.5"
+        />
+      )}
+      <button
+        type="button"
+        data-slot="composer-remove"
+        aria-label={`Remove ${one.name}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => change((now) => replaced(now, one))}
+      >
+        <XIcon className="size-3" />
+      </button>
+    </div>
+  )
+})
 
 type FileCardProps = Pick<ComponentProps<typeof AttachedFile>, "detail" | "sticker" | "className"> & {
   one: Attachment

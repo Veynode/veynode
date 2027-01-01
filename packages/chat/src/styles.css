@@ -1279,13 +1279,14 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
     }
   }
 }
-/* Of three ways the last has a row of its own: the name of an agent is in it. */
-[data-slot="setting-up"] [data-slot="talk-card-foot"]:has(> :nth-child(3)) {
+/* Of three ways the last has a row of its own: the name of an agent is in it.
+   Match data-wide before counting: a bare :nth-child in :has makes WebKit count unrelated long lists. */
+[data-slot="setting-up"] [data-slot="talk-card-foot"]:has(> [data-wide]:nth-child(3)) {
   flex-wrap: wrap;
 }
 /* Asked of each button: `:has(…)` on the foot and then a button in it has a browser style every button anew. */
 [data-slot="setting-up"] [data-slot="talk-card-foot"] > [data-slot="button"][data-wide] {
-  &:nth-child(-n + 2):has(~ :nth-child(3)) {
+  &:nth-child(-n + 2):has(~ [data-wide]:nth-child(3)) {
     border-radius: 0;
   }
   &:nth-child(n + 3):last-child {

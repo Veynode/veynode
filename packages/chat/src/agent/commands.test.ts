@@ -30,3 +30,12 @@ test("commands are found at the start and behind a space, and not in a path", ()
   expect(found("/btw run /pdf, then /$deploy")).toEqual(["/btw", "/pdf", "/$deploy"])
   expect(found("Say /btw, /pdfs, /pdf/a and src/plan")).toEqual([])
 })
+
+test("the same command list can have different names allowed after the first word", () => {
+  const text = "  /pdf /plan /pdf"
+  const found = (named: typeof commands) =>
+    commandsIn(text, commands, named).map(({ from, to }) => text.slice(from, to))
+  expect(found([command("plan")])).toEqual(["/pdf", "/plan"])
+  expect(found([])).toEqual(["/pdf"])
+  expect(found(commands)).toEqual(["/pdf", "/plan", "/pdf"])
+})

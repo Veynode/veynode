@@ -14,13 +14,18 @@ export const hideCaret = (words: HTMLTextAreaElement, duration: number) =>
 const running = new WeakMap<HTMLElement, Animation>()
 
 /** Ends the glide that runs. Returns how much higher the field was drawn than it is laid out, in px: less than 0 as it grew. */
-export function stopGrowing(words: HTMLTextAreaElement): number {
+export function stopGrowing(words: HTMLTextAreaElement) {
   const place = words.parentElement
   const animation = place && running.get(place)
-  if (!animation) return 0
-  const drawn = parseFloat(getComputedStyle(place).marginTop)
+  if (!animation) return
+  running.delete(place)
+  if (animation.playState === "finished" || animation.playState === "idle") return
+  // The field has equal block margins (-m-(--composer-edge) when stacked). Only the top
+  // animates, so the bottom gives its resting position without a style flush after cancel().
+  const { marginTop, marginBottom } = getComputedStyle(place)
+  const rest = parseFloat(marginBottom)
   animation.cancel()
-  return drawn - parseFloat(getComputedStyle(place).marginTop)
+  return { offset: parseFloat(marginTop) - rest, rest }
 }
 
 /**
@@ -31,10 +36,10 @@ export function stopGrowing(words: HTMLTextAreaElement): number {
  * iOS draws the caret itself, from the upper edge of what it is in, and does not hear that this moves: it would stay some
  * px off. It is gone on the way, and once it is back iOS has its place anew.
  */
-export function grow(words: HTMLTextAreaElement, by: number, way = WAY): void {
+export function grow(words: HTMLTextAreaElement, by: number, resting?: number, way = WAY): void {
   const place = words.parentElement
   if (!place || Math.abs(by) < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  const rest = parseFloat(getComputedStyle(place).marginTop)
+  const rest = resting ?? parseFloat(getComputedStyle(place).marginTop)
   const animation = place.animate(
     {
       marginTop: [`${rest - by}px`, `${rest}px`],
@@ -56,10 +61,14 @@ export function useLowering(
   const was = useRef(0)
   useLayoutEffect(() => {
     const words = editor.current
-    const height = box.current?.offsetHeight ?? 0
+    // An empty attachment row takes no space. Reading its height would lay out the new glide.
+    const height = box.current?.hasChildNodes() ? box.current.offsetHeight : 0
     const less = was.current - height
     was.current = height
-    if (words && less > 0) grow(words, -less - Math.max(0, stopGrowing(words)), LOWER)
+    if (words && less > 0) {
+      const glide = stopGrowing(words)
+      grow(words, -less - Math.max(0, glide?.offset ?? 0), glide?.rest, LOWER)
+    }
   }, [editor, box, top])
 }
 

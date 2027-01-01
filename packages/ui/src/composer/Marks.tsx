@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react"
 
-import { placesOf, type Span } from "./places"
+import { createMirror, type Mirror, placesOf, type Span } from "./places"
 
 /** A name in the words that begins with a sign, and the icon that is drawn over the sign. Without one the sign stays. */
 export type Mark = Span & { icon?: ReactNode; tint?: string | undefined }
@@ -30,18 +30,35 @@ export function Marks({ editor, text, marks }: Props) {
   const under = useRef<HTMLDivElement>(null)
   const over = useRef<HTMLDivElement>(null)
   const draw = useRef(() => {})
+  const mirror = useRef<Mirror>(undefined)
+  useLayoutEffect(() => {
+    const field = editor.current
+    if (!field) return
+    const copy = createMirror(field, () => draw.current())
+    const scroll = () => follow(field, under.current, over.current)
+    field.addEventListener("scroll", scroll, { passive: true })
+    mirror.current = copy
+    return () => {
+      mirror.current = undefined
+      field.removeEventListener("scroll", scroll)
+      copy.dispose()
+    }
+  }, [editor])
   useLayoutEffect(() => {
     draw.current = () => {
       const field = editor.current
       if (!field) return
       // The names, and then their signs: all in one go, as each time the words are set once more for it.
-      const places = placesOf([...marks, ...marks.map(({ from }) => ({ from, to: from + 1 }))], field)
+      const spans = marks.map(({ from, to }) => ({ from, to }))
+      for (const { from, icon } of marks) if (icon) spans.push({ from, to: from + 1 })
+      const places = placesOf(spans, field, mirror.current)
+      let next = marks.length
       // The icons and the grounds are measured by the size of the words.
       const size = getComputedStyle(field).fontSize
       for (const layer of [under.current, over.current]) if (layer) layer.style.fontSize = size
       setDrawn(
         marks.flatMap(({ icon, tint }, i) => {
-          const sign = places[marks.length + i]?.[0]
+          const sign = places[icon ? next++ : i]?.[0]
           return sign ? [{ sign, lines: places[i]!, icon, tint }] : []
         }),
       )
@@ -54,24 +71,6 @@ export function Marks({ editor, text, marks }: Props) {
     })
     return () => cancelAnimationFrame(frame)
   }, [editor, text, marks])
-  // Apart from the words: a new observer tells at once, and all would be drawn twice for each key.
-  useLayoutEffect(() => {
-    const field = editor.current
-    if (!field) return
-    const again = () => draw.current()
-    const scroll = () => follow(field, under.current, over.current)
-    // It gets another width, or grows after this.
-    const observer = new ResizeObserver(again)
-    observer.observe(field)
-    field.addEventListener("scroll", scroll, { passive: true })
-    // The font of the signs is there only once it was asked for.
-    document.fonts.addEventListener("loadingdone", again)
-    return () => {
-      observer.disconnect()
-      field.removeEventListener("scroll", scroll)
-      document.fonts.removeEventListener("loadingdone", again)
-    }
-  }, [editor])
   return (
     <>
       <div data-slot="composer-marks" data-under="" aria-hidden>

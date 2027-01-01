@@ -195,8 +195,19 @@ function block(whole: string, tag: string, attributes: string, inside: string): 
   return added(tag, attributes, inside)
 }
 
-/** Between the fences of a code block a text is only shown. */
-const isCode = (all: string, at: number) => (all.slice(0, at).match(/^```/gm)?.length ?? 0) % 2 === 1
+/** Matches in one pass arrive in order. Count each opening or closing fence just once. */
+function codeAt(text: string) {
+  const fences = /^```/gm
+  let next = fences.exec(text)?.index ?? Infinity
+  let inside = false
+  return (at: number) => {
+    while (next + 3 <= at) {
+      inside = !inside
+      next = fences.exec(text)?.index ?? Infinity
+    }
+    return inside
+  }
+}
 
 /**
  * The words the person wrote, and what goes with them: commands they ran, texts they pasted, elements of a page, files
@@ -214,15 +225,19 @@ export function readPrompt(
     from: string,
     pattern: RegExp,
     read: (whole: string, ...parts: (string | undefined)[]) => SentFile | string | undefined,
-  ) =>
-    from.replace(pattern, (whole: string, ...rest: unknown[]) => {
+  ) => {
+    let isCode: ReturnType<typeof codeAt> | undefined
+    return from.replace(pattern, (whole: string, ...rest: unknown[]) => {
       const at = rest.findIndex((one) => typeof one === "number")
-      if (!whole || isCode(from, rest[at] as number)) return whole
+      if (!whole) return whole
+      isCode ??= codeAt(from)
+      if (isCode(rest[at] as number)) return whole
       const taken = read(whole, ...(rest.slice(0, at) as (string | undefined)[]))
       if (typeof taken === "string") return taken
       if (taken) files.push(taken)
       return ""
     })
+  }
 
   // These first: what is in them is not looked through.
   let text = take(all, LETTER, (whole) => {

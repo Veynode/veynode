@@ -21,11 +21,21 @@ const LEAST_WIDTH = 48
 /** Of what nobody knows the size of: one that was sent has a small room, and one of the agent's fills its tile. */
 export const UNKNOWN = { sent: { width: 120, height: 120 }, made: { width: 800, height: 600 } }
 
+// A picture keeps its source. Measuring the row and drawing it can share the header read.
+const sizes = new WeakMap<Picture, Size | null>()
+
 /** How large it is, as far as that is known. */
-export function ownSize({ data, named }: Picture): Size | undefined {
-  if (!named) return pictureSize(data)
-  const { width, height } = named
-  return width && height ? { width, height } : undefined
+export function ownSize(picture: Picture): Size | undefined {
+  const { named, data } = picture
+  if (named) {
+    const { width, height } = named
+    return width && height ? { width, height } : undefined
+  }
+  const known = sizes.get(picture)
+  if (known !== undefined) return known ?? undefined
+  const size = pictureSize(data)
+  sizes.set(picture, size ?? null)
+  return size
 }
 
 /** How large it is in px, on a screen with so many pixels for each. Undefined if that is not known. */
@@ -90,8 +100,13 @@ export function madeHeight(sizes: (Size | undefined)[], room: number): number {
     const widths = ratios.map((ratio) => between(LEAST_WIDTH, ratio * height, room))
     return linesHigh(widths, height, GAP, room)
   }
-  const columns = columnsOf(sizes.length)
-  const rows = Math.ceil(sizes.length / columns)
+  return gridHeight(sizes.length, room)
+}
+
+/** In a grid only the number matters, regardless of each picture's size. */
+export function gridHeight(count: number, room: number): number {
+  const columns = columnsOf(count)
+  const rows = Math.ceil(count / columns)
   const gaps = (columns - 1) * GAP
   const tile = (Math.min(room, columns * TILE + gaps) - gaps) / columns
   return (rows * tile * 3) / 4 + (rows - 1) * GAP

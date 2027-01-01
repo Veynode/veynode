@@ -39,3 +39,21 @@ export const pathMention = (path: string) => (/\s/.test(path) ? `@"${path}"` : `
 
 /** The command after a `!` at the start, which the person runs themselves. Empty for the sign alone. */
 export const shellIn = (text: string) => /^!([\s\S]*)$/.exec(text)?.[1]?.trim()
+
+/** As it is compared: macOS may keep a letter and its accent apart. */
+export const plain = (text: string) => text.normalize("NFC").toLowerCase()
+
+/** Prefixes before other matches, each in the original order. Only prefixes can fill the menu early. */
+export function bestMatches<T extends { name: string }>(all: T[], typed: string, limit = Infinity): T[] {
+  if (!typed) return all.slice(0, limit)
+  const first: T[] = []
+  const rest: T[] = []
+  for (const one of all) {
+    const at = plain(one.name).indexOf(typed)
+    if (at === 0) {
+      first.push(one)
+      if (first.length === limit) return first
+    } else if (at > 0 && first.length + rest.length < limit) rest.push(one)
+  }
+  return first.concat(rest.slice(0, limit - first.length))
+}

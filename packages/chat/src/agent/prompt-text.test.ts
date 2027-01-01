@@ -187,3 +187,11 @@ test("a long text is short at first", () => {
   // No sign is cut in two.
   expect(shortOf(`a${"😀".repeat(900)}`)).toBe(`a${"😀".repeat(599)}…`)
 })
+
+test("only pasted blocks outside code fences become files, including after several fences", () => {
+  const paste = (s: string) => "<pasted_content>" + s + "</pasted_content>"
+  const quote = ["```text", paste("inside"), "```"].join("\n")
+  const { text, files } = readPrompt([paste("first"), quote, paste("second"), quote, paste("last")].join("\n"))
+  expect(text).toBe([quote, quote].join("\n"))
+  expect(files.map((file) => file.opens?.text)).toEqual(["first", "second", "last"])
+})

@@ -9,17 +9,36 @@ export function commandIn(text: string, commands: Command[]): string | undefined
   return commands.some((command) => command.name === name) ? name : undefined
 }
 
+// The composer and the messages share the agent's list across edits.
+const patterns = new WeakMap<Command[], RegExp>()
+const names = new WeakMap<Command[], Set<string>>()
+
 /**
  * Where the words have a command, with its slash: any of them at the start, and elsewhere those that the agent knows by
  * name (`named`).
  */
 export function commandsIn(text: string, commands: Command[], named = commands): { from: number; to: number }[] {
   if (commands.length === 0 || !text.includes("/")) return []
-  const known = new Set(named.map(({ name }) => name))
-  const pattern = new RegExp(`(?<!\\S)/(${oneOf(commands.map(({ name }) => name))})${NAME_END}`, "g")
-  return [...text.matchAll(pattern)].flatMap(({ 0: all, 1: name, index }) =>
-    known.has(name!) || text.slice(0, index).trim() === "" ? [{ from: index, to: index + all.length }] : [],
-  )
+  let pattern = patterns.get(commands)
+  if (!pattern) {
+    pattern = new RegExp(`(?<!\\S)/(${oneOf(commands.map(({ name }) => name))})${NAME_END}`, "g")
+    patterns.set(commands, pattern)
+  }
+  let known = named === commands ? undefined : names.get(named)
+  if (named !== commands && !known) {
+    known = new Set(named.map(({ name }) => name))
+    names.set(named, known)
+  }
+  let first: number | undefined
+  const found = []
+  for (const { 0: all, 1: name, index } of text.matchAll(pattern)) {
+    if (known && !known.has(name!)) {
+      first ??= text.search(/\S/)
+      if (index !== first) continue
+    }
+    found.push({ from: index, to: index + all.length })
+  }
+  return found
 }
 
 /** The commands of the agent, for the prompts that name one. */

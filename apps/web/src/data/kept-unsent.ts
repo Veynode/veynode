@@ -141,7 +141,8 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
       isUntouched || !is ? { text: there.text, attached: [...there.attached, ...noRoom] } : together(there, is)
     const both = { ...(is ?? nothingUnsent), text, attached }
     const going = was?.going ?? NOTHING
-    const isAll = isSame(there, { text, attached: attached.filter((file) => !noRoom.includes(file)) })
+    const missing = noRoom.length ? new Set(noRoom) : undefined
+    const isAll = isSame(there, { text, attached: missing ? attached.filter((file) => !missing.has(file)) : attached })
     const as = isAll && isSame(going, partsOf(both).going) ? both : undefined
     kept.set(chat, { id: there.id, text: there.text, attached: there.attached, going, as, noRoom })
     unsent.change(chat, () => both)
@@ -168,7 +169,7 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
     const isGoingSame = isSame(was?.going, going)
     const id = isDraftSame ? was?.id : isEmpty(draft) ? undefined : `${now()} ${Math.random()}`
 
-    const put = async (files: Files, goingFiles: Files) => {
+    const put = async (files: Files, goingFiles: Files, noRoom: Files = []) => {
       const change: Change = {}
       if (!isDraftSame) change.words = id === undefined ? null : { text: draft.text, at: now(), id }
       if (change.words && !hasSameFiles(was, { ...draft, attached: files })) change.files = files
@@ -180,7 +181,6 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
         await look(chat)
         return false
       }
-      const noRoom = draft.attached.filter((file) => !files.includes(file))
       if (is || !isEmpty(going))
         kept.set(chat, {
           id,
@@ -197,10 +197,16 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
       return await put(draft.attached, going.attached)
     } catch (error) {
       // There is no room for its files. The words are short, and what is there already needs none.
-      const files = draft.attached.filter((file) => was?.attached.includes(file))
+      const saved = new Set(was?.attached)
+      const files: Files = []
+      const noRoom: Files = []
+      for (const file of draft.attached) {
+        if (saved.has(file)) files.push(file)
+        else noRoom.push(file)
+      }
       const isNews = was?.text !== draft.text || !hasSameFiles(was, { ...draft, attached: files }) || !isGoingSame
       if (!isNews) throw error
-      return await put(files, [])
+      return await put(files, [], noRoom)
     }
   }
 
@@ -303,7 +309,17 @@ export async function keepUnsent(box: Box = browserBox(), now = Date.now): Promi
 function together(there: Some, here: Some): Some {
   const [one, other] = [there.text, here.text]
   const text = one.startsWith(other) ? one : other.startsWith(one) ? other : `${one}\n${other}`
-  const isHere = (file: Files[number]) => here.attached.some((mine) => isSameFile(mine, file))
+  // A folder can contain hundreds of index.ts files. Older stored entries may lack a path.
+  const usePaths = here.attached.every(({ content }) => content.type !== "path" || typeof content.path === "string")
+  const keyOf = ({ name, content }: Files[number]) => (usePaths && content.type === "path" ? content.path : name)
+  const candidates = new Map<string, Files>()
+  for (const file of here.attached) {
+    const key = keyOf(file)
+    const group = candidates.get(key)
+    if (group) group.push(file)
+    else candidates.set(key, [file])
+  }
+  const isHere = (file: Files[number]) => candidates.get(keyOf(file))?.some((mine) => isSameFile(mine, file))
   return { text, attached: [...there.attached.filter((file) => !isHere(file)), ...here.attached] }
 }
 
@@ -311,7 +327,10 @@ const isEmpty = ({ text, attached }: Some) => text === "" && attached.length ===
 const isSame = (one: Some | undefined, other: Some) => (one?.text ?? "") === other.text && hasSameFiles(one, other)
 function hasSameFiles(one: Some | undefined, other: Some): boolean {
   const files = one?.attached ?? []
-  return files.length === other.attached.length && files.every((file, i) => file === other.attached[i])
+  return (
+    files === other.attached ||
+    (files.length === other.attached.length && files.every((file, i) => file === other.attached[i]))
+  )
 }
 /** Another tab has copies of its own. */
 const isSameFile = (one: Files[number], other: Files[number]): boolean =>

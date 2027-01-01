@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 
-import { erasedAt, keptOut, mentionsIn } from "./mentions"
+import { commandsIn } from "./commands"
+import { apartFrom, erasedAt, farIn, keptOut, mentionsIn, reuseNames } from "./mentions"
 
 const found = (text: string, ...names: string[]) =>
   mentionsIn(
@@ -20,6 +21,17 @@ test("names and paths are found where they stand, and what only looks like one i
     "@package.json",
   ])
   expect(found("Use @veynode/ui, ask @jayden or a@b.ts, @Terminal")).toEqual([])
+})
+
+test("commands inside paths and chat names are skipped without losing the ones between them", () => {
+  const text = '/run @"notes /run /run todo.md" /run @chat /run /run'
+  const names = mentionsIn(text, [{ name: "chat /run" }])
+  const commands = commandsIn(text, [{ name: "run", description: "" }])
+  expect(apartFrom(names, commands).map((one) => one.from)).toEqual([
+    0,
+    text.indexOf("/run @chat"),
+    text.lastIndexOf("/run"),
+  ])
 })
 
 test("a name is erased as a whole, from its end, its start and within", () => {
@@ -45,4 +57,20 @@ test("the caret stays out of a name: a step goes past it, a click to the nearer 
   expect(keptOut(names, at(4, 12), at(3, 12))).toEqual({ start: 9, end: 12 })
   // Typed into being around a caret that has not moved.
   expect(keptOut(names, at(4), at(4))).toEqual({ start: 4, end: 4 })
+})
+
+test("the same names use the current computer, with offered names before remembered ones", () => {
+  const index = reuseNames()
+  const first = { name: "mini", kind: "computer" as const, on: "one" }
+  const second = { ...first, on: "two" }
+  const current = { name: "Mini", far: second }
+  expect(farIn(index, "@Mini", [{ name: "Mini", far: first }], [first])).toEqual([first])
+  expect(farIn(index, "@Mini", [current], [first])).toEqual([second])
+  expect(mentionsIn("@mini", [current, { name: "mini", far: first }], index)[0]?.known).toBe(current)
+  expect(farIn(index, "@Mini", [{ name: "Mini" }], [first])).toEqual([])
+  expect(farIn(index, "@Mini", [{ name: "Else" }], [first])).toEqual([first])
+})
+
+test("a known name that looks like a path is marked only once", () => {
+  expect(found("@a.ts @b.ts @a.ts", "a.ts")).toEqual(["@a.ts", "@b.ts", "@a.ts"])
 })

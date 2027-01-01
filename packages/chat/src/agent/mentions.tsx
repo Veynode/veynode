@@ -37,23 +37,55 @@ const PATH = /(?<![\w@./-])@(?:"([^"\n]+)"|([^\s@"]+))/g
 /** A package and a person are written so too: only what has the ending of a file, or is a folder with its slash. */
 const isPath = (path: string) => path.endsWith("/") || /\/[^/]*\.\w+$/.test(path) || fileSticker(path) !== "doc"
 
-/** The names after an @ in a text, in their order: those that are known (`name` in any letters), and paths. */
-export function mentionsIn<T extends { name: string }>(text: string, known: T[]): Found<T>[] {
-  if (!text.includes("@")) return []
+type Name = { name: string }
+
+function indexNames(known: Name[]) {
+  const byName = new Map<string, number>()
+  // The first offered under a name wins, even over a noted name from another computer.
+  for (let i = known.length - 1; i >= 0; i--) byName.set(known[i]!.name.toLowerCase(), i)
+  return { byName, pattern: mentionPattern(byName.keys()) }
+}
+
+/** One pattern per composer, shared by the marks and the outgoing mentions. Icons and computers can change
+ * while the names stay the same, so look them up in the current list by position. */
+export function reuseNames() {
+  let names: string[] = []
+  let last: ReturnType<typeof indexNames> | undefined
+  return (known: Name[]) => {
+    if (last && names.length === known.length && names.every((name, i) => name === known[i]!.name)) return last
+    last = indexNames(known)
+    names = known.map(({ name }) => name)
+    return last
+  }
+}
+
+function knownIn<T extends Name>(text: string, known: T[], indexOf: typeof indexNames): Found<T>[] {
   const found: Found<T>[] = []
   if (known.length > 0) {
-    const byName = new Map(known.toReversed().map((one) => [one.name.toLowerCase(), one]))
-    for (const { 0: all, 1: name, index } of text.matchAll(mentionPattern(byName.keys()))) {
-      const one = byName.get(name!.toLowerCase())
+    const { byName, pattern } = indexOf(known)
+    for (const { 0: all, 1: name, index } of text.matchAll(pattern)) {
+      const at = byName.get(name!.toLowerCase())
+      const one = at === undefined ? undefined : known[at]
       if (one) found.push({ from: index, to: index + all.length, known: one })
     }
   }
+  return found
+}
+
+/** The names after an @ in a text, in their order: those that are known (`name` in any letters), and paths. */
+export function mentionsIn<T extends Name>(text: string, known: T[], indexOf = indexNames): Found<T>[] {
+  if (!text.includes("@")) return []
+  const found = knownIn(text, known, indexOf)
+  const named = found.length
+  let next = 0
   for (const { 0: all, 1: quoted, 2: plain = "", index } of text.matchAll(PATH)) {
+    while (next < named && found[next]!.from < index) next++
+    if (next < named && found[next]!.from === index) continue
     const path = quoted ?? plain.replace(/[.,;:!?)\]}'。，、；：！？）]+$/, "")
-    if (!isPath(path) || found.some(({ from }) => from === index)) continue
+    if (!isPath(path)) continue
     found.push({ from: index, to: index + (quoted === undefined ? path.length + 1 : all.length), path })
   }
-  return found.toSorted((a, b) => a.from - b.from)
+  return named && named < found.length ? found.sort((a, b) => a.from - b.from) : found
 }
 
 /** The name that Backspace, or Delete, would take a letter of with the caret there: it goes as a whole. */
@@ -92,11 +124,14 @@ export function keptOut(found: { from: number; to: number }[], now: Selected, la
  * the person sees that one.
  */
 export function farIn(
+  indexOf: typeof indexNames,
   text: string,
   offered: { name: string; far?: FarMention | undefined }[],
   noted: FarMention[] = [],
 ): FarMention[] {
-  const all = mentionsIn(text, [...offered, ...noted.map((far) => ({ name: far.name, far }))])
+  if (!text.includes("@")) return []
+  const known = noted.length ? [...offered, ...noted.map((far) => ({ name: far.name, far }))] : offered
+  const all = knownIn(text, known, indexOf)
   return [...new Set(all.flatMap(({ known }) => known?.far ?? []))]
 }
 
@@ -108,10 +143,17 @@ export const PathIcon = ({ path, size }: { path: string; size: number }) => (
 const SIZE = 24
 
 /** Those of the commands that are in no name: a path may have a space and a slash. */
-export const apartFrom = <T extends { from: number; to: number }>(
+export function apartFrom<T extends { from: number; to: number }>(
   names: { from: number; to: number }[],
   commands: T[],
-) => commands.filter((one) => names.every(({ from, to }) => to <= one.from || one.to <= from))
+) {
+  // Both lists are in text order. A name ending before this command cannot cover a later one.
+  let next = 0
+  return commands.filter(({ from, to }) => {
+    while (next < names.length && names[next]!.to <= from) next++
+    return next === names.length || to <= names[next]!.from
+  })
+}
 
 /** What the person said: names with their icons, commands, and the words that shine. */
 export function SaidText({ text, mentions, words }: { text: string; mentions: Named[]; words: RegExp | undefined }) {

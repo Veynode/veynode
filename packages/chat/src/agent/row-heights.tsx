@@ -12,7 +12,7 @@ import { TakeoverCard } from "../parts/TakeoverCard"
 import { AgentRow, NONE } from "./AgentRow"
 import { mentionsIn } from "./mentions"
 import { type Answers, answersOf } from "./option-label"
-import { madeHeight, sentHeight, sizeAt } from "./picture-size"
+import { gridHeight, madeHeight, sentHeight, sizeAt } from "./picture-size"
 import { answeredOf } from "./QuestionCard"
 import { commandOf, isBeingAllowed, noteOf } from "./ToolStep"
 import type { Field } from "./question-fields"
@@ -463,6 +463,7 @@ function heightInside(
     case "text":
       return live ? undefined : answerHeight(item, by.answer)
     case "image":
+      if (pictures && pictures.length > 2) return gridHeight(pictures.length, width)
       return madeHeight(
         sizesOf(
           (pictures ?? [item]).map(({ image }) => image),

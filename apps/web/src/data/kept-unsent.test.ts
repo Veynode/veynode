@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from "bun:test"
-import { haveRead, haveSent, nothingUnsent } from "@veynode/chat/log"
+import { attachPath, haveRead, haveSent, nothingUnsent } from "@veynode/chat/log"
 
 import { type Box, filesKey, idOf, keepUnsent, wordsKey, wouldLoseUnsent } from "./kept-unsent"
 import { unsent } from "./unsent"
@@ -127,6 +127,36 @@ test("what was written while it was read comes behind it", async () => {
   expect(unsent.of("a")).toEqual({ ...nothingUnsent, text: "old\nnew", attached: [file] })
   await settle()
   expect(kept.get("words a")).toMatchObject({ text: "old\nnew" })
+})
+
+test("merging drafts keeps different files with the same name and preserves local copies in order", async () => {
+  await reload()
+  const local = attachPath("/a/a.txt")
+  const remote = attachPath("/b/a.txt")
+  const other = { ...file, content: { ...file.content, data: "Yg==" } }
+  unsent.change("a", (now) => ({ ...now, attached: [local, file, local] }))
+  there("a", "there", [remote, local, other, file])
+  await settle()
+  const { attached } = unsent.of("a")
+  expect(attached).toEqual([remote, other, local, file, local])
+  expect(attached[2]).toBe(local)
+  expect(attached[3]).toBe(file)
+})
+
+test("a full store keeps the previous files and the unsaved ones survive a change from another tab", async () => {
+  await reload()
+  const extra = attachPath("/extra")
+  unsent.change("a", (now) => ({ ...now, attached: [file] }))
+  await settle()
+  isFull = (key) => key === "files a"
+  unsent.change("a", (now) => ({ ...now, text: "edit", attached: [file, extra] }))
+  await settle()
+  expect(kept.get("files a")).toEqual([file])
+  expect(kept.get("words a")).toMatchObject({ text: "edit" })
+  there("a", "there", [file])
+  await settle()
+  expect(unsent.of("a").attached).toEqual([file, extra])
+  expect(wouldLoseUnsent()).toBe(true)
 })
 
 test("what was not sent for a month is forgotten, and what cannot be read", async () => {

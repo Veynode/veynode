@@ -4,7 +4,6 @@ import {
   appMentionOf,
   APPS_SINCE,
   type BenchTab,
-  chatMentionOf,
   computerMentionOf,
   DESKTOP_MENTION,
   elsewhereMentionOf,
@@ -29,12 +28,11 @@ import { namedAgentsQuery } from "../list-queries"
 import { appsQuery, foundQuery, listingQuery } from "../queries"
 import { DesktopAppIcon } from "./DesktopAppIcon"
 import { withFolders } from "./mention-paths"
+import { recentChats } from "./recent-chats"
 
 type Mentions = NonNullable<ComponentProps<typeof AgentComposer>["mentions"]>
 
 const SIZE = 20
-/** Of those not used for longer nobody knows the name. */
-const MOST_CHATS = 100
 
 /** Its apps, for agents on the others too. */
 const lendsApps = ({ view }: Place) => view.hasDesktop !== false && view.config.computerUse
@@ -90,10 +88,15 @@ export function useMentions(
   const models = agents.flatMap(({ id, name: of, models: all, signedOut }) =>
     (signedOut ? [] : all).flatMap(({ name }) => agentRow(name, `Model of ${of}`, id)),
   )
+  const offeredNames = new Set(offered.map(({ name }) => name))
+  const offer = (one: Mentions["offered"][number]) => {
+    offeredNames.add(one.name)
+    offered.push(one)
+  }
   for (const server of servers) {
     const { name, status, switchedOff, entries = [] } = server
-    if (!switchedOff && status !== "sign_in" && status !== "failed" && !offered.some((one) => one.name === name))
-      offered.push({
+    if (!switchedOff && status !== "sign_in" && status !== "failed" && !offeredNames.has(name))
+      offer({
         name,
         detail: entries.length > 0 ? "App" : "MCP server",
         icon: <AppIcon place={place} server={name} size={SIZE} />,
@@ -102,12 +105,12 @@ export function useMentions(
   for (const tab of tabs ?? []) {
     const name = mentionOf(tab)
     // The agent gets all of that name.
-    if (!name || offered.some((one) => one.name === name)) continue
+    if (!name || offeredNames.has(name)) continue
     const icon = <TabIcon sessionId={beside!} tab={tab} size={SIZE} />
-    offered.push({ name, detail: tab.kind === "web" ? "Web page" : "Terminal", icon })
+    offer({ name, detail: tab.kind === "web" ? "Web page" : "Terminal", icon })
   }
   if (config.computerUse && !isSide)
-    offered.push({
+    offer({
       name: DESKTOP_MENTION,
       detail: "Apps on the computer's screen",
       icon: <Sticker kind="monitor" size={SIZE} flat={false} />,
@@ -119,32 +122,30 @@ export function useMentions(
     const open = lentServers(other, place)
     const isReady = other.view.status === "online" && (open.length > 0 || lendsApps(other))
     if (!name || !isReady) continue
-    if (!offered.some((one) => one.name === name))
-      offered.push({
+    if (!offeredNames.has(name))
+      offer({
         ...{ name, detail: "Another computer", far: farOf(name, other, { kind: "computer" }) },
         icon: <ComputerIcon place={other} size={SIZE} />,
         tint: computerPaint(other),
       })
     for (const server of open) {
       const its = elsewhereMentionOf(server.name, other.name)
-      if (!its || offered.some((one) => one.name === its)) continue
+      if (!its || offeredNames.has(its)) continue
       const icon = <AppIcon place={other} server={server.name} size={SIZE} />
       const far = farOf(its, other, { kind: "server", of: server.name })
-      offered.push({ name: its, detail: "MCP server", icon, far })
+      offer({ name: its, detail: "MCP server", icon, far })
     }
   }
   const { sessions } = view
-  const chats = useMemo(() => {
-    const all = new Map<string, Mentions["chats"][number]>()
-    for (const chat of sessions.toSorted((a, b) => b.updatedAt - a.updatedAt)) {
-      const name = chatMentionOf(chat)
-      if (!name || chat.id === sessionId || chat.archivedAt !== undefined || all.has(name)) continue
-      const detail = chat.noFolder ? "Chat" : `Chat in ${splitPath(chat.cwd)[0]}`
-      all.set(name, { name, detail, icon: <AgentIcon agent={chat.agent} size={SIZE} /> })
-      if (all.size === MOST_CHATS) break
-    }
-    return [...all.values()]
-  }, [sessions, sessionId])
+  const chats = useMemo(
+    () =>
+      recentChats(sessions, sessionId).map(({ name, chat }) => ({
+        name,
+        detail: chat.noFolder ? "Chat" : `Chat in ${splitPath(chat.cwd)[0]}`,
+        icon: <AgentIcon agent={chat.agent} size={SIZE} />,
+      })),
+    [sessions, sessionId],
+  )
   const namesApps = config.computerUse && !isSide && view.protocol >= APPS_SINCE
   const { data: installed } = useQuery({ ...appsQuery(place), enabled: namesApps && view.status === "online" })
   const apps = useMemo(
@@ -166,11 +167,13 @@ export function useMentions(
   })
   const installedThere = useQueries({ queries: screens.map(({ its }) => appsQuery(its)) })
   const [first, last]: [Mentions["apps"], Mentions["apps"]] = [[], []]
+  const remoteApps = new Set<string>()
   for (const [i, screen] of screens.entries()) {
     const { its, isInFront } = screen
     for (const { id, name: called } of installedThere[i]?.data ?? []) {
       const name = elsewhereMentionOf(called, its.name)
-      if (!name || [...first, ...last].some((one) => one.name === name)) continue
+      if (!name || remoteApps.has(name)) continue
+      remoteApps.add(name)
       const icon = <DesktopAppIcon place={its} id={id} size={SIZE} />
       const far = farOf(name, its, { kind: "app", of: id, called })
       ;(isInFront ? first : last).push({ name, detail: "App on another computer", icon, far })

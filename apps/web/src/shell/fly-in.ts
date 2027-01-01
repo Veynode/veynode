@@ -25,16 +25,33 @@ type Landing = {
   arrive: () => void
 }
 
-const frame = () => new Promise(requestAnimationFrame)
+type Card = { index: number; element?: HTMLElement }
+const waiting = new Map<string, Promise<Map<Attachment, Card>>>()
 
-function placeOf(chat: string, one: Attachment): HTMLElement | undefined {
-  const at = unsent.of(chat).attached.indexOf(one)
-  if (at < 0) return undefined
-  const cards = document.querySelectorAll<HTMLElement>(
-    `[data-chat="${CSS.escape(chatOf(chat))}"] [data-attached="${at}"]`,
-  )
-  const card = [...cards].find((card) => card.offsetWidth > 0) ?? cards[0]
-  return card?.querySelector<HTMLElement>("[data-picture]") ?? card
+/** All the files of a drop look for their cards together. Look again on the next frame:
+ * the composer may have moved, or a file been sent or removed. */
+function nextCards(chat: string): Promise<Map<Attachment, Card>> {
+  const pending = waiting.get(chat)
+  if (pending) return pending
+  const frame = new Promise(requestAnimationFrame).then(() => {
+    waiting.delete(chat)
+    const { attached } = unsent.of(chat)
+    const cards = new Map<Attachment, Card>()
+    attached.forEach((one, index) => {
+      if (!cards.has(one)) cards.set(one, { index })
+    })
+    const selector = `[data-chat="${CSS.escape(chatOf(chat))}"] [data-attached]`
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      const index = Number(element.dataset.attached)
+      const one = attached[index]
+      const card = one && cards.get(one)
+      if (card?.index !== index) continue
+      if (!card.element || (!card.element.offsetWidth && element.offsetWidth)) card.element = element
+    }
+    return cards
+  })
+  waiting.set(chat, frame)
+  return frame
 }
 
 /** Nothing moves it any more, and nothing lies over it. */
@@ -50,10 +67,9 @@ export async function landingOf(chat: string, one: Attachment): Promise<Landing 
   let hidden: Animation | undefined
   let last: DOMRect | undefined
   while (performance.now() < until) {
-    await frame()
-    // It was sent or taken out.
-    if (!unsent.of(chat).attached.includes(one)) break
-    const now = placeOf(chat, one)
+    const card = (await nextCards(chat)).get(one)
+    if (!card) break
+    const now = card.element?.querySelector<HTMLElement>("[data-picture]") ?? card.element
     if (now !== place) {
       hidden?.cancel()
       hidden = now?.animate({ opacity: [0, 0] }, { duration: Number.POSITIVE_INFINITY })

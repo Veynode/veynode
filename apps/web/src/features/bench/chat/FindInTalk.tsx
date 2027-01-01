@@ -25,8 +25,6 @@ const AROUND_TALK = '[data-slot="transcript"]'
 /** What the reader does in the talk by themselves. */
 const ACTS = ["wheel", "touchmove", "pointerdown", "keydown"] as const
 
-const isDrawn = (range: Range) => range.getBoundingClientRect().height > 0
-
 /**
  * The bar under a talk, and the marks in it. It counts the messages that the node has found, as most of them are not in
  * the page, and marks the words in those that are.
@@ -131,12 +129,21 @@ export function FindInTalk({
     }
     const words = wordsIn(asked)
     void goToEntry(sessionId, seq, (row) => {
-      const places = placesOrLinks(row, words).filter(isDrawn)
-      if (index !== undefined) return places[index]
       const talk = stays ? row.closest(TALK) : null
       const view = talk && uncovered(talk)
-      const seen = view && places.find((place) => isIn(place.getBoundingClientRect(), view))
-      return seen ?? places[0]
+      let first: Range | undefined
+      let drawn = 0
+      for (const place of placesOrLinks(row, words)) {
+        const box = place.getBoundingClientRect()
+        if (box.height <= 0) continue
+        if (index !== undefined) {
+          if (drawn++ === index) return place
+        } else {
+          if (!view || isIn(box, view)) return place
+          first ??= place
+        }
+      }
+      return first
     })
   }
 
@@ -174,12 +181,10 @@ export function FindInTalk({
     if (row && talk && now !== undefined) {
       const view = uncovered(talk)
       if (isIn(row.getBoundingClientRect(), view)) {
-        const places = placesOrLinks(row, wordsIn(asked)).filter(isDrawn)
-        const next = outOfView(
-          places.map((place) => place.getBoundingClientRect()),
-          view,
-          by,
-        )
+        const places = placesOrLinks(row, wordsIn(asked))
+          .map((place) => place.getBoundingClientRect())
+          .filter((box) => box.height > 0)
+        const next = outOfView(places, view, by)
         if (next !== undefined) return goTo(now, next)
       }
     }
@@ -201,7 +206,7 @@ export function FindInTalk({
       data-slot="composer-frame"
       data-instead=""
       data-keyboard-field=""
-      className="relative mx-auto w-full max-w-3xl [&~*]:hidden!"
+      className="relative mx-auto w-full max-w-3xl"
     >
       <FindBar
         look="composer"

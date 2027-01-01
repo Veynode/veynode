@@ -136,8 +136,9 @@ function folded(rows: Row[], running: boolean): Row[] {
   const all: Row[] = []
   let run: { row: Row; step: Step }[] = []
   const end = (grows = false) => {
-    const first = run[0]?.row
-    if (first && (run.length > 1 || grows) && run.some(({ step }) => step.item.kind === "tool"))
+    if (!run.length) return
+    const first = run[0]!.row
+    if ((run.length > 1 || grows) && run.some(({ step }) => step.item.kind === "tool"))
       all.push({
         ...first,
         steps: runOf(run.map(({ step }) => step)),
@@ -256,13 +257,33 @@ export function roomHeldFor({ items, cut }: Timeline): { turn?: string | undefin
   return { turn: items[at]?.id, by: failed || asked > 0 ? `${failed?.id ?? ""} ${asked}` : undefined }
 }
 
+/** Remember the top call for each parent on the way, even if children arrived first. */
+function rootOf(item: TimelineItem, byId: Map<string, TimelineItem | null>): TimelineItem {
+  let root = item
+  const path: string[] = []
+  while (root.parent !== undefined) {
+    const parent = byId.get(root.parent)
+    // An unfinished path that meets itself has no top call. Keep each item visible.
+    if (parent === null) return item
+    if (!parent) break
+    if (parent.parent !== undefined) {
+      path.push(root.parent)
+      byId.set(root.parent, null)
+    }
+    root = parent
+  }
+  for (const id of path) byId.set(id, root)
+  return root
+}
+
 /** The rows of a session: its own items, with those of its subagents under the calls that started them. */
 export function rowsOf(timeline: Timeline): Row[] {
   const { items, earlier } = timeline
   // Activity beyond a cut does not belong to the last turn of this part of the log.
   const running = timeline.running && !timeline.cut
-  const byId = new Map(items.map((item) => [item.id, item]))
-  const asked = new Set(items.flatMap((item) => (item.kind === "question" && item.toolCallId ? [item.toolCallId] : [])))
+  let byId: Map<string, TimelineItem | null> | undefined
+  const asked = new Set<string>()
+  for (const item of items) if (item.kind === "question" && item.toolCallId) asked.add(item.toolCallId)
   const nested = new Map<string, TimelineItem[]>()
   const rows: Row[] = []
   const unchecked = items.findLast(isUnchecked)
@@ -276,10 +297,9 @@ export function rowsOf(timeline: Timeline): Row[] {
     if (item.kind === "tool" && item.forFile) continue
     // However deep subagents go, their work is one list under the first.
     let root = item
-    for (let up = item.parent; up !== undefined; up = root.parent) {
-      const parent = byId.get(up)
-      if (!parent) break
-      root = parent
+    if (item.parent !== undefined) {
+      byId ??= new Map(items.map((one) => [one.id, one]))
+      root = rootOf(item, byId)
     }
     if (root !== item) {
       const list = nested.get(root.id)
@@ -289,7 +309,9 @@ export function rowsOf(timeline: Timeline): Row[] {
     }
     const last = rows.at(-1)
     if (item.kind === "image" && last?.item.kind === "image") {
-      last.pictures = [...(last.pictures ?? [last.item]), item]
+      // Still local to this pass. listOf only shares the completed row below.
+      last.pictures ??= [last.item]
+      last.pictures.push(item)
       last.news = last.pictures.length
       continue
     }

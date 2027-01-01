@@ -46,6 +46,35 @@ test("it is told what the app adds, once, and from where", async () => {
   ])
 })
 
+test("one drop updates a draft once and announces each new file or selection in order", () => {
+  unsent.addFile("a", "/old")
+  const selection = { path: "/x", text: "excerpt" }
+  const told: Attachment[] = []
+  let changes = 0
+  const stop = unsent.follow(() => changes++)
+  const unlisten = unsent.onAdded((_, one) => {
+    told.push(one)
+    return false
+  })
+  try {
+    unsent.addFiles("a", ["/old", "/x", selection, "/x", selection, "/y"])
+    unsent.addFiles("a", ["/x", "/old"])
+    const attached = unsent.of("a").attached
+    expect(changes).toBe(1)
+    expect(attached.map(({ content }) => (content.type === "path" ? content.path : content.type))).toEqual([
+      "/old",
+      "/x",
+      "text",
+      "text",
+      "/y",
+    ])
+    expect(told).toEqual(attached.slice(1))
+  } finally {
+    stop()
+    unlisten()
+  }
+})
+
 test("a window goes to another chat, with its words when they come only then", async () => {
   const [bare, whole] = ["", "What it says"].map((text) => attachSelection({ app: "Notes", text }))
   unsent.addAll("a", [file, bare!])

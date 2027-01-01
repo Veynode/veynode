@@ -7,7 +7,7 @@ import {
   nothingUnsent,
   type Unsent,
 } from "@veynode/chat/log"
-import { readSelection, type SentSelection } from "@veynode/protocol"
+import { type FileSelection, readSelection, type SentSelection } from "@veynode/protocol"
 import { atom, getDefaultStore, useAtomValue, useAtomValueRawSync } from "jotai"
 import { useCallback, useMemo } from "react"
 
@@ -35,6 +35,10 @@ const listeners = new Set<OnAdded>()
 /** Tells of the first: a long picture is several. True if one of those told carries it off. */
 function added(chat: string, [one]: Attachment[], from: AddedFrom | undefined): boolean {
   if (!one || !unsent.of(chat).attached.includes(one)) return false
+  return notify(chat, one, from)
+}
+
+function notify(chat: string, one: Attachment, from?: AddedFrom): boolean {
   return [...listeners].map((listener) => listener(chat, one, from)).includes(true)
 }
 
@@ -76,10 +80,28 @@ export const unsent = {
     added(chat, attached, from)
   },
 
-  /** A file on the chat's computer goes along with the next words, once. */
   addFile(chat: string, path: string): void {
-    const isThere = unsent.of(chat).attached.some(({ content }) => content.type === "path" && content.path === path)
-    if (!isThere) unsent.addAll(chat, [attachPath(path)])
+    unsent.addFiles(chat, [path])
+  },
+
+  /** A drop changes the draft once, but each new card flies in. Only whole files are unique by path. */
+  addFiles(chat: string, files: readonly (string | FileSelection)[]): void {
+    const now = unsent.of(chat)
+    if (now.starting || !files.length) return
+    const paths = new Set<string>()
+    for (const { content } of now.attached) if (content.type === "path") paths.add(content.path)
+    const fresh: Attachment[] = []
+    for (const file of files) {
+      if (typeof file !== "string") fresh.push(attachSelection(file))
+      else if (!paths.has(file)) {
+        paths.add(file)
+        fresh.push(attachPath(file))
+      }
+    }
+    if (!fresh.length) return
+    const attached = [...now.attached, ...fresh]
+    unsent.change(chat, (draft) => ({ ...draft, attached }))
+    for (const one of fresh) notify(chat, one)
   },
 
   /** What was made here, such as a picture of a screen, goes along with the next words. True: it flies there. */

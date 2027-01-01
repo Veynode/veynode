@@ -1,3 +1,4 @@
+import { FaqList, type FaqItem } from "../parts/FaqList";
 import { Live } from "../parts/Live";
 import { Sticker } from "../parts/Sticker";
 
@@ -18,6 +19,40 @@ const TRIED = [
   ["ANATOMED", "The human body, layer by layer."],
   ["draw.io", "Flowcharts and other diagrams."],
 ] as const;
+
+export const MCP_APPS_FAQS: readonly FaqItem[] = [
+  {
+    asks: "Which programs show MCP Apps on a phone?",
+    answer:
+      "Veynode does in the phone's browser, in a chat, in a tab or without a chat. Claude shows them in its apps for iOS and Android, and T3 Code in a thread in its mobile app. Read in their docs on 2 January 2027; there may be others.",
+    body: (
+      <>
+        Veynode does in the phone's browser, in a chat, in a tab or without a chat. Claude shows them in{" "}
+        <a href="https://claude.com/docs/connectors/building/mcp-apps/design-guidelines">
+          its apps for iOS and Android
+        </a>
+        , and T3 Code{" "}
+        <a href="https://github.com/pingdotgg/t3code/blob/v0.1.18/docs/user/html-renders.md">in a thread</a> in its
+        mobile app. Read in their docs on 2 January 2027; there may be others.
+      </>
+    ),
+  },
+  {
+    asks: "Do MCP Apps work with Claude Code and Codex?",
+    answer:
+      "Yes, in a program that shows them, as a terminal has no place for a page. In Veynode, Claude Code or Codex calls the tool, the App opens in a tab beside the chat, and the agent hears what you do in it.",
+  },
+  {
+    asks: "Can I open an MCP App without asking an agent?",
+    answer:
+      "In Veynode yes, when the App says that it can be opened by a person. It then runs in a tab of its own, without a chat.",
+  },
+  {
+    asks: "What is the difference between an MCP server and an MCP App?",
+    answer:
+      "An MCP server gives an agent tools, and their answers are text or data. An MCP App is such a server that also brings a page for its answers, which you can look at and use.",
+  },
+];
 
 export function Apps() {
   return (
@@ -82,6 +117,8 @@ export function Apps() {
           <li>Its server runs on your computer like any program you install, so take it from people you trust.</li>
           <li>The iOS simulator needs a Mac with Xcode.</li>
         </ul>
+        <h2>Questions</h2>
+        <FaqList items={MCP_APPS_FAQS} />
       </div>
     </section>
   );

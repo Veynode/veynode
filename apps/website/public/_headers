@@ -4,6 +4,14 @@
   X-Frame-Options: SAMEORIGIN
   Strict-Transport-Security: max-age=31536000
 
+# The pages as Markdown (vite.config.ts): search engines show the page itself.
+/*.md
+  Link: <https://veynode.com/:splat>; rel="canonical"
+
+/index.md
+  ! Link
+  Link: <https://veynode.com/>; rel="canonical"
+
 # Not for longer: this holds for a "not found" too, which a visitor gets while a deploy is still spreading.
 /scripts/*
   Cache-Control: public, max-age=600

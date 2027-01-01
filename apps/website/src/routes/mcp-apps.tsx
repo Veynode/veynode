@@ -4,7 +4,7 @@ import { Symbols } from "../parts/Symbols";
 import { topicHead } from "../seo";
 import { Footer } from "../sections/End";
 import { Header } from "../sections/Header";
-import { Apps } from "../sections/Apps";
+import { Apps, MCP_APPS_FAQS } from "../sections/Apps";
 
 export const Route = createFileRoute("/mcp-apps")({
   head: () =>
@@ -12,8 +12,10 @@ export const Route = createFileRoute("/mcp-apps")({
       path: "/mcp-apps",
       title: "MCP Apps on your computer and your phone · Veynode",
       description:
-        "What MCP Apps are, six of them running in the page, and how to add one: 3D scenes, sheet music, shaders, iOS and Android simulators beside a chat with Claude Code or Codex.",
+        "What MCP Apps are, which programs show them on a phone, six of them running in the page, and how to add one: 3D scenes, sheet music, shaders, iOS and Android simulators beside a chat with Claude Code or Codex.",
       headline: "Some answers need more than text",
+      changed: "2027-01-02",
+      faqs: MCP_APPS_FAQS,
     }),
   component: Page,
 });

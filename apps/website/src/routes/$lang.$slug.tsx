@@ -8,6 +8,13 @@ import { getLocalizedPage } from "../sections/i18n";
 import { LocalizedPage } from "../sections/LocalizedPage";
 import { topicHead } from "../seo";
 
+/** Those that were changed since all of them were written. Also in public/sitemap.xml. */
+const CHANGED: Partial<Record<LocalizedSlug, string>> = {
+  files: "2026-12-31",
+  "remote-desktop": "2026-12-31",
+  "several-computers": "2026-12-31",
+};
+
 export const Route = createFileRoute("/$lang/$slug")({
   beforeLoad: ({ params }) => {
     if (!isLocale(params.lang) || !isLocalizedSlug(params.slug) || !getLocalizedPage(params.lang, params.slug))
@@ -23,6 +30,7 @@ export const Route = createFileRoute("/$lang/$slug")({
       description: page.description,
       headline: page.headline,
       written: "2026-12-28",
+      changed: CHANGED[params.slug] ?? "2026-12-28",
       lang: params.lang,
       alternates: params.slug,
       faqs: page.faqs,

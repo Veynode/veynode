@@ -22,9 +22,9 @@ export const COMPARE_FAQS: readonly FaqItem[] = [
 ];
 
 /** The versions that were read. The links below lead to exactly these. */
-const ORCA = "https://github.com/stablyai/orca/blob/v1.4.322";
+const ORCA = "https://github.com/stablyai/orca/blob/v1.4.329";
 const ORCA_DOCS = `${ORCA}/docs/site/content/docs`;
-const T3 = "https://github.com/pingdotgg/t3code/blob/v0.1.17";
+const T3 = "https://github.com/pingdotgg/t3code/blob/v0.1.18";
 
 /** A sentence, and where it comes from. */
 type Said = [text: string, from?: string];
@@ -51,10 +51,7 @@ const ROWS: [what: string, ours: Said, orca: Said, t3: Said][] = [
     "Usage data",
     ["None is collected", "/privacy"],
     ["On for new installs. Off in Settings, or with DO_NOT_TRACK=1", `${ORCA_DOCS}/telemetry.mdx`],
-    [
-      "On. Off with an environment variable such as DO_NOT_TRACK=1; nightly builds also have a switch in Settings",
-      `${T3}/docs/user/telemetry.md`,
-    ],
+    ["On, at the level Minimal. Off in Settings, or with DO_NOT_TRACK=1", `${T3}/docs/user/telemetry.md`],
   ],
   [
     "Encryption between your devices",
@@ -67,7 +64,7 @@ const ROWS: [what: string, ours: Said, orca: Said, t3: Said][] = [
   ],
   [
     "Without the maker's servers",
-    ["A gateway of your own, with one command", `${GITHUB}#a-gateway-of-your-own`],
+    ["A gateway of your own, with one command", "/self-hosting"],
     ["A direct connection, over your network or Tailscale", `${ORCA_DOCS}/remote-servers.mdx`],
     [
       "A direct connection, over your network or Tailscale. Its relay needs a deployment and builds of your own",
@@ -158,8 +155,8 @@ export function Versus() {
         desktops, no usage data, and a gateway they can run themselves.
       </p>
       <p className="soft">
-        We make Veynode, so check us: every fact about the others links to its source. Read on 25 December 2026, in Orca
-        1.4.322, T3 Code 0.1.17 and the Veynode of that day.
+        We make Veynode, so check us: every fact about the others links to its source. Read on 2 January 2027, in Orca
+        1.4.329, T3 Code 0.1.18 and the Veynode of that day.
       </p>
 
       <h2>Which one to take</h2>
@@ -214,7 +211,7 @@ export function Versus() {
 
       <h2>What speaks against Veynode today</h2>
       <ul>
-        <li>It has been public for days, not months. Expect bugs, and changes from week to week.</li>
+        <li>It has been public since December 2026. Expect bugs, and changes from week to week.</li>
         <li>Few people use it yet, and there are no independent reviews.</li>
         <li>There is no app in the App Store or on Google Play, and no version for Macs with Intel.</li>
         <li>Windows is the newest of its systems, and the least tried.</li>

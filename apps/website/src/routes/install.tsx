@@ -14,6 +14,7 @@ export const Route = createFileRoute("/install")({
       description:
         "On Windows from the Microsoft Store, on a Mac or Linux with one line. Each step with a picture, also if you have never opened a terminal.",
       headline: "Install Veynode",
+      changed: "2026-12-26",
     }),
   component: Page,
 });

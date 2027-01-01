@@ -110,6 +110,18 @@ You can also [run your own gateway](https://veynode.com/self-hosting):
 | Docker | [`compose.yaml`](deploy/docker) with Caddy, which brings the https | For a server and a domain of yours |
 | A computer that runs Veynode | `vn start --gateway --gateway-url https://gateway.example.com` | Needs something in front that brings the https |
 
+## Questions
+
+**What is Veynode?** An open-source app that puts your own Mac, Windows and Linux computers in one workspace. It runs the coding agents that are installed there, such as Claude Code, Codex, OpenCode and Antigravity, and shows their chats, terminals, files and whole desktops in any browser, also on a phone.
+
+**How is it different from Claude Code Remote Control?** [Remote Control](https://code.claude.com/docs/en/remote-control) shows Claude Code sessions in Claude's own apps, and needs a claude.ai plan. Veynode shows several agents on several computers, works with API keys too, has the desktop, terminals and files of each computer, and can run through a gateway of your own. [More on that](https://veynode.com/claude-code-on-phone).
+
+**How is it different from Orca and T3 Code?** All three are open source and run the agents you have. Orca is made for many agents in worktrees and has bots for Slack and Linear; T3 Code has apps in the app stores. Veynode also brings the whole desktop of each computer to your phone, and collects no usage data. [Side by side, with sources](https://veynode.com/compare).
+
+**Can I host it myself?** Yes, all of it, the gateway too: [on Cloudflare, in Docker or with one command](https://veynode.com/self-hosting).
+
+**Is it the same as veynode.app?** No. That one hosts websites for clients, and has nothing to do with this.
+
 ## More
 
 - [Manual](https://github.com/Veynode/veynode/blob/main/MANUAL.md): the commands, what Veynode changes on your computer, updates, containers and scripts.

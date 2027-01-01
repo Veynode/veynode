@@ -56,7 +56,7 @@ test("a tap brings the page to its top once, and the window goes back when iOS i
   ended();
   expect([ups, y]).toEqual([1, 72]);
 
-  jest.advanceTimersByTime(1000);
+  jest.advanceTimersByTime(1100);
   moved(0);
   jest.advanceTimersByTime(2000); // and never says that it is
   expect([ups, y]).toEqual([2, 72]);
@@ -127,7 +127,7 @@ test("a flick that goes on moving the window after the finger has left is no tap
     moved(56);
   }
   expect([ups, y]).toEqual([0, 72]);
-  jest.advanceTimersByTime(400);
+  jest.advanceTimersByTime(1100);
   moved(56);
   expect(ups).toBe(1);
 });
@@ -141,6 +141,7 @@ test("in an app a flick moves the window by its 1px, which is put back only once
   finger("touchend", 0);
   jest.advanceTimersByTime(1000);
   expect([ups, y]).toEqual([0, 1]);
+  jest.advanceTimersByTime(1000);
   moved(0);
   expect(ups).toBe(1);
 });
@@ -155,7 +156,7 @@ test("beside a frame nothing goes up: a finger in there moves the window too", (
   expect(ups).toBe(0);
   ended();
   area.append(frame); // in what scrolls, which keeps the finger to itself
-  jest.advanceTimersByTime(1000);
+  jest.advanceTimersByTime(1100);
   moved(62);
   expect(ups).toBe(1);
 });
@@ -163,22 +164,44 @@ test("beside a frame nothing goes up: a finger in there moves the window too", (
 test("a window that iOS moves after a step back in the history is put back, and nothing goes up", () => {
   setRoomAbove(1);
   window.dispatchEvent(new Event("popstate"));
-  jest.advanceTimersByTime(500); // the finger that closed the dialog has long gone
+  jest.advanceTimersByTime(1100); // the finger that closed the dialog has long gone
   moved(0);
-  jest.advanceTimersByTime(1500);
+  jest.advanceTimersByTime(2000);
   expect([ups, y]).toEqual([0, 1]);
   moved(0);
   expect(ups).toBe(1);
 });
 
-test("a move that iOS tells of just after the window was put back is no tap", () => {
+test("iOS may undo what was put back, more than once: that is no tap", () => {
   setRoomAbove(1);
   finger("touchstart", 1);
   moved(0);
   finger("touchend", 0);
-  while (y === 0) jest.advanceTimersByTime(10);
-  jest.advanceTimersByTime(40);
+  for (const after of [40, 250, 900]) {
+    while (y === 0) jest.advanceTimersByTime(10);
+    jest.advanceTimersByTime(after);
+    moved(0);
+  }
+  jest.advanceTimersByTime(2000);
+  expect([ups, y]).toEqual([0, 1]);
   moved(0);
-  jest.advanceTimersByTime(1500);
+  expect(ups).toBe(1);
+});
+
+test("a window left at the top without a word goes back after the next touch, so that a tap is heard again", () => {
+  setRoomAbove(1);
+  y = 0;
+  finger("touchstart", 1);
+  finger("touchend", 0);
+  jest.advanceTimersByTime(2000);
+  expect([ups, y]).toEqual([0, 1]);
+});
+
+test("a window that iOS moves as the app comes back from behind another is put back, and nothing goes up", () => {
+  setRoomAbove(1);
+  document.dispatchEvent(new Event("visibilitychange"));
+  jest.advanceTimersByTime(1000);
+  moved(0);
+  jest.advanceTimersByTime(2000);
   expect([ups, y]).toEqual([0, 1]);
 });

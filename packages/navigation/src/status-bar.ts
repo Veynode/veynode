@@ -44,14 +44,17 @@ function toTop(): void {
 
 /** iOS says when it is done, about a second after the window is at the top. Should it not, this is late enough. */
 const DONE = 1500;
-/** Put back too early, the window goes up once more: that is no other tap. */
-const AGAIN = 500;
 
 /** Right after a touch, or as a field gets the focus or loses it, it is the page that has the window moved. */
 const AFTER_TOUCH = 300;
 const AFTER_FOCUS = 700;
-/** After a step in the history iOS may put the window where it was at that entry, some 200 to 400 ms later. */
-const AFTER_STEP = 700;
+/**
+ * After a step in the history iOS may put the window where it was at that entry, some 200 to 400 ms later. On an iPhone
+ * the page once went up 1.07 s after the tap that closed a dialog.
+ */
+const AFTER_STEP = 1500;
+/** What was put back iOS may undo, and more than once, as after a tap or as an app starts: that looks like a tap. */
+const AFTER_PUT = 1000;
 /** So long after an iPad's window got another width iOS still moves it (up to 870 ms, measured on iPadOS 27.3). */
 const AFTER_WIDTH = 1500;
 
@@ -74,7 +77,10 @@ function scrollsWindow({ key, target }: KeyboardEvent): boolean {
 export function watchStatusBar(): () => void {
   /** Until when a move is no tap. */
   let busy = 0;
-  /** The same once the window has another width. It may just have got it, as this is loaded later than the page. */
+  /**
+   * The same, but the window may be put back before: after a step, after it was put back, and once it has another width.
+   * It may just have got that, as this is loaded later than the page.
+   */
   let settled = performance.now() + AFTER_WIDTH;
   let width = document.documentElement.clientWidth;
   let full = document.fullscreenElement;
@@ -88,21 +94,27 @@ export function watchStatusBar(): () => void {
     backAt = performance.now();
     holdWindow();
   };
+  const settle = (ms: number): void => {
+    settled = Math.max(settled, performance.now() + ms);
+  };
+  const putBack = (): void => {
+    if (Math.abs(windowPan()) > 0.5) settle(AFTER_PUT);
+    holdWindow();
+  };
   let still: ReturnType<typeof setTimeout> | undefined;
   const backOnceStill = (): void => {
     clearTimeout(still);
     still = setTimeout(() => {
+      if (isRising) return;
       if (performance.now() < busy) return backOnceStill();
-      holdWindow();
-      // iOS may still tell of the move before, or undo this one.
-      busy = performance.now() + AFTER_TOUCH;
+      putBack();
     }, AFTER_TOUCH);
   };
   /** Into full screen and out of it iOS moves an iPad's window too, and a `scroll` may come before the event of it. */
   const onFull = (): void => {
     if (document.fullscreenElement === full) return;
     full = document.fullscreenElement;
-    settled = performance.now() + AFTER_WIDTH;
+    settle(AFTER_WIDTH);
   };
   const onScroll = (): void => {
     onFull();
@@ -116,9 +128,9 @@ export function watchStatusBar(): () => void {
       // In an app it is 1px, which nobody sees. Put back under the finger, iOS would leave the window at the top and say
       // that it is in its place: from then on it had nowhere to go for a tap.
       if (isMoved && pan !== 0 && Math.abs(pan) <= 1) return backOnceStill();
-      if (isMoved || pan >= -0.5) return holdWindow();
+      if (isMoved || pan >= -0.5) return putBack();
       isRising = true;
-      if (performance.now() - backAt > AGAIN) toTop();
+      if (performance.now() - backAt > AFTER_PUT) toTop();
     }
     clearTimeout(timer);
     timer = setTimeout(back, DONE);
@@ -128,19 +140,27 @@ export function watchStatusBar(): () => void {
     const { clientWidth } = document.documentElement;
     if (clientWidth === width) return;
     width = clientWidth;
-    settled = performance.now() + AFTER_WIDTH;
+    settle(AFTER_WIDTH);
   };
   const onScrollEnd = (e: Event): void => {
     if (e.target === document) back();
   };
   const onTouch = (e: TouchEvent): void => {
     busy = e.touches.length > 0 ? Number.POSITIVE_INFINITY : performance.now() + AFTER_TOUCH;
+    // Should it not have gone back before, no `scroll` tells of it, and a tap would do nothing from then on.
+    if (e.touches.length === 0) backOnceStill();
   };
   const onFocus = (): void => {
     busy = Math.max(busy, performance.now() + AFTER_FOCUS);
   };
   const onStep = (): void => {
-    busy = Math.max(busy, performance.now() + AFTER_STEP);
+    settle(AFTER_STEP);
+  };
+  /** Back from another app. */
+  const onShown = (): void => {
+    if (document.hidden) return;
+    settle(AFTER_WIDTH);
+    backOnceStill();
   };
   // iOS takes no order while it scrolls: put back then, the page would be drawn somewhere else than it is.
   const onKey = (e: KeyboardEvent): void => {
@@ -154,6 +174,7 @@ export function watchStatusBar(): () => void {
   document.addEventListener("scrollend", onScrollEnd);
   window.addEventListener("keydown", onKey);
   window.addEventListener("popstate", onStep);
+  document.addEventListener("visibilitychange", onShown);
   for (const name of touches) document.addEventListener(name, onTouch, { capture: true, passive: true });
   for (const name of focuses) document.addEventListener(name, onFocus);
   return () => {
@@ -165,6 +186,7 @@ export function watchStatusBar(): () => void {
     document.removeEventListener("scrollend", onScrollEnd);
     window.removeEventListener("keydown", onKey);
     window.removeEventListener("popstate", onStep);
+    document.removeEventListener("visibilitychange", onShown);
     for (const name of touches) document.removeEventListener(name, onTouch, { capture: true });
     for (const name of focuses) document.removeEventListener(name, onFocus);
   };
@@ -220,8 +242,8 @@ function start(isUnderBars: boolean): () => void {
   document.documentElement.setAttribute(TAPS, "");
   const stop = watchStatusBar();
   if (!isUnderBars) setRoomAbove(1);
-  // A finger that slips as it taps moves the window by its 1px. Kept with the entry in the history, that would come back
-  // with each dialog or page that Back closes, and look like a tap. In a Safari tab bleed.ts sees to it.
+  // Kept with an entry in the history while the window was at the top, its place would come back with the dialog or page
+  // that Back closes, and look like a tap. In a Safari tab bleed.ts sees to it.
   const restoration = history.scrollRestoration;
   if (!isUnderBars) history.scrollRestoration = "manual";
   return () => {

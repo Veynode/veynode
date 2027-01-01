@@ -12,7 +12,7 @@ import { useBenchTabs } from "../use-tabs"
 import { useLeaving } from "./app-in-talk"
 import { useAtWork } from "./use-at-work"
 import { useLasting } from "./use-without-repeats"
-import { canWatch, type WatchedTab } from "./watched-cards"
+import { canWatch, type WatchedTab } from "./watched"
 
 /** What is in the window: a picture of a page or a screen, or an App that runs in it. */
 export type Floated = { kind: "picture"; tab: WatchedTab } | { kind: "app"; tab: BenchTab; app: ChatApp; host: AppHost }

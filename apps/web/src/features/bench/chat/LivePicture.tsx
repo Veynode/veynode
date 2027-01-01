@@ -8,7 +8,7 @@ import { AgentPointer } from "../web/AgentPointer"
 import { cropOf, topFor } from "./crop"
 import { type Eye, eyeOn, peekPage, peekScreen } from "./peek"
 import { useSize } from "./use-size"
-import type { WatchedTab } from "./watched-cards"
+import type { WatchedTab } from "./watched"
 
 const lasts = new LastPictures(12)
 /** What of the page those pictures are, and which part of it was seen. */

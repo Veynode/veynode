@@ -65,12 +65,7 @@ export type Row = {
   density?: number | undefined
   /** Its App runs here, and is so high. */
   appHeight?: number | undefined
-  /** What the agent began to use with it, under it. */
-  watched?: Watched[] | undefined
 }
-
-/** The card of a page or a screen that the agent uses. `at`: the call it began that with. `isOpen`: with its picture. */
-export type Watched = { id: string; at: string }
 
 /** What is said or asked, not each step of the work. */
 const isNews = (item: TimelineItem) =>
@@ -373,24 +368,6 @@ export function rowsOf(timeline: Timeline): Row[] {
   if (last?.item.kind === "notice" && last.item.about !== undefined && !running && !timeline.cut) last.fails = true
   if (last && (last.steps || last.item.kind === "thought") && isStill(timeline, last)) last.still = timeline.at
   return all
-}
-
-/** The last cards under a row: the same list again while they are the same. */
-const cards = new WeakMap<TimelineItem, Watched[]>()
-
-/** The rows with these cards, each under the one that its call is in now. */
-export function withWatched(rows: Row[], watched: Watched[]): Row[] {
-  if (watched.length === 0) return rows
-  return rows.map((row) => {
-    const { item, steps } = row
-    if (item.kind !== "tool" && !steps) return row
-    const own = watched.filter(({ at }) => at === item.id || steps?.some((step) => step.item.id === at))
-    if (own.length === 0) return row
-    const last = cards.get(item)
-    const isSame = last?.length === own.length && last.every(({ id }, i) => own[i]!.id === id)
-    if (!isSame) cards.set(item, own)
-    return { ...row, watched: isSame ? last : own }
-  })
 }
 
 /** One of the files that a call changed, where it changed several: each has a line of its own. */

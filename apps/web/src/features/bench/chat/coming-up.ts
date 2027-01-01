@@ -25,7 +25,7 @@ export function mayComeUp(sessionId: string, tabs: BenchTab[], { stack, search }
 const isOf = (tab: BenchTab, { path, url }: ShownItem) =>
   (tab.kind === "file" && tab.path === path) || (tab.kind === "web" && url !== undefined && isSameSite(tab.url, url))
 
-export const isSameSite = (one: string, other: string) =>
+const isSameSite = (one: string, other: string) =>
   URL.canParse(one) && URL.canParse(other) && new URL(one).origin === new URL(other).origin
 
 function isWriting(): boolean {

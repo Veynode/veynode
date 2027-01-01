@@ -1,5 +1,5 @@
 import type { BackgroundTask, Command } from "@veynode/protocol"
-import { Fragment, memo, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
+import { memo, use, useEffect, useMemo, useRef, useState } from "react"
 
 import { AppsContext } from "../apps/AppCard"
 import { type Around, type Arrival, MessageList, type Quoting, type ReadingPlace } from "../transcript/MessageList"
@@ -10,17 +10,7 @@ import { LastLine } from "./LastLine"
 import { detailOf } from "./NoticeLine"
 import { agentRowHeight, agentSamples } from "./row-heights"
 import { RowContexts, type RowParts } from "./RowContexts"
-import {
-  firstQuestion,
-  isStill,
-  isUnanswered,
-  lastTurnAt,
-  roomHeldFor,
-  rowsOf,
-  type Watched,
-  withWatched,
-  wordsBefore,
-} from "./rows"
+import { firstQuestion, isStill, isUnanswered, lastTurnAt, roomHeldFor, rowsOf, wordsBefore } from "./rows"
 import { beforeMoreWords, type Timeline, type TimelineItem } from "./timeline"
 import type { TaskActions } from "./TaskRow"
 import { TurnEnd } from "./TurnEnd"
@@ -31,7 +21,6 @@ import { WaitingPrompts, type WaitingPromptsProps } from "./WaitingPrompts"
 import { TasksContext } from "./workflow"
 
 const NO_COMMANDS: Command[] = []
-const NOTHING: Watched[] = []
 
 export type AgentTranscriptProps = ReadingPlace &
   RowParts & {
@@ -56,10 +45,6 @@ export type AgentTranscriptProps = ReadingPlace &
     earlierComes?: boolean | undefined
     /** The App that runs in the conversation itself, by its id, and how high it is. */
     inline?: { id: string; height: number } | undefined
-    /** The pages and screens that the agent uses, with a line each. */
-    watched?: Watched[] | undefined
-    /** Draws that. Keep it the same function. */
-    drawWatched?: ((card: Watched) => ReactNode) | undefined
     /** The commands of the agent: a prompt that names one shows it. */
     commands?: Command[] | undefined
     /** The words that do something in a prompt to this agent (see `wordsThatShine`). */
@@ -99,8 +84,6 @@ export function AgentTranscript({
   onReadAt,
   earlierComes,
   inline,
-  watched = NOTHING,
-  drawWatched,
   cwd,
   retrying,
   commands = NO_COMMANDS,
@@ -158,13 +141,13 @@ export function AgentTranscript({
   const height = inline?.height
   const rows = useMemo(
     () =>
-      withWatched(plain, watched).map((one) => {
+      plain.map((one) => {
         const { item } = one
         const row = editing !== undefined && item.seq > editing ? { ...one, goes: true } : one
         if (item.kind === "image" || (item.kind === "prompt" && item.images.length > 0)) return { ...row, density }
         return app !== undefined && item.kind === "tool" && item.app?.id === app ? { ...row, appHeight: height } : row
       }),
-    [plain, watched, editing, density, app, height],
+    [plain, editing, density, app, height],
   )
   const newest = timeline.items.at(-1)
   const more = base !== timeline && newest?.kind === "text" ? newest : undefined
@@ -276,22 +259,7 @@ export function AgentTranscript({
               }
               foot={waiting && (end || waiting.setup) && <WaitingPrompts {...waiting} />}
             >
-              {({
-                id,
-                item,
-                steps,
-                still,
-                fails,
-                pictures,
-                nested,
-                time,
-                live,
-                running,
-                watched,
-                ends,
-                endedAt,
-                latest,
-              }) => (
+              {({ id, item, steps, still, fails, pictures, nested, time, live, running, ends, endedAt, latest }) => (
                 <>
                   <AgentRow
                     item={item}
@@ -308,9 +276,6 @@ export function AgentTranscript({
                     onPicture={onPicture}
                     onSteps={onSteps}
                   />
-                  {watched?.map((card) => (
-                    <Fragment key={card.id}>{drawWatched?.(card)}</Fragment>
-                  ))}
                   <TurnEnd
                     words={ends}
                     at={endedAt}

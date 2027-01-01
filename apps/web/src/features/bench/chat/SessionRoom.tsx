@@ -14,7 +14,6 @@ import {
   type Takeovers,
   SystemContext,
   TakeoversContext,
-  type Watched,
   wordsThatShine,
   openModels,
   PlanContext,
@@ -83,9 +82,7 @@ import { useEditing, useWritingIn } from "./use-editing"
 import { useMentions } from "./use-mentions"
 import { useRowParts } from "./use-row-parts"
 import { useShownBeside } from "./use-shown-beside"
-import { useWatchedCards } from "./watched-cards"
 import { useWithoutRepeats } from "./use-without-repeats"
-import { WatchedCard } from "./WatchedCard"
 
 type SessionRoomProps = {
   session: Session
@@ -445,8 +442,6 @@ function SessionTalk({
   useAtWorkBeside(sessionId)
   useHost(sessionId, session?.parentSessionId !== undefined)
   const height = inTalk?.height
-  const watched = useWatchedCards(sessionId, loaded && !isCovered ? timeline : undefined)
-  const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
   const { open, front: beside } = useBenchTabs(sessionId)
   const plan = { open: () => open({ kind: "plan" }), isShown: beside?.kind === "plan" }
   const openSubagent = useOpenSubagent(sessionId)
@@ -467,8 +462,6 @@ function SessionTalk({
             onToEnd={() => node.toEnd(sessionId)}
             onReadAt={(seq) => node.readAt(sessionId, seq)}
             earlierComes={view.status === "online"}
-            watched={watched}
-            drawWatched={drawWatched}
             inline={inTalk && height !== undefined ? { id: inTalk.app.id, height } : undefined}
           />
         </PlanContext>

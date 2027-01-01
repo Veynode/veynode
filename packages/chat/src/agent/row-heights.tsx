@@ -5,7 +5,6 @@ import { blockOf, linesOf, px, textIn, type TextReading, widthOf, WORDS } from "
 
 import { AppCard } from "../apps/AppCard"
 import { InlineAppFrame } from "../apps/InlineApp"
-import { WatchedCard } from "../apps/WatchedCard"
 import type { ChatTakeover } from "../model"
 import { readTakeover } from "../parts/takeover-height"
 import { TakeoverCard } from "../parts/TakeoverCard"
@@ -413,12 +412,6 @@ export const agentSamples = {
   app: heightSample(<AppCard app={SAMPLE_APP} />),
   /** What is around an App that runs in the conversation itself. */
   appFrame: heightSample(<InlineAppFrame app={SAMPLE_APP} />),
-  /** With the air over it, which has to be in something to count. */
-  watched: heightSample(
-    <div className="flow-root">
-      <WatchedCard icon={<span className="size-5" />} title="Sample" />
-    </div>,
-  ),
 }
 
 const sizesOf = (pictures: Picture[], density = 1) => pictures.map((picture) => sizeAt(picture, density))
@@ -429,11 +422,7 @@ export const agentRowHeight = (
   by: Readings<typeof agentSamples>,
   /** Apps are drawn as cards (see `AppsContext`). */
   apps: boolean,
-): number | undefined =>
-  sum([
-    ...[row.above, heightInside(row, width, by, apps), row.ends ? by.turnEnd : 0],
-    (row.watched?.length ?? 0) * by.watched,
-  ])
+): number | undefined => sum([row.above, heightInside(row, width, by, apps), row.ends ? by.turnEnd : 0])
 
 type HeightOf = Readings<typeof agentSamples>["answer"]
 

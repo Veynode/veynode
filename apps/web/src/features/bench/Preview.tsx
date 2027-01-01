@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 
 import type { Place } from "../../data/nodes"
 import { LivePicture } from "./chat/LivePicture"
-import { canWatch } from "./chat/watched-cards"
+import { canWatch } from "./chat/watched"
 import { srcOf } from "./file/FilePicture"
 import { type Tab, TabIcon } from "./look"
 import { fileQuery, taskDetailQuery, terminalLookQuery } from "./queries"

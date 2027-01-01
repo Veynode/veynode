@@ -583,9 +583,6 @@ export function Desktop({
   const { displays = [], display: shownDisplay } = facts ?? {}
   const tools = looksActive && (
     <>
-      <span className="hidden self-center px-1 text-xs whitespace-nowrap text-muted-foreground group-has-[textarea:focus]/screen:pointer-fine:block">
-        {leaving} to leave
-      </span>
       <SoundPanel
         {...sounds}
         name={name}
@@ -699,7 +696,7 @@ export function Desktop({
       // On a phone on its side the rest of the app makes room: see app.css.
       data-remote-screen={full.on ? "full" : ""}
       data-keeps-clear=""
-      className={`group/screen @container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
+      className={`@container-[size]/desk relative flex min-h-0 flex-1 flex-col pb-[var(--stack-inset-bottom,0px)] sideways:bg-black sideways:pb-0 ${
         full.on ? "bg-black" : ""
       }`}
     >

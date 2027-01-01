@@ -2,6 +2,32 @@
 
 What changed for those who use Veynode, newest version first. What came before 0.2.14 is on [the releases page](https://github.com/Veynode/veynode/releases).
 
+## 0.2.17
+
+Your computers update themselves. Some new things work only once the computer they run on has 0.2.17.
+
+### New
+
+- New and Overview are one page. On a wide screen it shows your computers above the message field.
+- A message you send rises to the top of the chat, and the answer appears below it.
+- Hold the pointer over a session in the list to see its background tasks and tabs, each with a preview. You can stop or close them there.
+- In the Browser tab, agents can read and use frames from other sites, such as a payment or sign-in form inside a page. You are asked first, as for any other site.
+- When an agent downloads a file from a page, the file is kept with the chat and the agent can go on working with it.
+
+### Changed
+
+- Long chats open with much less work, and going back to the list is smoother.
+- Typing, large folders, search, large changes in Git and the code editor are lighter too.
+- On phones, chats in tabs and the New page have the same message field as the main chat.
+- On phones, sheets follow your finger all the way and glide on when you let go. Sheets and dialogs change height without a jump.
+
+### Fixed
+
+- In the app on the iPhone's Home Screen, closing a dialog or a page no longer jumps to the top of the list.
+- On iPhone, a tap on the status bar goes to the top more reliably, and the page moves together with the keyboard.
+- On phones in light mode, cards, code and switches in sheets stand out from the background again.
+- File search keeps the best matches in large folders.
+
 ## 0.2.16
 
 Your computers update themselves. Some new things work only once the computer they run on has 0.2.16.

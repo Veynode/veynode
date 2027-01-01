@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { beforePatch, writtenDiff } from "./left-out";
+import { beforePatch, linesChanged, writtenDiff } from "./left-out";
 
 test("what a file was before comes out of what it is and its patch", () => {
   const now = "zero\none\nTWO\nnew\nthree\nfour\nfive\nsix\nseven\n";
@@ -35,4 +35,11 @@ test("a file that was written over has its diff only when the agent says what wa
   const patch = "--- a\n+++ a\n@@ -1,1 +1,1 @@\n-a\n+b\n";
   expect(writtenDiff({ ...call, patch }, said)).toEqual({ type: "diff", path: "/a", oldText: "a\n", newText: "b\n" });
   expect(writtenDiff({ ...call, patch: undefined }, said)).toBeUndefined();
+});
+
+test("counting an insertion or removal keeps empty lines but ignores the final break", () => {
+  expect(linesChanged(null, "\r\nfirst\r\n\r\n")).toEqual({ added: 3, removed: 0 });
+  expect(linesChanged("first\n\nlast", "")).toEqual({ added: 0, removed: 3 });
+  expect(linesChanged("a\nb", "a\n\nb\n")).toEqual({ added: 1, removed: 0 });
+  expect(linesChanged("a\r\nb\r\n", "a\nb")).toEqual({ added: 0, removed: 0 });
 });

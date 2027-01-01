@@ -26,24 +26,38 @@ export function aboutChat({ title, cwd, noFolder, agent = "terminal" }: Session,
 /** A line in pieces: every second one is what was looked for. */
 export function marked(line: string, words: string[]): string[] {
   const text = line.normalize("NFC");
-  /** For each character of the folded text, where the one it is from begins and ends. */
+  if (!words.some(Boolean)) return [text];
+  // In ASCII the offsets already agree. Else a folded character may occupy more or less room.
+  const ascii = ASCII.test(text);
   const places: [from: number, to: number][] = [];
   let low = "";
-  let at = 0;
-  for (const letter of text) {
-    const now = folded(letter);
-    for (let i = 0; i < now.length; i++) places.push([at, at + letter.length]);
-    low += now;
-    at += letter.length;
+  if (ascii) low = text.toLowerCase();
+  else {
+    let at = 0;
+    for (const letter of text) {
+      const now = folded(letter);
+      for (let i = 0; i < now.length; i++) places.push([at, at + letter.length]);
+      low += now;
+      at += letter.length;
+    }
   }
-  const isFound = Array.from<boolean>({ length: text.length }).fill(false);
-  for (const word of words.filter(Boolean))
-    for (let i = low.indexOf(word); i >= 0; i = low.indexOf(word, i + word.length))
-      isFound.fill(true, places[i]![0], places[i + word.length - 1]![1]);
-  const pieces = [""];
+  let hits: Uint8Array | undefined;
+  for (const word of words) {
+    if (!word) continue;
+    for (let i = low.indexOf(word); i >= 0; i = low.indexOf(word, i + word.length)) {
+      hits ??= new Uint8Array(text.length);
+      const end = i + word.length;
+      hits.fill(1, ascii ? i : places[i]![0], ascii ? end : places[end - 1]![1]);
+    }
+  }
+  if (!hits) return [text];
+  const pieces: string[] = [];
+  let start = 0;
   for (let i = 0; i < text.length; i++) {
-    if (isFound[i] !== (pieces.length % 2 === 0)) pieces.push("");
-    pieces[pieces.length - 1] += text[i]!;
+    if (hits[i] === pieces.length % 2) continue;
+    pieces.push(text.slice(start, i));
+    start = i;
   }
+  pieces.push(text.slice(start));
   return pieces;
 }

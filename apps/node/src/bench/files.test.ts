@@ -80,3 +80,27 @@ test("files are found by the words of their path, those of a name first", async 
   rmSync(join(work, "src", "file-list.ts"));
   expect((await findFiles(work, "list")).paths).toEqual(["src/list.ts", "list/a.ts"]);
 });
+
+test("a watched listing notices a link changing between a file and a directory", async () => {
+  const target = join(home, "target");
+  writeFileSync(target, "");
+  symlinkSync(target, join(work, "link"));
+  const look = listFiles(work, [""]);
+  expect((await look())?.folders[0]?.entries).toEqual([{ name: "link" }]);
+  expect(await look()).toBeNull();
+  rmSync(target);
+  mkdirSync(target);
+  expect((await look())?.folders[0]?.entries).toEqual([{ name: "link", folder: true }]);
+  expect(await look()).toBeNull();
+});
+
+test("only a further existing match counts after the last result of a search", async () => {
+  init(work);
+  const names = Array.from({ length: 200 }, (_, i) => `hit${i}.ts`);
+  write(...names, "hit.ts", "hit/extra.ts");
+  Bun.spawnSync(["git", "add", "."], { cwd: work });
+  rmSync(join(work, "hit.ts"));
+  expect(await findFiles(work, "hit")).toEqual({ paths: names, more: true });
+  rmSync(join(work, "hit/extra.ts"));
+  expect(await findFiles(work, "hit")).toEqual({ paths: names, more: false });
+});

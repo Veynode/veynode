@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { Log } from "./log";
-import { isWhereItWorked, whereIs } from "./named-files";
+import { isWhereItWorked, placesIn, whereIs } from "./named-files";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "named-files-")));
 afterAll(() => rmSync(root, { recursive: true }));
@@ -59,4 +59,12 @@ test("a page may read what was named and is where the agent worked, and nothing 
   expect(may("other/src/server/rfb.test.ts", "rfb.test.ts")).toBe(true);
   expect(may("other/src/server/rfb.test.ts", "b.test.ts", "package.json")).toBe(false);
   expect(may("far/b.ts", "b.ts")).toBe(false);
+});
+
+test("only the most recent distinct places count, including repeated names within a command", () => {
+  const file = (i: number) => join(root, "chat", `f${i}.ts`);
+  const paths = Array.from({ length: 310 }, (_, i) => file(i));
+  const log = logOf(...paths, `cat ${file(8)} ${file(2)} ${file(8)}`);
+  expect([...placesIn(log, cwd)]).toEqual([file(8), file(2), ...paths.slice(-298).reverse()]);
+  expect([...placesIn(log, cwd, paths.length)]).toEqual([file(8), file(2)]);
 });

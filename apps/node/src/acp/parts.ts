@@ -1,7 +1,7 @@
 import type { Earlier, LaterPart, LogPart, Params, SessionEvent } from "@veynode/protocol";
 
 import type { Log } from "./log";
-import { callIn, changedIn, earlierOf, joined, outline } from "./outline";
+import { changedIn, earlierOf, joined, outline } from "./outline";
 import { type From, withoutPictures } from "./pictures";
 
 /**
@@ -91,20 +91,23 @@ export function logBefore(log: Log, before: number): LogPart {
   const end = log.indexOf(before);
   const start = partStart(log, { end });
   const part = [...log.entries(start, end)];
-  const asked = new Set(
-    part.flatMap((event) => ("requestId" in event ? [event.requestId] : event.type === "app" ? [event.app.id] : [])),
-  );
-  const answers: SessionEvent[] = [];
-  for (let i = end; i < log.length; i++) {
-    if (log.reachOf(i) >= end || !(log.is(i, "answer") || log.is(i, "app_result"))) continue;
-    const event = log.at(i);
-    if (
-      (event.type === "answer" && asked.has(event.requestId)) ||
-      (event.type === "app_result" && asked.has(event.appId))
-    )
-      answers.push(event);
+  if (log.reachFrom(end) < end) {
+    const asked = new Set<string>();
+    for (const event of part) {
+      if ("requestId" in event) asked.add(event.requestId);
+      else if (event.type === "app") asked.add(event.app.id);
+    }
+    for (let i = end; asked.size > 0 && i < log.length; i++) {
+      if (log.reachOf(i) >= end || !(log.is(i, "answer") || log.is(i, "app_result"))) continue;
+      const event = log.at(i);
+      if (
+        (event.type === "answer" && asked.has(event.requestId)) ||
+        (event.type === "app_result" && asked.has(event.appId))
+      )
+        part.push(event);
+    }
   }
-  return { events: joined(outline([...part, ...answers], 0)), earlier: earlierThan(log, start) };
+  return { events: joined(outline(part, 0)), earlier: earlierThan(log, start) };
 }
 
 /**
@@ -113,17 +116,20 @@ export function logBefore(log: Log, before: number): LogPart {
  */
 export function logFrom(log: Log, from: number): LaterPart {
   const start = log.indexOf(from);
-  /** Where another one may begin: nothing from there on is about something before. */
-  const starts = new Set<number>();
-  let about = log.awaited;
-  for (let i = log.length - 1; i > start; i--) {
-    about = Math.min(about, log.reachOf(i));
-    if (about >= i && log.is(i, "start")) starts.add(i);
-  }
   let end = start + 1;
   for (let count = 1; end < log.length; end++) {
-    if (count >= PART && starts.has(end)) break;
+    if (count >= PART && log.is(end, "start")) break;
     if (!log.is(end, "more")) count++;
+  }
+  // Only look for a later boundary when a call or answer crosses the first possible one.
+  let about = log.awaited;
+  if (about < end || log.reachFrom(end) < end) {
+    const first = end;
+    end = log.length;
+    for (let i = log.length - 1; i > first; i--) {
+      about = Math.min(about, log.reachOf(i));
+      if (about >= i && log.is(i, "start")) end = i;
+    }
   }
   const part = [...log.entries(start, end)];
   const plan = log.last(["plan", "prompt"], end);
@@ -144,16 +150,13 @@ export function pick(from: From, { before, what }: Omit<Params<"session/pick">, 
   const { events: log } = from;
   const end = log.indexOf(before);
   if (what === "pictures") {
-    // One in a step is where the step began.
-    const calls = new Set<string>();
-    const others: SessionEvent[] = [];
-    for (const event of log.only(["picture"], 0, end)) {
-      const call = callIn(event);
-      if (call) calls.add(call.toolCallId);
-      else others.push(...withoutPictures([event], from));
+    const { others, calls } = log.picturesBefore(end);
+    const pictures: SessionEvent[] = [];
+    for (const event of others) pictures.push(...withoutPictures([event], from));
+    for (const id of calls) {
+      for (const event of withoutPictures(outline(log.about(id), 0), from)) pictures.push(event);
     }
-    const steps = [...calls].flatMap((id) => withoutPictures(outline(log.about(id), 0), from));
-    return [...others, ...steps].sort((a, b) => a.seq - b.seq);
+    return pictures.sort((a, b) => a.seq - b.seq);
   }
   // Without the agent's calls, which say no more about them.
   if (what === "apps") return [...log.only(["app", "app_result"], 0, end)];
@@ -170,12 +173,11 @@ export function partStart(
   { end = log.length, from = Infinity, size = PART }: { end?: number; from?: number | undefined; size?: number },
 ): number {
   /** The first entry that one of those from here on is about. */
-  let about = log.awaited;
+  let about = Math.min(log.awaited, log.reachFrom(end));
   let count = 0;
   let places = 0;
-  for (let i = log.length - 1; i > 0; i--) {
+  for (let i = Math.min(end, log.length) - 1; i > 0; i--) {
     about = Math.min(about, log.reachOf(i));
-    if (i >= end) continue;
     const isStart = log.is(i, "start");
     if (!log.is(i, "more")) count++;
     if (isStart) places++;

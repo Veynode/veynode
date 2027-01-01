@@ -88,12 +88,21 @@ export type CallMeta = {
   jetbrains?: { air: { contextCompaction: Record<string, unknown> } };
   veynode?: Record<string, unknown>;
 };
+
+/** Which subagent an update belongs to, without unpacking unrelated command output on every text chunk. */
+export function parentCallOf(meta: ToolCallUpdate["_meta"]): string | undefined {
+  if (!meta?.claudeCode) return undefined;
+  const { parentToolUseId } = record(meta.claudeCode);
+  return typeof parentToolUseId === "string" ? parentToolUseId : undefined;
+}
+
 export function metaOf(meta: ToolCallUpdate["_meta"]): CallMeta {
   if (!meta) return {};
-  const { parentToolUseId, nonExecutionKind, toolName } = record(meta.claudeCode);
+  const { nonExecutionKind, toolName } = record(meta.claudeCode);
+  const parentToolUseId = parentCallOf(meta);
   const claudeCode = {
     ...((toolName === "Agent" || toolName === "Task") && { toolName: toolName as "Agent" | "Task" }),
-    ...(typeof parentToolUseId === "string" && { parentToolUseId }),
+    ...(parentToolUseId !== undefined && { parentToolUseId }),
     ...(typeof nonExecutionKind === "string" && { nonExecutionKind }),
   };
   const [whole, more] = [record(meta.terminal_output).data, record(meta.terminal_output_delta).data];
@@ -198,8 +207,19 @@ function shortOf(part: ToolCallContent): ToolCallContent {
   return { type: "diff", path, oldText: oldText ? "" : null, newText: "", _meta: { veynode: { leftOut } } };
 }
 
-function linesOf(text: string | null | undefined): string[] {
-  if (!text) return [];
+function lineCount(text: string | null | undefined): number {
+  if (!text) return 0;
+  let count = 0;
+  for (let at = 0; at < text.length;) {
+    count++;
+    const end = text.indexOf("\n", at);
+    if (end < 0) break;
+    at = end + 1;
+  }
+  return count;
+}
+
+function linesOf(text: string): string[] {
   const lines = text.split(/\r?\n/);
   if (lines.at(-1) === "") lines.pop();
   return lines;
@@ -213,6 +233,9 @@ export function linesChanged(
   oldText: string | null | undefined,
   newText: string | null | undefined,
 ): Pick<LeftOut, "added" | "removed"> {
+  if (oldText === newText) return { added: 0, removed: 0 };
+  if (!oldText) return { added: lineCount(newText), removed: 0 };
+  if (!newText) return { added: 0, removed: lineCount(oldText) };
   const [before, after] = [linesOf(oldText), linesOf(newText)];
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
@@ -223,11 +246,16 @@ export function linesChanged(
     before[before.length - 1 - end] === after[after.length - 1 - end]
   )
     end++;
+  const shared = start + end;
+  if (shared === before.length || shared === after.length)
+    return { added: after.length - shared, removed: before.length - shared };
   const [old, now] = [before.slice(start, before.length - end), after.slice(start, after.length - end)];
   // A line that only one side has was added or removed in any case. What is left is short, also when all was rewritten.
-  const [inOld, inNow] = [new Set(old), new Set(now)];
-  const a = old.filter((line) => inNow.has(line));
+  const inOld = new Set(old);
   const b = now.filter((line) => inOld.has(line));
+  if (!b.length) return { added: now.length, removed: old.length };
+  const inBoth = new Set(b);
+  const a = old.filter((line) => inBoth.has(line));
   const moved = distance(a, b);
   return {
     added: now.length - b.length + (moved + b.length - a.length) / 2,
@@ -238,11 +266,12 @@ export function linesChanged(
 /** The fewest lines to add and remove that make `b` of `a` (Myers). */
 function distance(a: string[], b: string[]): number {
   const [n, m] = [a.length, b.length];
-  if (n === 0 || m === 0) return n + m;
+  if (n === 0 || m === 0 || Math.abs(n - m) > MOST_MOVED) return n + m;
   // How far each diagonal gets with `d` changes.
-  const reach = new Int32Array(2 * (n + m) + 3);
-  const middle = n + m + 1;
-  for (let d = 0; d <= Math.min(n + m, MOST_MOVED); d++)
+  const max = Math.min(n + m, MOST_MOVED);
+  const reach = new Int32Array(2 * max + 3);
+  const middle = max + 1;
+  for (let d = 0; d <= max; d++)
     for (let k = -d; k <= d; k += 2) {
       const [left, right] = [reach[middle + k - 1]!, reach[middle + k + 1]!];
       let x = k === -d || (k !== d && left < right) ? right : left + 1;

@@ -3,11 +3,12 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { SessionEntry, SessionEvent, SubagentTalk } from "@veynode/protocol";
+import { pictureName, type SessionEntry, type SessionEvent, type SubagentTalk } from "@veynode/protocol";
 
 import { claudeProject } from "./claude-elsewhere";
+import { Transcript } from "./claude-transcript";
 import { Log } from "./log";
-import { type Source, subagentTalk } from "./subagent";
+import { type Source, subagentPicture, subagentTalk } from "./subagent";
 
 let home: string;
 let session: string;
@@ -112,6 +113,19 @@ test("a transcript is the talk of the log, without the harness's own", async () 
   expect(talk).toMatchObject({ asked: "Look around", type: "Explore" });
 });
 
+test("a picture crossing several reads is found until its transcript is replaced", async () => {
+  const data = "A".repeat(2 * 1024 * 1024);
+  const image = line("user", [{ type: "image", source: { type: "base64", media_type: "image/png", data } }]);
+  const path = transcript([line("user", "Go"), image, says("Done")]);
+  const talk = await ask();
+  expect(told(talk)).toEqual(["> Go", "> image", "Done"]);
+  const read = () => subagentPicture(source.sessionId, pictureName(data));
+  expect((await read())?.data === data).toBe(true);
+  expect((await read())?.data === data).toBe(true);
+  writeFileSync(path, line("user", "Go"));
+  expect(await read()).toBeUndefined();
+});
+
 test("a line that is not whole waits, and then only what is new comes, with the call of its result", async () => {
   const path = transcript([line("user", "Go"), calls("b", "Bash", { command: "ls" })]);
   const half = result("b", "a.ts");
@@ -187,6 +201,37 @@ test("without a transcript it is what the log has under the call, with the deepe
   expect(first.state).toBe("running");
   update({ sessionUpdate: "tool_call_update", toolCallId: "sub", status: "completed" });
   expect(told(await ask({ after: first.next }))).toEqual(["done sub completed"]);
+});
+
+test("a run of subagent text can grow after a page has read its beginning", async () => {
+  update({ sessionUpdate: "tool_call", toolCallId: "toolu_1", status: "in_progress" });
+  const say = (text: string) =>
+    update({
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text },
+      _meta: { claudeCode: { parentToolUseId: "toolu_1" } },
+    });
+  say("first");
+  const first = await ask();
+  say("second");
+  say(" third");
+  const next = await ask({ after: first.next });
+  expect(told(next)).toEqual(["second third"]);
+  expect(told(await ask({ after: next.next }))).toEqual([]);
+});
+
+test("a call gets each result once, including multiple results per line and later additions", async () => {
+  const block = (content: string) => ({ type: "tool_result", tool_use_id: "r", content });
+  const path = transcript([calls("r", "Read", {}), line("user", [block("a"), block("b")]), says("Other")]);
+  const file = new Transcript(path);
+  await file.update();
+  const first = await file.call("r");
+  expect(first).toHaveLength(3);
+  appendFileSync(path, result("r", "c"));
+  await file.update();
+  const all = await file.call("r");
+  expect(all).toHaveLength(4);
+  expect(all.slice(0, 3)).toEqual(first);
 });
 
 test("an agent in the background is not completed just because its call is", async () => {

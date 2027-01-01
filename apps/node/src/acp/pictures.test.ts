@@ -141,6 +141,28 @@ test("with an answer comes how large the pictures are that it shows from the dis
   }
 });
 
+test("parentheses in code need no earlier entries unless a link may have begun there", () => {
+  const log = new Log("/nowhere/events.jsonl");
+  const say = (text: string) => {
+    const event: SessionEvent = {
+      seq: log.length + 1,
+      at: 0,
+      type: "update",
+      update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+    };
+    log.add(event);
+    return event;
+  };
+  const from = { events: log, session: { cwd: "/nowhere" } };
+  say("run(items[i], ");
+  const read = spyOn(log, "at");
+  withoutPictures([say("value)")], from);
+  expect(read).not.toHaveBeenCalled();
+  say("![shot]");
+  withoutPictures([say("(example.png)")], from);
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
 test("a picture comes in parts, and a copy whole and no larger than asked", async () => {
   const whole = Buffer.from(large.data, "base64");
   const parts: Buffer[] = [];
@@ -158,4 +180,16 @@ test("a picture comes in parts, and a copy whole and no larger than asked", asyn
   // Nobody can read it, so there is no copy.
   const broken = picture(Buffer.from("not a picture").toString("base64"));
   expect((await partOf(broken, { from: 0, within: { width: 9, height: 9 } })).mimeType).toBe("image/png");
+});
+
+test("parts can be requested out of order without sharing writable bytes or reusing replaced data", async () => {
+  const bytes = Buffer.alloc(700_000, 42);
+  const image = picture(bytes.toString("base64"));
+  const offset = 300_001;
+  const { part } = await partOf(image, { from: offset });
+  expect(part.equals(bytes.subarray(offset, offset + part.length))).toBe(true);
+  part.fill(0);
+  expect((await partOf(image, { from: offset - 1 })).part[1]).toBe(42);
+  image.data = small.data;
+  expect((await partOf(image, { from: 0 })).part.equals(Buffer.from(small.data, "base64"))).toBe(true);
 });

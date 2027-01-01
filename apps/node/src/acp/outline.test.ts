@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import type { SessionEntry, SessionEvent, SessionUpdate, ToolCallUpdate } from "@veynode/protocol";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { Log } from "./log";
 import { isNamed, namedIn } from "./named-files";
-import { callOf, joined, outline, outlineOf, wrote } from "./outline";
+import { callOf, joined, outline, outlineOf, sent, wrote } from "./outline";
 
 const LONG = "a line of a file\n".repeat(200);
 const log = (...entries: SessionEntry[]): SessionEvent[] =>
@@ -114,6 +115,16 @@ test("a file counts as written once its call has gone through", () => {
   expect(["/tmp/a.ts", "/tmp/b.ts", "/tmp/c.ts"].filter((path) => wrote(logOf(events), "/w", path))).toEqual([
     "/tmp/a.ts",
   ]);
+});
+
+test("a file in a prompt counts as sent only when attached", () => {
+  const path = resolve("a.txt");
+  const uri = pathToFileURL(path).href;
+  const events = log({ type: "prompt", content: [{ type: "text", text: uri }] });
+  expect(sent(logOf(events), [], path)).toBe(false);
+  const content = [{ type: "resource_link" as const, uri, name: "a.txt" }];
+  expect(sent(logOf(events), [{ id: "waiting", content }], path)).toBe(true);
+  expect(sent(logOf(log({ type: "prompt", content })), [], path)).toBe(true);
 });
 
 test("a file counts as linked to where the agent says so, also in pieces, and not where the person does", () => {
@@ -246,4 +257,9 @@ test("news of a call is as short as the whole log has it, though what makes it s
   expect(outlineOf(logOf(events), events.slice(2))).toEqual(outline(events, 2));
   expect(sizeOf(outlineOf(logOf(events), events.slice(2)))).toBeLessThan(800);
   expect(outlineOf(logOf(events.slice(0, 3)), events.slice(2, 3))).toEqual([events[2]!]);
+});
+
+test("a link can start at a closing bracket in the previous message chunk", () => {
+  const events = log(says("Read [it]"), says("(src/main.ts)"));
+  expect(namedIn(logOf(events))).toEqual(["src/main.ts"]);
 });

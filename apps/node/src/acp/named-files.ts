@@ -32,11 +32,15 @@ const endsWith = (path: string, name: string) => path === name || path.endsWith(
 
 /** The files the agent has linked to in what it said, or has in backticks, as it wrote them. Either may have come in pieces. */
 export function namedIn(log: Log): string[] {
+  // A Markdown link needs ](, possibly split between two chunks. Inline code needs a backtick.
+  if (log.last(["bracket", "backtick"]) === undefined) return [];
   /** By who said it: a subagent may say something while the agent does. */
   const said = new Map<string | undefined, string>();
   for (const { update } of log.only(["words"]) as Generator<Extract<SessionEvent, { type: "update" }>>)
-    if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text")
-      said.set(parentOf(update), (said.get(parentOf(update)) ?? "") + update.content.text);
+    if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
+      const parent = parentOf(update);
+      said.set(parent, (said.get(parent) ?? "") + update.content.text);
+    }
   return [...said.values()].flatMap(filesIn);
 }
 
@@ -45,28 +49,29 @@ export const isNamed = (names: string[], cwd: string, path: string): boolean =>
   names.some((name) => wayTo(cwd, name) === path);
 
 /** The files and folders that the agent's calls were about, the last one first, also those outside the chat's folder. */
-export function placesIn(log: Log, cwd: string, from = 0): string[] {
-  const places = new Set<string>();
-  const add = (path: string) => {
-    const place = wayTo(cwd, path);
-    // The last time counts.
-    places.delete(place);
-    places.add(place);
-  };
-  for (const event of log.only(["update", "permission"], from)) {
+export function* placesIn(log: Log, cwd: string, from = 0): Generator<string> {
+  const seen = new Set<string>();
+  let count = 0;
+  for (const event of log.recent("place", from)) {
     const call = callIn(event);
     if (!call) continue;
     const input = (call.rawInput ?? {}) as Record<string, unknown>;
+    const paths: string[] = [];
     for (const said of Object.values(typeof input === "object" ? input : {})) {
       const words = Array.isArray(said) ? said.join(" ") : said;
-      if (typeof words === "string") for (const [path] of plainPath(words).matchAll(PATH)) add(path);
+      if (typeof words === "string") for (const [path] of plainPath(words).matchAll(PATH)) paths.push(path);
     }
-    for (const { path } of call.locations ?? []) add(path);
+    for (const { path } of call.locations ?? []) paths.push(path);
+    // Last mention wins within a call as well as across calls.
+    for (let i = paths.length - 1; i >= 0; i--) {
+      const path = wayTo(cwd, paths[i]!);
+      if (seen.has(path)) continue;
+      seen.add(path);
+      if (isElsewhere(path)) continue;
+      yield path;
+      if (++count === MOST_PLACES) return;
+    }
   }
-  return [...places]
-    .reverse()
-    .filter((path) => !isElsewhere(path))
-    .slice(0, MOST_PLACES);
 }
 
 /**
@@ -79,9 +84,11 @@ export async function whereIs(log: Log, cwd: string, written: string): Promise<s
   if (isWhole(plain) || /^(?:~|\.\.)\//.test(plain)) return here;
   const name = plain.replace(/^(?:\.\/)+/, "");
   if (name.includes("/") && isFile(here)) return here;
-  const places = placesIn(log, cwd);
-  const worked = places.find((path) => endsWith(path, name) && isFile(path));
-  if (worked !== undefined) return worked;
+  const places: string[] = [];
+  for (const path of placesIn(log, cwd)) {
+    if (endsWith(path, name) && isFile(path)) return path;
+    places.push(path);
+  }
   if (isFile(here)) return here;
 
   const search = async (folder: string) => {
@@ -113,7 +120,8 @@ export async function whereIs(log: Log, cwd: string, written: string): Promise<s
 export function isWhereItWorked(log: Log, names: string[], cwd: string, path: string): boolean {
   if (!names.some((name) => endsWith(path, plainPath(name).replace(/^(?:\.\/)+/, "")))) return false;
   const top = repositoryOf(dirname(path));
-  return placesIn(log, cwd).some(
-    (place) => path === place || path.startsWith(`${place}/`) || (top !== undefined && repositoryOf(place) === top),
-  );
+  for (const place of placesIn(log, cwd))
+    if (path === place || path.startsWith(`${place}/`) || (top !== undefined && repositoryOf(place) === top))
+      return true;
+  return false;
 }

@@ -20,6 +20,7 @@ import { beginning } from "@veynode/protocol/printed";
 
 import { claudeProject, claudeSessions } from "./claude-elsewhere";
 import { seqBefore, Transcript } from "./claude-transcript";
+import { firstIndex } from "./first-index";
 import type { Log } from "./log";
 import { callIn, callOf, joined, outline, parentOf } from "./outline";
 import { withoutPictures } from "./pictures";
@@ -290,7 +291,7 @@ async function open(path: string): Promise<Transcript> {
 }
 
 /** The pictures that went to a page by their names: where each is. */
-const pictures = new Map<string, { path: string; at: number }>();
+const pictures = new Map<string, { path: string; at: number; cached?: { stamp: string; image: WeakRef<Image> } }>();
 const MOST_PICTURES = 5000;
 
 /** Larger pictures go by their names, as those of the log, and are read again when a page asks for one. */
@@ -330,7 +331,14 @@ export async function subagentPicture(sessionId: string, name: string): Promise<
     }
     return undefined;
   };
-  return find(await (await open(where.path)).line(where.at));
+  // Check the transcript on each request, but do not parse the same large line for every part.
+  const transcript = await open(where.path);
+  const { stamp } = transcript;
+  const cached = where.cached?.stamp === stamp ? where.cached.image.deref() : undefined;
+  if (cached) return cached;
+  const image = find(await transcript.line(where.at));
+  if (image) where.cached = { stamp, image: new WeakRef(image) };
+  return image;
 }
 
 export async function subagentTalk(source: Source, params: Params<"session/subagent">): Promise<SubagentTalk> {
@@ -471,7 +479,11 @@ function fromWorkflow(source: Source, { call, after }: Params<"session/subagent"
 }
 
 /** Where in the log the entries under a call are, as far as it was looked through. */
-type Under = { next: number; ids: Set<string>; entries: { seq: number; id: string | undefined }[] };
+type Under = {
+  next: number;
+  calls: Map<string, number[]>;
+  entries: { at: number; id: string | undefined }[];
+};
 
 const under = new WeakMap<Log, Map<string, Under>>();
 
@@ -482,17 +494,19 @@ function entriesUnder(log: Log, call: string, from: number): Under {
   let calls = under.get(log);
   if (!calls) under.set(log, (calls = new Map()));
   let known = calls.get(call);
-  if (!known) calls.set(call, (known = { next: log.indexOf(from), ids: new Set(), entries: [] }));
-  for (const event of log.entries(known.next)) {
-    if (event.type !== "update") continue;
-    const id = callIn(event)?.toolCallId;
-    const parent = parentOf(event.update as ToolCallUpdate);
-    const isIn =
-      id !== call &&
-      ((id !== undefined && known.ids.has(id)) || (parent !== undefined && (parent === call || known.ids.has(parent))));
-    if (!isIn) continue;
-    if (id !== undefined) known.ids.add(id);
-    known.entries.push({ seq: event.seq, id });
+  if (!known) calls.set(call, (known = { next: log.indexOf(from), calls: new Map(), entries: [] }));
+  const children = known.calls;
+  for (const { from: start, end, parent, id } of log.nested(known.next)) {
+    if (id === call) continue;
+    let positions = id === undefined ? undefined : children.get(id);
+    if (!positions) {
+      if (parent === undefined || (parent !== call && !children.has(parent))) continue;
+      if (id !== undefined) children.set(id, (positions = []));
+    }
+    for (let at = Math.max(start, known.next); at < end; at++) {
+      positions?.push(known.entries.length);
+      known.entries.push({ at, id });
+    }
   }
   known.next = log.length;
   return known;
@@ -513,25 +527,33 @@ function fromLog(source: Source, { call, after, before }: Params<"session/subage
   const { log } = source;
   const one = callFrom(log, call);
   if (!one) throw new Error("This step is not in the chat any more");
-  const { entries } = entriesUnder(log, call, one.seq);
+  const { entries, calls } = entriesUnder(log, call, one.seq);
   const [, since] = /^l:(\d+)$/.exec(after ?? "") ?? [];
   const [, until] = /^l:(\d+)$/.exec(before ?? "") ?? [];
-  const first = (seq: number) => {
-    const found = entries.findIndex((entry) => entry.seq >= seq);
-    return found < 0 ? entries.length : found;
-  };
+  const first = (seq: number) => firstIndex(entries, ({ at }) => log.seqOf(at) >= seq);
   const end = until === undefined ? entries.length : first(Number(until));
-  const from = since === undefined ? Math.max(0, end - MOST_ENTRIES) : first(Number(since) + 1);
-  /** Where each call of the part begins: none is told from its middle on. */
-  const begun = new Map<string, number>();
-  for (let i = entries.length - 1; i >= 0; i--) if (entries[i]!.id !== undefined) begun.set(entries[i]!.id!, i);
-  let start = from;
-  if (since === undefined)
-    for (let i = end - 1; i >= start; i--) start = Math.min(start, begun.get(entries[i]!.id ?? "") ?? start);
-  const part = entries.slice(start, end);
-  const ids = new Set(part.flatMap(({ id }) => id ?? []));
-  const prior = since === undefined ? [] : entries.slice(0, start).filter(({ id }) => id !== undefined && ids.has(id));
-  const read = [...prior, ...part].map(({ seq }) => log.at(log.indexOf(seq)));
+  let start = since === undefined ? Math.max(0, end - MOST_ENTRIES) : first(Number(since) + 1);
+  const which: number[] = [];
+  if (since === undefined) {
+    // A page never starts in the middle of a call.
+    for (let i = end - 1; i >= start; i--) start = Math.min(start, calls.get(entries[i]!.id ?? "")?.[0] ?? start);
+  } else {
+    // Only calls that continued in this batch need their previous entries.
+    const ids = new Set<string>();
+    for (let i = start; i < end; i++) {
+      const { id } = entries[i]!;
+      if (id !== undefined) ids.add(id);
+    }
+    for (const id of ids) {
+      for (const i of calls.get(id)!) {
+        if (i >= start) break;
+        which.push(entries[i]!.at);
+      }
+    }
+    which.sort((a, b) => a - b);
+  }
+  for (let i = start; i < end; i++) which.push(entries[i]!.at);
+  const read = [...log.selected(which)];
   const asked = cut(text(one.input.prompt) ?? (one.tool === undefined ? text(one.text) : undefined));
   const isBegun = since === undefined && start === 0;
   if (isBegun && asked)
@@ -542,7 +564,7 @@ function fromLog(source: Source, { call, after, before }: Params<"session/subage
   return {
     events: withoutPictures(told, { events: log, session: { cwd: source.cwd } }),
     next: `l:${log.seq}`,
-    ...(since === undefined && start > 0 && { earlier: `l:${entries[start]!.seq}` }),
+    ...(since === undefined && start > 0 && { earlier: `l:${log.seqOf(entries[start]!.at)}` }),
     // A cursor of a transcript that is not there any more.
     ...(after !== undefined && since === undefined && { anew: true as const }),
     ...status,

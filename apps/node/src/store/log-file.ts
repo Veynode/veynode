@@ -1,4 +1,5 @@
 import type { SessionEvent } from "@veynode/protocol";
+import { isAscii } from "node:buffer";
 import { appendFileSync, closeSync, openSync, readSync, statSync, truncateSync } from "node:fs";
 import { open } from "node:fs/promises";
 
@@ -50,29 +51,36 @@ export class LogFile {
   }
 
   /** The entries at these places in the order of the log, from 0. Those that follow each other are read together. */
-  *read(which: number[]): Generator<SessionEvent> {
+  *read(which: number[] | { from: number; end: number }): Generator<SessionEvent> {
+    const { from, end, indices } = Array.isArray(which)
+      ? { from: 0, end: which.length, indices: which }
+      : { ...which, indices: undefined };
     let file: number | undefined;
     try {
-      for (let k = 0; k < which.length;) {
-        const start = this.#places[which[k]!];
+      for (let k = from; k < end;) {
+        const first = indices ? indices[k]! : k;
+        k++;
+        const start = this.#places[first];
         if (start === undefined) {
-          yield this.#unwritten[which[k++]! - this.#places.length]!;
+          yield this.#unwritten[first - this.#places.length]!;
           continue;
         }
-        const lines = [start];
-        let end = this.#endOf(which[k++]!);
-        for (let next; (next = which[k]) === which[k - 1]! + 1 && next < this.#places.length; k++) {
-          if (this.#endOf(next) - start > AT_ONCE) break;
-          lines.push(this.#places[next]!);
-          end = this.#endOf(next);
+        let last = first;
+        while (k < end && last + 1 < this.#places.length) {
+          if (indices && indices[k] !== last + 1) break;
+          if (this.#endOf(last + 1) - start > AT_ONCE) break;
+          last++;
+          k++;
         }
         file ??= openSync(this.#path, "r");
-        const bytes = Buffer.allocUnsafe(end - start);
+        const bytes = Buffer.allocUnsafe(this.#endOf(last) - start);
         const size = readSync(file, bytes, 0, bytes.length, start);
-        for (const line of lines) {
+        const chunk = bytes.subarray(0, size);
+        for (let i = first; i <= last; i++) {
           // What a crash cut short may be between it and the next one.
-          const newline = bytes.subarray(0, size).indexOf(NEWLINE, line - start);
-          yield JSON.parse(bytes.toString("utf8", line - start, newline < 0 ? size : newline)) as SessionEvent;
+          const offset = this.#places[i]! - start;
+          const newline = chunk.indexOf(NEWLINE, offset);
+          yield JSON.parse(chunk.toString("utf8", offset, newline < 0 ? size : newline)) as SessionEvent;
         }
       }
     } finally {
@@ -96,13 +104,14 @@ export class LogFile {
 
   *#piecesTo(end: number): Generator<string> {
     if (end === 0) return;
-    const ends = [...this.#places.filter((place) => place > 0 && place < end), end];
     const file = openSync(this.#path, "r");
     try {
       let start = 0;
-      for (const [k, next] of ends.entries()) {
-        const after = ends[k + 1];
-        if (after !== undefined && after - start <= AT_ONCE) continue;
+      for (let k = 0; start < end; k++) {
+        const next = Math.min(this.#places[k] ?? end, end);
+        if (next <= start) continue;
+        const after = Math.min(this.#places[k + 1] ?? end, end);
+        if (next < end && after - start <= AT_ONCE) continue;
         const bytes = Buffer.allocUnsafe(next - start);
         yield bytes.toString("utf8", 0, readSync(file, bytes, 0, bytes.length, start));
         start = next;
@@ -195,15 +204,21 @@ function readLines(path: string, each: (line: string, place: number) => void): n
     let [from, length] = [0, 0];
     while (true) {
       const read = readSync(file, bytes, length, bytes.length - length, from + length);
+      let scan = length;
       length += read;
+      const chunk = bytes.subarray(0, length);
+      // ASCII string offsets are byte offsets. Decode those chunks just once.
+      const text = length <= AT_ONCE && isAscii(chunk) ? chunk.toString("latin1") : undefined;
       const isEnd = read === 0;
       let start = 0;
       while (start < length) {
-        const newline = bytes.subarray(0, length).indexOf(NEWLINE, start);
+        const newline = text === undefined ? chunk.indexOf(NEWLINE, scan) : text.indexOf("\n", scan);
         if (newline < 0 && !isEnd) break;
         const end = newline < 0 ? length : newline;
-        if (end > start) each(bytes.toString("utf8", start, end), from + start);
+        if (end > start)
+          each(text === undefined ? bytes.toString("utf8", start, end) : text.slice(start, end), from + start);
         start = newline < 0 ? length : newline + 1;
+        scan = start;
       }
       if (isEnd) return from + length;
       bytes.copyWithin(0, start, length);
@@ -220,7 +235,12 @@ function readLines(path: string, each: (line: string, place: number) => void): n
  * which knows all of its entries. All else goes on meanwhile, and nothing is read any more once `each` has said false.
  * The bytes are good only until it has returned.
  */
-export async function lookThrough(path: string, each: (line: Buffer) => boolean): Promise<void> {
+export async function lookThrough(
+  path: string,
+  each: (line: Buffer) => boolean | void,
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) return;
   const file = await open(path, "r").catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return undefined;
     throw error;
@@ -232,14 +252,15 @@ export async function lookThrough(path: string, each: (line: Buffer) => boolean)
     while (true) {
       const { bytesRead } = await file.read(bytes, length, bytes.length - length);
       // What a crash cut short is no entry.
-      if (bytesRead === 0) return;
+      if (bytesRead === 0 || signal?.aborted) return;
       const from = length;
       length += bytesRead;
       let start = 0;
-      for (let end = bytes.subarray(0, length).indexOf(NEWLINE, from); end >= 0;) {
-        if (end > start && !each(bytes.subarray(start, end))) return;
+      const chunk = bytes.subarray(0, length);
+      for (let end = chunk.indexOf(NEWLINE, from); end >= 0;) {
+        if (end > start && each(chunk.subarray(start, end)) === false) return;
         start = end + 1;
-        end = bytes.subarray(0, length).indexOf(NEWLINE, start);
+        end = chunk.indexOf(NEWLINE, start);
       }
       bytes.copyWithin(0, start, length);
       length -= start;

@@ -16,3 +16,9 @@ test("what was found is marked in the line as it was written", () => {
   expect(marked("İİ 🎉 login page", ["login", "in p"])).toEqual(["İİ 🎉 ", "login p", "age"]);
   expect(marked("nothing", [])).toEqual(["nothing"]);
 });
+
+test("adjacent and overlapping hits share one highlight and empty words still normalize the line", () => {
+  expect(marked("ABC-def", ["ab", "bc", "-", "ef"])).toEqual(["", "ABC-", "d", "ef"]);
+  expect(marked("Cafe\u0301", [""])).toEqual(["Café"]);
+  expect(marked("Hello", ["bye"])).toEqual(["Hello"]);
+});

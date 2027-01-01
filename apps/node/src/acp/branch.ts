@@ -68,13 +68,15 @@ function headOf(top: string): string | undefined {
  * nothing.
  */
 function workedIn(log: Log, from: number, cwd: string, home: string | undefined): string | undefined {
-  const changed: string[] = [];
-  for (const event of log.only(["update", "permission"], from)) {
-    const call = callIn(event);
-    if (call?.kind !== "edit" && call?.kind !== "delete" && call?.kind !== "move") continue;
-    for (const { path } of call.locations ?? []) changed.unshift(resolve(cwd, plainPath(path)));
+  function* candidates() {
+    for (const event of log.recent("changedPlace", from)) {
+      const locations = callIn(event)?.locations;
+      if (!locations) continue;
+      for (let i = locations.length - 1; i >= 0; i--) yield resolve(cwd, plainPath(locations[i]!.path));
+    }
+    yield* placesIn(log, cwd, from);
   }
-  for (const place of [...changed, ...placesIn(log, cwd, from)]) {
+  for (const place of candidates()) {
     const top = repositoryOf(place);
     if (top !== undefined && (home === undefined || familyOf(top) === home)) return top;
   }

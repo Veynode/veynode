@@ -6,6 +6,7 @@ import {
   isLong,
   metaOf,
   outlivesTurn,
+  parentCallOf,
   patchIn,
   type SessionEntry,
   type SessionEvent,
@@ -85,7 +86,7 @@ export function sent(log: Log, waiting: SessionState["queue"], path: string): bo
   const isIn = ({ content }: { content: ContentBlock[] }) =>
     content.some((block) => block.type === "resource_link" && block.uri === uri);
   if (waiting.some(isIn)) return true;
-  for (const prompt of log.only(["prompt"]) as Generator<Extract<SessionEvent, { type: "prompt" }>>)
+  for (const prompt of log.only(["attachment"]) as Generator<Extract<SessionEvent, { type: "prompt" }>>)
     if (isIn(prompt)) return true;
   return false;
 }
@@ -97,17 +98,23 @@ export function sent(log: Log, waiting: SessionState["queue"], path: string): bo
 export function outlineOf(log: Log, news: SessionEvent[]): SessionEvent[] {
   const [first] = news;
   if (!first) return [];
+  // A burst of words has no calls to look up or shorten.
+  if (news.every((event) => event.seq >= first.seq && piece(event))) return joined(news);
   return joined(outline([...earlierOf(log, news, first.seq), ...news], first.seq - 1));
 }
 
 /** What the log has before `seq` of the calls in these entries. Nothing of those that run: they stay as they are. */
 export function earlierOf(log: Log, news: SessionEvent[], seq: number): SessionEvent[] {
-  const calls = new Set(news.flatMap((event) => callIn(event)?.toolCallId ?? []));
+  const calls = new Set<string>();
+  for (const event of news) {
+    const call = callIn(event);
+    if (call) calls.add(call.toolCallId);
+  }
+  if (!calls.size) return [];
   // Which of them go on after the turn may be said before.
   const hasEnd = news.some(({ type }) => type === "turn_end" || type === "error");
-  return [...calls].flatMap((id) =>
-    log.isRunning(id) && !hasEnd ? [] : log.about(id).filter((event) => event.seq < seq),
-  );
+  const end = log.indexOf(seq);
+  return [...calls].flatMap((id) => (log.isRunning(id) && !hasEnd ? [] : log.about(id, end)));
 }
 
 /** The words of an update that is a piece of what the agent says or thinks. */
@@ -122,14 +129,16 @@ function piece(event: SessionEvent | undefined) {
 
 /** Pieces of one text that follow each other become one entry. */
 export function joined(events: SessionEvent[]): SessionEvent[] {
+  if (events.length < 2) return events.slice();
   const all: SessionEvent[] = [];
   /** The last of them, while its pieces come. */
-  let open: { event: SessionEvent; words: string[]; as: string } | undefined;
+  let open: { event: SessionEvent; words: string[]; as: string; until: number } | undefined;
   const close = () => {
     const last = open && piece(open.event);
     if (open && last && open.words.length > 1)
       all[all.length - 1] = {
         ...open.event,
+        until: open.until,
         type: "update",
         update: { ...last.update, content: { ...last.content, text: open.words.join("") } },
       };
@@ -138,15 +147,15 @@ export function joined(events: SessionEvent[]): SessionEvent[] {
   for (const event of events) {
     const now = piece(event);
     /** Only what is alike but for the words is one text. */
-    const as = now && JSON.stringify([now.update, now.content], (key, value: unknown) => (key === "text" ? "" : value));
+    const as = now && JSON.stringify(now.update, (key, value: unknown) => (key === "text" ? "" : value));
     if (open && now && as === open.as) {
       open.words.push(now.content.text);
-      open.event = { ...open.event, until: event.until ?? event.seq };
+      open.until = event.until ?? event.seq;
       continue;
     }
     close();
     all.push(event);
-    if (now && as !== undefined) open = { event, words: [now.content.text], as };
+    if (now && as !== undefined) open = { event, words: [now.content.text], as, until: event.seq };
   }
   close();
   return all;
@@ -290,5 +299,4 @@ function printedIn({ _meta }: ToolCallUpdate): { whole: string | undefined; more
 }
 
 /** The call a subagent does this for (as `parentOf` of the chat's `timeline.ts`). */
-export const parentOf = ({ _meta }: Pick<ToolCallUpdate, "_meta">): string | undefined =>
-  metaOf(_meta).claudeCode?.parentToolUseId;
+export const parentOf = ({ _meta }: Pick<ToolCallUpdate, "_meta">): string | undefined => parentCallOf(_meta);

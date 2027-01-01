@@ -54,3 +54,47 @@ test("a log is the same from the disk as while it was written, and has all of a 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test("a later update can refer across several pages, including from a partly filled last page", () => {
+  const log = new Log("/nowhere/events.jsonl");
+  const add = (entry: SessionEntry) => log.add({ seq: log.length + 1, at: log.length, ...entry });
+  add(call("first", "in_progress"));
+  for (let i = 0; i < 1200; i++) add({ type: "prompt", content: [] });
+  expect(log.reachFrom(1)).toBe(Infinity);
+  add(call("first", "completed"));
+  expect(log.reachFrom(1)).toBe(0);
+  expect(log.reachFrom(log.length - 1)).toBe(0);
+  expect(log.reachFrom(log.length)).toBe(Infinity);
+});
+
+test("an App can precede its call, and interleaved edits are ordered by their first diff", () => {
+  const log = new Log("/nowhere/events.jsonl");
+  const entries: SessionEntry[] = [
+    {
+      type: "app",
+      app: {
+        id: "app",
+        toolCallId: "one",
+        title: "Files",
+        server: "files",
+        tool: "list",
+        view: "ui://files",
+        input: {},
+      },
+    },
+    call("one", "in_progress"),
+    call("two", "in_progress"),
+    call("two", "completed"),
+    call("one", "completed"),
+    call("two", "completed"),
+  ];
+  entries.forEach((entry, i) => log.add({ seq: i + 1, at: i, ...entry }));
+  const seqs = (events: SessionEvent[]) => events.map(({ seq }) => seq);
+  expect(seqs(log.about("one"))).toEqual([2, 5]);
+  expect(seqs(log.about("two", 4))).toEqual([3, 4]);
+  expect([...log.changes(4)].map(seqs)).toEqual([[3, 4]]);
+  expect([...log.changes()].map(seqs)).toEqual([
+    [3, 4, 6],
+    [2, 5],
+  ]);
+});

@@ -119,8 +119,12 @@ function openLink(log: Log, event: SessionEvent): string {
   const by = speakerOf(event);
   // Each entry is read from the disk, and all of the node waits: not one before this text is.
   if (log.is(end, "opens")) return "";
+  // A closing parenthesis is common in code. Nothing before the first possible ] can complete a link.
+  let start = Math.max(0, end - MOST_ENTRIES);
+  while (start < end && !log.is(start, "bracket")) start++;
+  if (start === end) return "";
   let before = "";
-  for (let i = end - 1; i >= Math.max(0, end - MOST_ENTRIES); i--) {
+  for (let i = end - 1; i >= start; i--) {
     if (!log.is(i, "words")) continue;
     const piece = log.at(i);
     if (speakerOf(piece) !== by) continue;
@@ -149,14 +153,24 @@ export function pictureIn(log: Log, waiting: SessionState["queue"], name: string
   return picture;
 }
 
+/** Keep the decoded original available between requests only while there is room for it. */
+const decoded = new WeakMap<Image, { data: string; bytes: WeakRef<Buffer> }>();
+
 /** The next part of it, and how much there is of all of it. */
 export async function partOf(
-  { mimeType, data }: Image,
+  image: Image,
   { within, from }: Pick<Params<"session/picture">, "within" | "from">,
 ): Promise<PicturePart & { part: Buffer }> {
-  const picture = Buffer.from(data, "base64");
+  const { mimeType, data } = image;
+  const known = decoded.get(image);
+  const cached = known?.data === data ? known.bytes.deref() : undefined;
+  const picture = cached ?? Buffer.from(data, "base64");
   // A copy comes whole: who asks for more has got the beginning of the picture itself.
   const copy = within && from === 0 ? await copyOf(mimeType, picture, within) : undefined;
   if (copy) return { mimeType: copy.mimeType, part: copy.bytes, bytes: copy.bytes.length };
-  return { mimeType, part: picture.subarray(from, from + PART), bytes: picture.length };
+  const part = picture.subarray(from, from + PART);
+  if (picture.length <= PART) return { mimeType, part, bytes: picture.length };
+  if (!cached) decoded.set(image, { data, bytes: new WeakRef(picture) });
+  // A part in flight must not hold on to the whole picture or share its writable bytes.
+  return { mimeType, part: Buffer.from(part), bytes: picture.length };
 }

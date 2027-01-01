@@ -37,6 +37,7 @@ import {
   metaOf,
   namedPictureOf,
   outlivesTurn,
+  parentCallOf as parentOf,
   patchIn,
   readLetter,
   readSelection,
@@ -502,11 +503,22 @@ export function withComing(timeline: Timeline, coming: ComingPrompt[]): Timeline
 /** With the Apps for which the agent still writes what they are to show, each at its call. */
 export function withAppsComing(timeline: Timeline, coming: AppCall[] = []): Timeline {
   if (coming.length === 0) return timeline
-  const items = timeline.items.map((item) => {
-    const app = item.kind === "tool" && !item.app ? coming.find((one) => one.toolCallId === item.id) : undefined
-    return app ? { ...item, app: comingApp(app) } : item
-  })
-  return { ...timeline, items }
+  const first = coming[0]!
+  const calls = coming.length > 1 ? new Map<string, AppCall>() : undefined
+  if (calls) {
+    for (const app of coming)
+      if (app.toolCallId !== undefined && !calls.has(app.toolCallId)) calls.set(app.toolCallId, app)
+  }
+  let items: TimelineItem[] | undefined
+  for (let i = 0; i < timeline.items.length; i++) {
+    const item = timeline.items[i]!
+    if (item.kind !== "tool" || item.app) continue
+    const app = calls ? calls.get(item.id) : first.toolCallId === item.id ? first : undefined
+    if (!app) continue
+    items ??= timeline.items.slice()
+    items[i] = { ...item, app: comingApp(app) }
+  }
+  return items ? { ...timeline, items } : timeline
 }
 export const comingApp = (app: AppCall): ChatApp => ({ ...chatApp(app, app.toolCallId), partial: true })
 
@@ -609,7 +621,12 @@ function ownPictures(content: ContentBlock[]): Map<string, number[][]> {
     }
     const selection = block.type === "text" ? readSelection(block.text) : undefined
     left = (selection && "pictures" in selection && selection.pictures) || 0
-    if (left > 0 && block.type === "text") own.set(block.text, [...(own.get(block.text) ?? []), (places = [])])
+    if (left > 0 && block.type === "text") {
+      places = []
+      const group = own.get(block.text)
+      if (group) group.push(places)
+      else own.set(block.text, [places])
+    }
   }
   return own
 }
@@ -628,9 +645,10 @@ const isPlain = ({ name, app, opens, ran, pictures }: SentFile) =>
 
 /** The cards of a message's files: one file each, or all that are only names in one, where the first of them was. */
 export function cardsOf(files: SentFile[]): SentFile[][] {
-  const plain = files.filter(isPlain)
+  const plain = files.length >= PILE ? files.filter(isPlain) : []
   if (plain.length < PILE) return files.map((file) => [file])
-  return files.flatMap((file) => (file === plain[0] ? [plain] : plain.includes(file) ? [] : [[file]]))
+  const piled = new Set(plain)
+  return files.flatMap((file) => (file === plain[0] ? [plain] : piled.has(file) ? [] : [[file]]))
 }
 
 const pathOf = (uri: string) => (uri.startsWith("file://") && URL.canParse(uri) ? pathIn(uri) : undefined)
@@ -1194,9 +1212,6 @@ const isSubagentCall = (meta: Meta): boolean => {
   const { claudeCode, codex } = metaOf(meta)
   return claudeCode?.toolName !== undefined || codex?.subagent === true
 }
-
-/** Claude's adapter says so which subagent an update is from. */
-const parentOf = (meta: Meta): string | undefined => metaOf(meta).claudeCode?.parentToolUseId
 
 /** Codex runs everything in a login shell. What it runs there is the title it gives. */
 const commandOf = (command: string | undefined): string | undefined =>

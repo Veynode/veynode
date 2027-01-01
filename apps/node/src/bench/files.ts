@@ -20,19 +20,26 @@ export const GUARDED = ["Desktop", "Documents", "Downloads", "Library", "Movies"
  * asked again and again: Git is only started when something is different.
  */
 export function listFiles(root: string, folders: string[], known?: string): () => Promise<FileListing | null> {
-  let before: string | undefined;
+  let diskOrder: string | undefined;
+  let sortedOrder: string | undefined;
   return async () => {
     const listed = await Promise.all(folders.map((path) => folderIn(root, path)));
     const there = listed.filter((folder) => folder !== undefined);
+    // Repeated reads usually have the same order. Compare again after sorting if only the disk order changed.
+    const read = JSON.stringify(there);
+    if (read === diskOrder) return null;
+    diskOrder = read;
+    for (const { entries } of there)
+      entries.sort((a, b) => Number(b.folder ?? 0) - Number(a.folder ?? 0) || compare(a.name, b.name));
     const now = JSON.stringify(there);
-    if (now === before) return null;
-    before = now;
+    if (now === sortedOrder) return null;
+    sortedOrder = now;
     const ignored = await ignoredOf(there);
     const answer = there.map(({ path, at, entries }) => ({
       path,
-      entries: entries.map((entry) =>
-        ignored.has(join(at, entry.name)) ? { ...entry, ignored: true as const } : entry,
-      ),
+      entries: ignored.size
+        ? entries.map((entry) => (ignored.has(join(at, entry.name)) ? { ...entry, ignored: true as const } : entry))
+        : entries,
     }));
     const version = Bun.hash(JSON.stringify(answer)).toString(36);
     return version === known ? null : { version, folders: answer };
@@ -60,26 +67,28 @@ async function folderIn(root: string, path: string): Promise<Listed | undefined>
     const at = await placeOf(root, path);
     if (at === undefined) return undefined;
     const found = await readdir(at, { withFileTypes: true });
-    const entries = await Promise.all(
-      found
-        .filter(({ name }) => !HIDDEN.has(name))
-        .map(async (entry): Promise<FileEntry> => {
-          const { name } = entry;
-          const isFolder = entry.isSymbolicLink()
-            ? await stat(join(at, name))
-                .then((to) => to.isDirectory())
-                .catch(() => false)
-            : entry.isDirectory();
-          return isFolder ? { name, folder: true } : { name };
-        }),
-    );
-    entries.sort((a, b) => Number(b.folder ?? 0) - Number(a.folder ?? 0) || compare(a.name, b.name));
+    const entries: FileEntry[] = [];
+    const links: Promise<void>[] = [];
+    for (const entry of found) {
+      const { name } = entry;
+      if (HIDDEN.has(name)) continue;
+      const listed: FileEntry = entry.isDirectory() ? { name, folder: true } : { name };
+      entries.push(listed);
+      if (entry.isSymbolicLink()) links.push(checkLink(at, listed));
+    }
+    if (links.length) await Promise.all(links);
     const rules = statSync(join(at, ".gitignore"), { throwIfNoEntry: false })?.mtimeMs;
     return { path, at, rules, entries };
   } catch {
     // It is gone, no folder, or not for this program to read.
     return undefined;
   }
+}
+
+/** A broken link is still listed, as a file. */
+async function checkLink(at: string, entry: FileEntry): Promise<void> {
+  const target = await stat(join(at, entry.name)).catch(() => undefined);
+  if (target?.isDirectory()) entry.folder = true;
 }
 
 /** From so many on, Git is asked twice: for fewer to start it once more takes longer than that saves. */
@@ -91,7 +100,9 @@ async function ignoredOf(folders: Listed[]): Promise<Set<string>> {
   for (const { at, entries } of folders) {
     const top = repositoryOf(at);
     if (top === undefined) continue;
-    asked.set(top, [...(asked.get(top) ?? []), ...entries.map(({ name }) => join(at, name))]);
+    let paths = asked.get(top);
+    if (!paths) asked.set(top, (paths = []));
+    for (const { name } of entries) paths.push(join(at, name));
   }
   const said = await Promise.all(
     [...asked].map(async ([top, paths]) => {
@@ -144,28 +155,34 @@ export async function findFiles(root: string, text: string): Promise<FoundFiles>
   const words = plain(text).split(/\s+/).filter(Boolean);
   const known = await projectPaths(at);
   const { paths, cut } = known ? { paths: known, cut: false } : await walk(at);
-  const found = paths
-    .flatMap((path) => {
-      const whole = plain(path);
-      if (!words.every((word) => whole.includes(word))) return [];
-      const name = basename(whole);
-      // Words of its name count for more than words of the way there.
-      const elsewhere = words.filter((word) => !name.includes(word)).length;
-      return [{ path, rank: 2 * elsewhere + (name.startsWith(words[0]!) ? 0 : 1) }];
-    })
-    .sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || compare(a.path, b.path));
-  const shown: string[] = [];
-  let more = cut;
-  for (const { path } of found) {
-    // Git also names those that were deleted, repositories inside this one, and those in conflict more than once.
-    if (path === shown.at(-1) || !statSync(join(at, path), { throwIfNoEntry: false })?.isFile()) continue;
-    if (shown.length === MOST_FOUND) {
-      more = true;
-      break;
-    }
-    shown.push(path);
+  // Rank and length take precedence over the more expensive numeric collation. Only sort groups we reach.
+  const ranks = new Map<number, Map<number, string[]>>();
+  for (const path of paths) {
+    const whole = plain(path);
+    if (!words.every((word) => whole.includes(word))) continue;
+    const name = basename(whole);
+    let elsewhere = 0;
+    for (const word of words) if (!name.includes(word)) elsewhere++;
+    const rank = 2 * elsewhere + (name.startsWith(words[0]!) ? 0 : 1);
+    let lengths = ranks.get(rank);
+    if (!lengths) ranks.set(rank, (lengths = new Map()));
+    let group = lengths.get(path.length);
+    if (!group) lengths.set(path.length, (group = []));
+    group.push(path);
   }
-  return { paths: shown, more };
+  const shown: string[] = [];
+  for (const rank of [...ranks.keys()].sort((a, b) => a - b)) {
+    const lengths = ranks.get(rank)!;
+    for (const length of [...lengths.keys()].sort((a, b) => a - b)) {
+      for (const path of lengths.get(length)!.sort(compare)) {
+        // Git also names deleted files, nested repositories and conflicted paths more than once.
+        if (path === shown.at(-1) || !statSync(join(at, path), { throwIfNoEntry: false })?.isFile()) continue;
+        if (shown.length === MOST_FOUND) return { paths: shown, more: true };
+        shown.push(path);
+      }
+    }
+  }
+  return { paths: shown, more: cut };
 }
 
 /** As it is compared: macOS may keep a letter and its accent apart. */

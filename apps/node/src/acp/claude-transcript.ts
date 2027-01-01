@@ -15,6 +15,8 @@ import {
   type ToolKind,
 } from "@veynode/protocol";
 
+import { firstIndex } from "./first-index";
+
 type Json = Record<string, unknown>;
 
 const record = (value: unknown): Json => (value !== null && typeof value === "object" ? (value as Json) : {});
@@ -47,9 +49,10 @@ export class Transcript {
   /** The first line, by which another file in its place is told. */
   #head = "";
   #scanned = 0;
+  #stamp = "";
   #lines: Line[] = [];
   /** By the id of a call: the line that has it, and its tool. */
-  #calls = new Map<string, { line: number; name: string }>();
+  #calls = new Map<string, { line: number; name: string; result?: number; more?: number[] }>();
   #reading: Promise<void> | undefined;
 
   asked: string | undefined;
@@ -66,6 +69,11 @@ export class Transcript {
   /** Another one is in its place. */
   get key(): string {
     return `${this.#ino}.${this.#head}`;
+  }
+
+  /** Unlike the page cursor, a cached picture is checked again even after an append. */
+  get stamp(): string {
+    return this.#stamp;
   }
 
   get size(): number {
@@ -92,21 +100,28 @@ export class Transcript {
         this.#ino = found.ino;
       }
       if (now) this.#head = now;
-      let rest = Buffer.alloc(0);
+      // A single line can hold a large picture. Scan each chunk once and join only at the newline.
+      const rest: Buffer[] = [];
       for (let at = this.#scanned; at < found.size;) {
         const chunk = Buffer.alloc(Math.min(CHUNK, found.size - at));
         const { bytesRead } = await file.read(chunk, 0, chunk.length, at);
         if (bytesRead === 0) break;
         at += bytesRead;
-        const all = Buffer.concat([rest, chunk.subarray(0, bytesRead)]);
+        const bytes = chunk.subarray(0, bytesRead);
         let from = 0;
-        for (let end = all.indexOf(10); end >= 0; end = all.indexOf(10, from)) {
-          this.#take(this.#scanned, end - from, all.toString("utf8", from, end));
-          this.#scanned += end - from + 1;
+        for (let end = bytes.indexOf(10); end >= 0; end = bytes.indexOf(10, from)) {
+          if (rest.length) {
+            rest.push(bytes.subarray(from, end));
+            const line = Buffer.concat(rest);
+            this.#take(this.#scanned, line.length, line.toString("utf8"));
+            rest.length = 0;
+          } else this.#take(this.#scanned, end - from, bytes.toString("utf8", from, end));
+          this.#scanned = at - bytesRead + end + 1;
           from = end + 1;
         }
-        rest = all.subarray(from);
+        if (from < bytesRead) rest.push(bytes.subarray(from));
       }
+      this.#stamp = `${this.key}:${found.size}:${found.mtimeMs}:${found.ctimeMs}`;
     } finally {
       await file.close();
     }
@@ -158,7 +173,15 @@ export class Transcript {
         // With this, too, it hands in what it was asked for.
         this.end = name === "StructuredOutput" ? "completed" : undefined;
       } else if (entry.type === "update" && entry.update.sessionUpdate === "tool_call_update") {
-        results.push(entry.update.toolCallId);
+        const { toolCallId } = entry.update;
+        const call = this.#calls.get(toolCallId);
+        const here = this.#lines.length;
+        // Read each line once, even when it contains several results of the same call.
+        if (call && call.line < here) {
+          if (call.result === undefined) call.result = here;
+          else if ((call.more?.at(-1) ?? call.result) !== here) (call.more ??= []).push(here);
+        }
+        results.push(toolCallId);
       }
     }
     const message = record(said.message);
@@ -178,8 +201,7 @@ export class Transcript {
 
   /** Where the first line at or after this place in the file is. */
   #indexAt(at: number): number {
-    const found = this.#lines.findIndex((line) => line.at >= at);
-    return found < 0 ? this.#lines.length : found;
+    return firstIndex(this.#lines, (line) => line.at >= at);
   }
 
   /** Where the part begins that ends before the line `end`. */
@@ -209,13 +231,27 @@ export class Transcript {
    */
   async after(at: number, end: number): Promise<Read | undefined> {
     const [from, to] = [this.#indexAt(at), this.#indexAt(end)];
-    const news = this.#lines.slice(from, to);
-    if (news.reduce((sum, line) => sum + line.events, 0) > MOST_EVENTS * 3) return undefined;
-    const about = news.flatMap((line) => line.results).filter((id) => (this.#calls.get(id)?.line ?? from) < from);
-    const before = new Set(about.map((id) => this.#calls.get(id)!.line));
+    if (to - from > MOST_EVENTS * 3) return undefined;
+    const about: string[] = [];
+    const before = new Set<number>();
+    let count = 0;
+    for (let i = from; i < to; i++) {
+      const line = this.#lines[i]!;
+      count += line.events;
+      if (count > MOST_EVENTS * 3) return undefined;
+      for (const id of line.results) {
+        const call = this.#calls.get(id);
+        if (call && call.line < from) {
+          about.push(id);
+          before.add(call.line);
+        }
+      }
+    }
+    if (!before.size) return { events: await this.#read(range(from, to)), calls: about };
+    const ids = new Set(about);
     const prior = (await this.#read([...before].sort((a, b) => a - b))).filter((event) => {
       const id = callId(event);
-      return id !== undefined && about.includes(id);
+      return id !== undefined && ids.has(id);
     });
     return { events: [...prior, ...(await this.#read(range(from, to)))], calls: about };
   }
@@ -225,8 +261,8 @@ export class Transcript {
     const begun = this.#calls.get(toolCallId);
     if (!begun) return [];
     const lines = [begun.line];
-    for (let i = begun.line + 1; i < this.#lines.length; i++)
-      if (this.#lines[i]!.results.includes(toolCallId)) lines.push(i);
+    if (begun.result !== undefined) lines.push(begun.result);
+    if (begun.more) for (const line of begun.more) lines.push(line);
     return (await this.#read(lines)).filter((event) => callId(event) === toolCallId);
   }
 
@@ -246,13 +282,39 @@ export class Transcript {
 
   async #read(lines: number[]): Promise<SessionEvent[]> {
     const events: SessionEvent[] = [];
-    for (const i of lines) {
-      const { at } = this.#lines[i]!;
-      const said = await this.line(at);
-      if (!said) continue;
-      const time = Date.parse(String(said.timestamp)) || 0;
-      for (const [k, entry] of entriesOf(said, (id) => this.#calls.get(id)?.name).entries())
-        events.push({ seq: at * PER_LINE + Math.min(k, PER_LINE - 2) + 1, at: time, ...entry });
+    if (!lines.length) return events;
+    const selected = lines.map((i) => this.#lines[i]!);
+    const file = await open(this.path, "r");
+    try {
+      for (let i = 0; i < selected.length;) {
+        const { at, length } = selected[i]!;
+        let end = at + length;
+        let next = i + 1;
+        // Read nearby lines together, up to one chunk or a single larger line.
+        while (next < selected.length) {
+          const line = selected[next]!;
+          if (line.at + line.length - at > CHUNK) break;
+          end = line.at + line.length;
+          next++;
+        }
+        const bytes = Buffer.alloc(end - at);
+        for (let read = 0; read < bytes.length;) {
+          const { bytesRead } = await file.read(bytes, read, bytes.length - read, at + read);
+          if (!bytesRead) break;
+          read += bytesRead;
+        }
+        for (; i < next; i++) {
+          const line = selected[i]!;
+          const start = line.at - at;
+          const said = parse(bytes.toString("utf8", start, start + line.length));
+          if (!said) continue;
+          const time = Date.parse(String(said.timestamp)) || 0;
+          for (const [k, entry] of entriesOf(said, (id) => this.#calls.get(id)?.name).entries())
+            events.push({ seq: line.at * PER_LINE + Math.min(k, PER_LINE - 2) + 1, at: time, ...entry });
+        }
+      }
+    } finally {
+      await file.close();
     }
     return events;
   }

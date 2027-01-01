@@ -39,6 +39,7 @@ export async function searchChats(
     signal?: AbortSignal;
   },
 ): Promise<{ found: FoundChat[]; next?: SearchedUpTo }> {
+  if (signal?.aborted) return { found: [] };
   const words = wordsIn(text);
   const until = performance.now() + ANSWER_MS;
   const found: FoundChat[] = [];
@@ -49,13 +50,14 @@ export async function searchChats(
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));
   for (const [i, chat] of left.entries()) {
     const about = aboutChat(chat, ...namesOf(chat));
-    const needed = new Set(words.filter((word) => !about.includes(word)));
+    const required: string[] = [];
+    const optional: string[] = [];
+    for (const word of words) (about.includes(word) ? optional : required).push(word);
     let best: (Message & { count: number }) | undefined;
     try {
       await eachMessage(logOf(chat.id), signal, (message) => {
-        const has = wordsOf(message, words);
-        if (words.some((word) => needed.has(word) && !has.has(word))) return;
-        if (has.size > 0 && has.size >= (best?.count ?? 0)) best = { ...message, count: has.size };
+        const count = countIn(message, required, optional);
+        if (count > 0 && count >= (best?.count ?? 0)) best = { ...message, count };
       });
     } catch (error) {
       console.warn(`The log of ${chat.id} cannot be searched:`, error);
@@ -79,6 +81,8 @@ export async function findInChat(
   { orMost = false, signal }: { orMost?: boolean | undefined; signal?: AbortSignal } = {},
 ): Promise<{ found: FoundMessage[]; more?: true }> {
   const words = wordsIn(text);
+  const required = orMost ? [] : words;
+  const optional = orMost ? words : [];
   let found: FoundMessage[] = [];
   let most = orMost ? 1 : Math.max(1, words.length);
   let more = false;
@@ -90,7 +94,7 @@ export async function findInChat(
     more = true;
   };
   await eachMessage(log, signal, (message) => {
-    const { size } = wordsOf(message, words);
+    const size = countIn(message, required, optional);
     if (size < most) return;
     if (size > most) [found, most, more] = [[], size, false];
     found.push({ seq: message.seq, at: message.at });
@@ -101,10 +105,13 @@ export async function findInChat(
   return more ? { found, more } : { found };
 }
 
-/** Those of the words that a message has. */
-function wordsOf({ text }: Message, words: string[]): Set<string> {
+/** wordsIn has already removed duplicates. Only a message with every required word can score. */
+function countIn({ text }: Message, required: string[], optional: string[]): number {
   const low = folded(text);
-  return new Set(words.filter((word) => low.includes(word)));
+  for (const word of required) if (!low.includes(word)) return 0;
+  let count = required.length;
+  for (const word of optional) if (low.includes(word)) count++;
+  return count;
 }
 
 /** Hands over what the person and the agent said in a log, until it is not to go on. */
@@ -114,11 +121,7 @@ async function eachMessage(
   each: (message: Message) => void,
 ): Promise<void> {
   const messages = new Messages(each);
-  await lookThrough(log, (line) => {
-    if (signal?.aborted) return false;
-    messages.take(line);
-    return true;
-  });
+  await lookThrough(log, (line) => messages.take(line), signal);
   if (!signal?.aborted) messages.end();
 }
 
@@ -230,30 +233,61 @@ const ADDED = /^<([a-z]\w*[-_][\w-]*)(?:\s[^>\n]*)?>([\s\S]*?)<\/\1[^>\n]*>[ \t]
 const TYPED = new Set(["bash-input", "command-name", "command-args"]);
 
 /** The words the person wrote. */
-export const typedIn = (content: ContentBlock[]): string =>
-  content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("\n")
-    .replace(ADDED, (_, tag: string, inside: string) => (TYPED.has(tag) ? `${inside}\n` : ""))
-    .trim();
+export function typedIn(content: ContentBlock[]): string {
+  let text: string | undefined;
+  for (const block of content) {
+    if (block.type === "text") text = text === undefined ? block.text : text + "\n" + block.text;
+  }
+  if (!text) return "";
+  if (text.includes("<")) {
+    text = text.replace(ADDED, (_, tag: string, inside: string) => (TYPED.has(tag) ? `${inside}\n` : ""));
+  }
+  return text.trim();
+}
 
 /** The part of a message that has the first of the words, in one line. */
 function lineOf(text: string, words: string[]): string {
-  const said = plain(text);
+  let line = plain(text);
   // An address that a link leads to, for example, is not in that.
-  const line = words.every((word) => !folded(text).includes(word) || folded(said).includes(word))
-    ? said
-    : text.replace(/\s+/g, " ").trim();
+  if (line !== text) {
+    const original = folded(text);
+    const visible = folded(line);
+    if (words.some((word) => original.includes(word) && !visible.includes(word)))
+      line = text.replace(/\s+/g, " ").trim();
+  }
+  // For ASCII the search offsets are already letter offsets.
+  if (Buffer.byteLength(line) === line.length) {
+    const from = Math.max(0, Math.min(line.length, firstIn(line.toLowerCase(), words)) - BEFORE);
+    return (from ? "…" : "") + line.slice(from, from + LONGEST).trim();
+  }
   const letters = Array.from(line.normalize("NFC"));
-  const low = letters.map(folded);
-  const all = low.join("");
-  const places = words.map((word) => all.indexOf(word)).filter((place) => place >= 0);
+  // In a long answer the same letters need normalizing only once.
+  const cache = new Map<string, string>();
+  const low = letters.map((letter) => {
+    const known = cache.get(letter);
+    if (known !== undefined) return known;
+    const value = folded(letter);
+    cache.set(letter, value);
+    return value;
+  });
   let at = 0;
   // Folded, a letter may be longer or shorter.
-  for (let left = Math.min(...places); at < low.length && left > 0; at++) left -= low[at]!.length;
-  const from = at <= BEFORE ? 0 : at - BEFORE;
-  return `${from > 0 ? "…" : ""}${letters
-    .slice(from, from + LONGEST)
-    .join("")
-    .trim()}`;
+  for (let left = firstIn(low.join(""), words); at < low.length && left > 0; at++) left -= low[at]!.length;
+  const from = Math.max(0, at - BEFORE);
+  return (
+    (from ? "…" : "") +
+    letters
+      .slice(from, from + LONGEST)
+      .join("")
+      .trim()
+  );
+}
+
+function firstIn(line: string, words: string[]): number {
+  let first = Infinity;
+  for (const word of words) {
+    const at = line.indexOf(word);
+    if (at >= 0 && at < first) first = at;
+  }
+  return first;
 }

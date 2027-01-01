@@ -307,6 +307,8 @@ export async function runNode(here: Options): Promise<void> {
 
   process.on("SIGINT", () => stop());
   process.on("SIGTERM", () => stop());
+  // As an update does, for `bun run trial restart`: the agents at work wait for the next one.
+  if (dev && !isWindows) process.on("SIGUSR2", () => stop(true));
   // The terminal it runs in was closed. Without one it is there to stay, as with `nohup`: that has to be said, as the
   // Node that npm's `vn` starts with takes back what nohup did.
   process.on("SIGHUP", process.stdout.isTTY ? () => stop() : () => {});

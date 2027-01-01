@@ -22,9 +22,11 @@
     "check": "bun scripts/check.ts",
     "check:files": "bun scripts/check-files.ts",
     "check:unused": "knip",
-    "speed": "bun apps/website/demo/speed.ts"
+    "speed": "bun apps/website/demo/speed.ts",
+    "trial": "bun scripts/trial.ts"
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@types/bun": "^1.5.0",
     "knip": "6.57.0",
     "oxfmt": "0.84.0",

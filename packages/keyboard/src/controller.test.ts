@@ -2749,16 +2749,14 @@ describe("drawn by the browser", () => {
       advance(600);
       slides = [];
     };
-    /** Up twice: by the second time the page knows the keyboard and how long it takes to come. */
+    /** Up once: from then on the page knows how high the keyboard is. */
     const known = async () => {
       const parts = chat();
-      for (let i = 0; i < 2; i++) {
-        tap(parts.field);
-        advance(112);
-        viewport.set(384);
-        await landed();
-        await down(parts.field);
-      }
+      tap(parts.field);
+      advance(112);
+      viewport.set(384);
+      await landed();
+      await down(parts.field);
       return parts;
     };
 
@@ -2778,18 +2776,38 @@ describe("drawn by the browser", () => {
       expect(room()).toBe(330);
     });
 
-    test("iOS tells of the keyboard sooner than the last time: the page sets off at once", async () => {
+    test("it stands at its start until iOS tells of the keyboard, however long that takes, and sets off then", async () => {
+      const { field } = await known();
+      for (const after of [60, 112, 300]) {
+        tap(field);
+        const at = clock.now;
+        advance(16);
+        const moves = [...slides];
+        expect(moves).toHaveLength(2);
+        const began = moves[0]!.began()!;
+        advance(at + after - clock.now);
+        for (const s of moves) {
+          expect(s.hold).toBeGreaterThan(clock.now - began);
+          expect(s.movedTo()).toBeUndefined();
+        }
+        viewport.set(384);
+        for (const s of moves) expect(s.movedTo()).toBeCloseTo(s.hold);
+        await landed();
+        await down(field);
+      }
+    });
+
+    test("it is let go before the rest of the page hears of the keyboard", async () => {
+      const { subscribeKeyboard } = await import("./controller");
       const { field } = await known();
       tap(field);
-      const at = clock.now;
-      advance(16);
+      advance(112);
       const [slide] = slides;
-      const began = slide!.began()!;
-      advance(at + 80 - clock.now);
+      let movedTo: number | undefined;
+      const stop = subscribeKeyboard(() => (movedTo = slide!.movedTo()));
       viewport.set(384);
-      // Its hold ends here, as the keyboard sets off.
-      expect(slide!.hold - slide!.movedTo()!).toBeCloseTo(0);
-      expect(slide!.hold).toBeGreaterThan(clock.now - began);
+      stop();
+      expect(movedTo).toBeCloseTo(slide!.hold);
     });
 
     test("with text it is left to iOS, which alone knows where the caret goes", async () => {
@@ -2798,28 +2816,6 @@ describe("drawn by the browser", () => {
       expect(tap(field)).toBe("iOS");
       advance(32);
       expect(slides).toEqual([]);
-    });
-
-    test("back on it while the keyboard is up, nothing is learnt of how long one takes to come", async () => {
-      const { field, bar } = await known();
-      const other = input("other", bar);
-      const wait = async (): Promise<number> => {
-        tap(field);
-        advance(16);
-        const { hold } = slides[0]!;
-        advance(96);
-        viewport.set(384);
-        await landed();
-        return hold;
-      };
-      const before = await wait();
-      expect(before).toBeGreaterThan(50);
-      other.focus();
-      advance(100);
-      expect(tap(field)).toBe("iOS");
-      advance(100);
-      await down(field);
-      expect(await wait()).toBeCloseTo(before);
     });
 
     test("an editor with text is not looked at before the tap has put its caret", async () => {

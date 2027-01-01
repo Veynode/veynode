@@ -297,7 +297,7 @@ const HELD_UP_MS = 1000;
 const GOES_AFTER_MS = 40;
 /** So far on its way down it is before iOS draws the page again. */
 const SEEN_AFTER_MS = 30;
-/** No keyboard takes longer to come after the focus. */
+/** No keyboard takes longer to come after the focus. One that has not come by then was for none: the page goes back. */
 const LATEST_KEYS_MS = 500;
 /** An area that has scrolled this shortly before glides: a finger on it stops that, and is no tap. */
 const GLIDES_MS = 150;
@@ -1789,6 +1789,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (told) hadBar = told.height < LEAST_KEYS;
     const frameNow = told ?? (untold && !pinched() ? { height: BAR, lift: BAR } : null);
     if (frameNow) {
+      confirm(); // first: what the others do as they hear of it would hold the page up
       tight = layoutHeight() - frameNow.lift < TIGHT;
       isBar = frameNow.height < LEAST_KEYS;
       forFrame = !typing;
@@ -1801,7 +1802,6 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       if (!documentMode) holdPan();
       if (!typesOnScreen() && !isBar) keysAt = performance.now();
       publish({ up: true, height: frameNow.height, lift: frameNow.lift });
-      confirm();
       moveTo(documentMode ? 0 : frameNow.lift);
       if (isIpad && roomIn !== sizeNow()) makeRoomAnew();
     } else if (!editing) {
@@ -2129,14 +2129,14 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   };
   /** When the page gave a field the focus itself, until iOS tells of the keyboard for it. */
   let givenAt: number | undefined;
-  /** The keyboard sets off so long after that. Unknown until there was one, as the first takes longer. */
-  let keysAfter: number | undefined;
+  /** None came the last time, as with one on the table: the page waits for iOS's word before it does anything. */
+  let noneCame = false;
   let takingBack: ReturnType<typeof setTimeout> | undefined;
   /**
    * A tap on an empty field: the page gives it the focus itself. After a tap of its own iOS draws no frame of the page
-   * for some 110 ms, and the keyboard is on its way by the next. After this one the page goes on drawing: it is laid
-   * out and handed to the browser before the keyboard sets off, and both go at once. In a field with text the tap also
-   * says where the caret goes, which only iOS knows.
+   * for some 110 ms, and the keyboard is on its way by the next. After this one the page is laid out and handed to the
+   * browser before the keyboard sets off, and stands at its start until iOS tells of it. In a field with text the tap
+   * also says where the caret goes, which only iOS knows.
    */
   const give = (e: TouchEvent): void => {
     const el = ahead?.el;
@@ -2154,41 +2154,39 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     el.click();
     if (field() !== el) return;
     givenAt = now;
-    if (keysAfter !== undefined) requestAnimationFrame(() => setOffEarly(el, now));
+    if (!noneCame) requestAnimationFrame(() => setOffEarly(el, now));
   };
+  /**
+   * The move is made ready and held: `confirm` lets it go. Never by a guess of when the keyboard comes, which is some 30
+   * ms off. Until the keyboard sets off iOS shows no new picture of the page, so what goes sooner is seen to leap.
+   */
   const setOffEarly = (el: HTMLElement, since: number): void => {
-    if (givenAt !== since || keysAfter === undefined || field() !== el || state.up || to !== 0 || flight || raf || away)
-      return;
+    if (givenAt !== since || field() !== el || state.up || to !== 0 || flight || raf || away) return;
     release?.();
     isEarly = true;
     forFrame = false;
-    dueAt = since + keysAfter;
+    dueAt = since + LATEST_KEYS_MS + NONE_CAME_MS;
     moveTo(lastLift);
     dueAt = undefined;
     mark();
     clearTimeout(takingBack);
     takingBack = setTimeout(() => {
       if (!isEarly) return;
-      givenAt = keysAfter = undefined;
+      givenAt = undefined;
+      noneCame = true;
       moveTo(0);
       mark();
-    }, keysAfter + NONE_CAME_MS);
+    }, LATEST_KEYS_MS);
   };
   /** iOS tells of the keyboard. */
   const confirm = (): void => {
     clearTimeout(takingBack);
-    const now = performance.now();
-    if (givenAt !== undefined) {
-      const after = now - givenAt;
-      // Later it was for something else.
-      if (after <= LATEST_KEYS_MS) keysAfter = keysAfter === undefined ? after : (keysAfter + after) / 2;
-    }
     givenAt = undefined;
-    // As long as it stands at its start it can be put right without a leap. Then only where the keyboard would cover it.
-    const behindBy = startedAt - now;
-    if (isEarly && flight && (now < startedAt || behindBy > FRAME_MS)) {
-      startedAt -= behindBy;
-      for (const part of flight.parts) part.currentTime = Number(part.currentTime) + behindBy;
+    noneCame = false;
+    const left = startedAt - performance.now();
+    if (isEarly && left > 0) {
+      startedAt -= left;
+      for (const part of flight?.parts ?? []) part.currentTime = Number(part.currentTime) + left;
     }
     isEarly = false;
   };

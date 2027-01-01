@@ -144,6 +144,7 @@ const routes = defineRoutes(
   {
     agents: { path: "/agents", root: true, slot: "list", title: "Agents", view: Agents },
     session: { path: "/agents/s/:id", title: "Session", view: Session },
+    info: { path: "/agents/s/:id/info", title: "Info", view: Create },
     search: { path: "/agents/search", title: "Search", view: Search },
   },
   {
@@ -247,6 +248,19 @@ describe("StackView", () => {
     expect(page("agents").querySelector("[inert]")).toBeNull();
     expect(page("agents").style.opacity).toBe("0");
     expect(page("session").hasAttribute("inert")).toBe(false);
+  });
+
+  test("a page two below is not hidden, as all there is in it would be styled anew when a move begins", async () => {
+    const { navigator, land } = await mount("stack", "/agents/s/1");
+    const seen = () => [page("agents").style.visibility, page("agents").style.opacity];
+    expect(seen()).toEqual(["visible", "0"]);
+    await go(() => navigator.to("info", { id: "1" }));
+    expect(seen()).toEqual(["visible", "0"]);
+    await settle();
+    expect(seen()).toEqual(["visible", "0"]);
+    await go(() => navigator.back());
+    await land();
+    expect(seen()).toEqual(["visible", "0"]);
   });
 
   test("a page is built while its link is pressed, and goes again without a click", async () => {

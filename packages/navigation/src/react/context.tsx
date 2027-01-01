@@ -103,10 +103,17 @@ export function useNavigator<N extends Navigator = Navigator>(): N {
   return useStackContext().navigator as N;
 }
 
-/** The navigator's state; re-renders on every move. */
-export function useStackState(): StackState {
+/** The navigator's state; re-renders on every move. For a part of it, `useOfStack`. */
+export const useStackState = (): StackState => useOfStack((state) => state);
+
+/**
+ * What `read` makes of the navigator's state; re-renders only when that is another value. So it gives something that stays
+ * the same: a string, a number, a yes or no, or an entry of the stack, and never an object or a list made anew.
+ */
+export function useOfStack<T>(read: (state: StackState) => T): T {
   const { moves } = useStackContext();
-  return useSyncExternalStore(moves.subscribe, moves.get, moves.get);
+  const get = (): T => read(moves.get());
+  return useSyncExternalStore(moves.subscribe, get, get);
 }
 
 export const useMoves = (): Moves => useStackContext().moves;
@@ -150,10 +157,10 @@ export function usePage(): PageInfo {
   const entry = useContext(PageContext);
   if (!entry) throw new Error("@veynode/navigation: usePage() is only available inside a page");
   const { navigator, mode } = useStackContext();
-  const state = useStackState();
-  const backTo = backTargetOf(state.stack, entry, mode);
-  const inStack = state.stack[entry.depth]?.key === entry.key;
-  const active = inStack && (mode === "split" || entry.depth === state.stack.length - 1);
+  const backTo = useOfStack(({ stack }) => backTargetOf(stack, entry, mode));
+  const active = useOfStack(
+    ({ stack }) => stack[entry.depth]?.key === entry.key && (mode === "split" || entry.depth === stack.length - 1),
+  );
   return { entry, backTo, active, goBack: () => navigator.up({ from: entry }) };
 }
 

@@ -101,6 +101,15 @@ const MAX_REDIRECTS = 8;
 /** A browser back that has not landed by now never will; navigation must not wait for it forever. */
 const LANDING_TIMEOUT_MS = 1000;
 
+/**
+ * The pages that were there before stay the same objects, and with all of them the stack itself: what is drawn from one is
+ * not drawn again for an overlay or another search.
+ */
+function kept(next: readonly Entry[], before: readonly Entry[]): readonly Entry[] {
+  const stack = next.map((entry, i) => (before[i]?.key === entry.key ? before[i] : entry));
+  return stack.length === before.length && stack.every((entry, i) => entry === before[i]) ? before : stack;
+}
+
 export function createNavigator<R extends Record<string, RouteConfig>>(
   table: RouteTable<R>,
   options: NavigatorOptions,
@@ -159,6 +168,7 @@ export function createNavigator<R extends Record<string, RouteConfig>>(
     const kind: TransitionKind = source === "initial" ? "initial" : classify(from, resolved.stack);
     return {
       ...resolved,
+      stack: kept(resolved.stack, from),
       url: joinUrl(resolved.path, resolved.search),
       seq: seq++,
       index,

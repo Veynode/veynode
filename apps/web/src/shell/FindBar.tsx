@@ -1,4 +1,4 @@
-import { useStackState } from "@veynode/navigation/react"
+import { useOfStack } from "@veynode/navigation/react"
 import { Button, Input } from "@veynode/ui"
 import { ChevronDownIcon, ChevronUpIcon, SearchIcon, XIcon } from "lucide-react"
 import { type MouseEvent, useEffect, useRef } from "react"
@@ -37,7 +37,7 @@ const LOOKS = {
 export function FindBar(props: FindBarProps) {
   const { label, text, onText, found, onStep, onClose, asked, look, passesFocus = false } = props
   const field = useRef<HTMLInputElement>(null)
-  const isCovered = useStackState().overlays.length > 0
+  const isCovered = useOfStack(({ overlays }) => overlays.length > 0)
   const taken = useRef<number>(undefined)
   useEffect(() => {
     if (asked === undefined || taken.current === asked) return

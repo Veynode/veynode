@@ -204,7 +204,11 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const wantsRest = !isAtGate || isSeen
   // The font of code (`--font-mono`), before a talk is drawn: when it comes later, the heights of all rows are worked out
   // again. The sign-in asks for it too: whether the page is that is known only when a kept talk may be drawn already.
-  useEffect(() => void document.fonts.load('14px "JetBrains Mono Variable"').catch(() => {}), [])
+  // So is that of three signs in a terminal, which every system has or has not: with the first terminal it would come late.
+  useEffect(() => {
+    void document.fonts.load('14px "JetBrains Mono Variable"').catch(() => {})
+    void document.fonts.load('14px "Terminal Symbols"', "\u23fa").catch(() => {})
+  }, [])
   // What stickers do as they are pointed at or pressed comes after the first script, and its style with it.
   useEffect(() => {
     let stop: (() => void) | undefined

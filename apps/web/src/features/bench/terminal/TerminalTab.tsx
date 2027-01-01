@@ -1,5 +1,5 @@
 import type { MainTerminal, Session } from "@veynode/protocol"
-import { usePage, useStackState } from "@veynode/navigation/react"
+import { usePage, useOfStack } from "@veynode/navigation/react"
 import { Button, Notice, SelectionBar, Spinner, toast } from "@veynode/ui"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react"
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
@@ -58,7 +58,7 @@ export function TerminalTab({ session, tab, main = false }: TerminalTabProps) {
   // On a phone the bench covers a session that is a terminal. A page built under a pressed link is not in front either,
   // but not in the stack yet.
   const { entry, active } = usePage()
-  const isCovered = useStackState().stack.includes(entry) && !active
+  const isCovered = useOfStack(({ stack }) => stack.includes(entry)) && !active
   const isInGlobal = isGlobal(entry)
   // The other computers' look like this one's.
   const config = useNode().config.terminal

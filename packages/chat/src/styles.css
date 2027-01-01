@@ -766,18 +766,18 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   display: grid;
   flex: none;
 
-  > * {
+  > [data-nth] {
     grid-area: 1 / 1;
   }
-  > :nth-child(1) {
+  > [data-nth="1"] {
     z-index: 2;
   }
-  > :nth-child(2) {
+  > [data-nth="2"] {
     z-index: 1;
     translate: 5px -1px;
     rotate: 14deg;
   }
-  > :nth-child(3) {
+  > [data-nth="3"] {
     translate: -4px -2px;
     rotate: -14deg;
   }
@@ -2347,7 +2347,7 @@ button[data-slot="workflow-agent"] {
   border-radius: var(--corner-inner);
   background: var(--raised);
 
-  > * + * {
+  > :where(:not(:first-child)) {
     border-top: 1px solid var(--border);
   }
   > [data-slot="input"],

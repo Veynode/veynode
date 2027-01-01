@@ -291,6 +291,17 @@ describe("navigator", () => {
     expect(nav.getState().url).toBe("/agents?q=x");
   });
 
+  test("a page that stays is the same object, and so is the stack when only the search is another", () => {
+    const { nav } = setup("/agents/s/1");
+    const { stack } = nav.getState();
+    nav.openOverlay("confirm");
+    expect(nav.getState().stack).toBe(stack);
+    nav.to("sessionInfo", { sessionId: "1" });
+    expect(nav.getState().stack[1]).toBe(stack[1]!);
+    nav.to("session", { sessionId: "2" });
+    expect(nav.getState().stack[0]).toBe(stack[0]!);
+    expect(nav.getState().stack[1]?.params).toEqual({ sessionId: "2" });
+  });
   test("redirects apply to the first URL, to navigate and to history moves", () => {
     const { nav, urls } = setup("/", (r) => (r.path === "/" ? "/agents" : undefined));
     expect(urls()).toEqual(["/agents"]);

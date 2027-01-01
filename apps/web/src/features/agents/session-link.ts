@@ -1,5 +1,5 @@
 import { chatTabId } from "@veynode/protocol"
-import { useMode, useStackState } from "@veynode/navigation/react"
+import { useMode, useOfStack } from "@veynode/navigation/react"
 import { useMediaQuery } from "@veynode/ui"
 import { getDefaultStore, useAtomValue } from "jotai"
 import { useCallback, useEffect } from "react"
@@ -19,7 +19,7 @@ const useRoom = () => useMediaQuery(ROOM)
 
 /** The session whose page is open. Not while a computer's screen is over it. */
 export function useOpenSession(): string | undefined {
-  const page = useStackState().stack.findLast(({ route }) => route.slot === "main")
+  const page = useOfStack(({ stack }) => stack.findLast(({ route }) => route.slot === "main"))
   return page && isSession(page) ? page.params.sessionId : undefined
 }
 

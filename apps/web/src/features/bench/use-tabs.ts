@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query"
 import { type BenchTab, canSend, type OwnApp, type Params } from "@veynode/protocol"
-import { useMode, useStackState } from "@veynode/navigation/react"
+import { useMode, useOfStack } from "@veynode/navigation/react"
 import { useCallback, useContext, useEffect, useMemo } from "react"
 
 import { nodes, usePlace } from "../../data/node"
@@ -165,14 +165,13 @@ export function useShowFolder(sessionId: string) {
 export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
-  const { stack, search } = useStackState()
-  const page = stack.find(isBench)
+  const page = useOfStack(({ stack }) => stack.find(isBench))
   const place = usePlace(sessionId)
   const { node: there, view } = place
   const loaded = useOfSession(sessionId, (view) => view.loaded)
   const { tabs: all, canReopen } = useOfSession(sessionId, (view) => view.state.bench)
   const tabs = useMemo(() => all.filter(isShown), [all])
-  const named = page ? new URLSearchParams(search).get("tab") : null
+  const named = useOfStack(({ stack, search }) => (stack.some(isBench) ? new URLSearchParams(search).get("tab") : null))
   // A plan closes by itself once it has its answer: that is not a tab the person misses.
   const isOver = named === "plan" && !all.some((tab) => tab.id === named)
   const wanted = isOver || all.some((tab) => tab.id === named && !isShown(tab)) ? null : named

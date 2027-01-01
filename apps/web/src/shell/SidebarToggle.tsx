@@ -1,4 +1,4 @@
-import { useStackState } from "@veynode/navigation/react"
+import { useOfStack } from "@veynode/navigation/react"
 import { Button, useSidebar } from "@veynode/ui"
 import { PanelLeftIcon } from "lucide-react"
 
@@ -13,7 +13,7 @@ import { Dot } from "./Dot"
  */
 export function SidebarToggle({ inert = false }: { inert?: boolean }) {
   const { open, setOpen } = useSidebar()
-  const here = useStackState().stack.find(isSession)?.params.sessionId
+  const here = useOfStack(({ stack }) => stack.find(isSession)?.params.sessionId)
   const waits = useOfNodes(
     () => !open && nodes.view().sessions.some(({ id, status }) => status === "waiting" && id !== here),
   )

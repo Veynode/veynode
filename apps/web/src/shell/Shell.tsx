@@ -1,7 +1,15 @@
 import { CatchBoundary } from "@tanstack/react-router"
 import { useAtom } from "jotai"
 import { type ComponentProps, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react"
-import { LonePage, renderPage, SplitView, StackView, useMode, useStackState } from "@veynode/navigation/react"
+import {
+  LonePage,
+  renderPage,
+  SplitView,
+  StackView,
+  useMode,
+  useOfStack,
+  useStackState,
+} from "@veynode/navigation/react"
 import {
   highlightInWorker,
   Sidebar,
@@ -42,7 +50,7 @@ export function Shell() {
   const [sidebarWidth, setSidebarWidth] = useAtom(sidebarWidthAtom)
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
   const isOverPage = useListOverPage()
-  const isBesideBench = useStackState().stack.some(isBench) && !isOverPage
+  const isBesideBench = useOfStack(({ stack }) => stack.some(isBench)) && !isOverPage
   useFit()
   useStrayFiles()
   useFlyIn(wide)
@@ -76,7 +84,7 @@ function PhoneFrame() {
   return (
     // The lists are sidebar parts, so a phone keeps the provider around its pages.
     <SidebarProvider className="h-(--stack-window)">
-      {useStackState().notFound ? (
+      {useOfStack(({ notFound }) => notFound) ? (
         <LonePage>
           <NotFound />
         </LonePage>

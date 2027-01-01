@@ -8,6 +8,7 @@ export {
   type StackProviderProps,
   useMode,
   useNavigator,
+  useOfStack,
   usePage,
   usePageAhead,
   usePageCovered,

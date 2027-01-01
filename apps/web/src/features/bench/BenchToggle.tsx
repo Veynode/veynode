@@ -1,4 +1,4 @@
-import { useStackState } from "@veynode/navigation/react"
+import { useOfStack } from "@veynode/navigation/react"
 import { Button, IconSwap } from "@veynode/ui"
 import { PanelRightIcon } from "lucide-react"
 
@@ -15,11 +15,10 @@ import { useTabCount } from "./use-tabs"
  */
 export function BenchToggle({ sessionId }: { sessionId: string }) {
   const navigator = useAppNavigator()
-  const { stack } = useStackState()
   const count = useTabCount(sessionId)
   const isLoaded = useOfSession(sessionId, (view) => view.loaded)
   const icon = useHop(isLoaded ? count : undefined)
-  const page = stack.find(isBench)
+  const page = useOfStack(({ stack }) => stack.find(isBench))
   const toggle = () => {
     if (page) return void navigator.up({ from: page })
     navigator.to(sessionPages.bench, { sessionId })

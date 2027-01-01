@@ -1,4 +1,4 @@
-import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { useMode, usePage, useOfStack } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { atom, useSetAtom } from "jotai"
 import { useEffect, useEffectEvent, useMemo, useRef } from "react"
@@ -101,7 +101,9 @@ export function useAtWorkBeside(sessionId: string) {
 export function useShowAtWork(sessionId: string): { tab: BenchTab; show: () => void } | undefined {
   const tab = useAtWork(sessionId)
   const open = useOpenAtWork(sessionId)
-  const { stack, search } = useStackState()
-  if (!tab || (stack.some(isBench) && new URLSearchParams(search).get("tab") === tab.id)) return undefined
+  const isInFront = useOfStack(
+    ({ stack, search }) => stack.some(isBench) && new URLSearchParams(search).get("tab") === tab?.id,
+  )
+  if (!tab || isInFront) return undefined
   return { tab, show: () => open(tab) }
 }

@@ -1,6 +1,6 @@
 import { AppsContext } from "@veynode/chat"
 import { type ChatApp } from "@veynode/chat/log"
-import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { useMode, usePage, useOfStack } from "@veynode/navigation/react"
 import { chatTabId } from "@veynode/protocol"
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@veynode/ui"
 import { EllipsisIcon } from "lucide-react"
@@ -35,7 +35,7 @@ import { useAgentChoice } from "./use-agent-choice"
  */
 export function SessionPage() {
   const { entry, active, backTo, goBack } = usePage()
-  const benchOpen = useStackState().stack.some(isBench)
+  const benchOpen = useOfStack(({ stack }) => stack.some(isBench))
   const sessionId = entry.params.sessionId ?? ""
   const { node } = usePlace(sessionId)
   const { changeAgent } = useSessionActions()

@@ -1,5 +1,5 @@
 import { type BenchTab } from "@veynode/protocol"
-import { useMode, useStackState } from "@veynode/navigation/react"
+import { useMode, useOfStack } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 
@@ -60,12 +60,14 @@ export function useAddGlobalBlank() {
 export function useGlobalTabs() {
   const navigator = useAppNavigator()
   const places = usePlaces()
-  const { stack, search } = useStackState()
+  const isHere = useOfStack(({ stack }) => stack.some(isGlobal))
   const bring = useBringGlobalTab()
   const addBlank = useAddGlobalBlank()
   const [hasBlank, setBlank] = useAtom(blankAtom)
   // While its page slides away the address is another's.
-  const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
+  const named = useOfStack(({ stack, search }) =>
+    stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined,
+  )
   const blank = hasBlank || isBlank(named)
   const isInWindow = useIsHere()
   const tabs = useMemo(() => {
@@ -73,7 +75,6 @@ export function useGlobalTabs() {
     return blank ? [...here, BLANK] : here
   }, [places, blank, isInWindow])
   const phone = useMode() === "stack"
-  const isHere = stack.some(isGlobal)
   const kept = useSplit(WHOLE)
   const keys = useMemo(() => tabs.map(({ key }) => key), [tabs])
   const split = phone ? undefined : kept

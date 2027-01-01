@@ -1,4 +1,4 @@
-import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { useMode, usePage, useOfStack } from "@veynode/navigation/react"
 import { type BenchTab, engineOf, isLocalAddress, searchFor, type Session } from "@veynode/protocol"
 import { Button, Picker, SearchInput, Toggle } from "@veynode/ui"
 import { useAtom, useAtomValue, useSetAtom } from "jotai"
@@ -222,15 +222,14 @@ function Shown({
     const timer = setInterval(() => page.view().isLoading || page.go(page.view().url, true), RETRY_MS)
     return () => clearInterval(timer)
   }, [page, refused, isSeen, isVisible])
-  const { search } = useStackState()
+  // The bench can show more than one: the address names the one that is used.
+  const inFront = useOfStack(({ search }) => new URLSearchParams(search).get("tab"))
   const hear = useEffectEvent((command: "reload" | "address" | "find") => {
     // Everything else hears these keys by itself: use-shortcuts.ts.
     if (command === "find") {
       if (url !== "" && document.activeElement?.id === tab.id) find()
       return
     }
-    // The bench can show more than one: the address names the one that is used.
-    const inFront = new URLSearchParams(search).get("tab")
     if (inFront !== null && inFront !== named && inFront !== paramOf(session.id, tab.id)) return
     if (command === "address") address.current?.focus()
     else page.reload()

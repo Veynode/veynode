@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react"
-import { Link, useMode, useStackState } from "@veynode/navigation/react"
+import { Link, useMode, useOfStack } from "@veynode/navigation/react"
 import { SidebarMenuButton, SidebarMenuItem } from "@veynode/ui"
 
 import { Dot } from "./Dot"
@@ -41,10 +41,11 @@ const LOOKS = {
 export function NavRow({ page, to, icon, label, overlay, onPress, count = 0, mark, ref, look }: NavRowProps) {
   const navigator = useAppNavigator()
   const wide = useMode() !== "stack"
-  const { stack, notFound } = useStackState()
-  // A session and Tabs have rows of their own, also over another page.
-  const isHere = stack.some(isGlobal) ? page === "/tabs" : stack.some((entry) => entry.name === page)
-  const open = !notFound && isHere && !stack.some(isSession)
+  const open = useOfStack(({ stack, notFound }) => {
+    // A session and Tabs have rows of their own, also over another page.
+    const isHere = stack.some(isGlobal) ? page === "/tabs" : stack.some((entry) => entry.name === page)
+    return !notFound && isHere && !stack.some(isSession)
+  })
   return (
     <SidebarMenuItem ref={ref} className={look === "wide" ? "min-w-0 flex-1" : undefined}>
       <SidebarMenuButton

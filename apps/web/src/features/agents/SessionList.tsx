@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query"
 import type { Pull, Session } from "@veynode/protocol"
-import { Link, useMode, usePageShown, useStackState } from "@veynode/navigation/react"
+import { Link, useMode, usePageShown, useOfStack } from "@veynode/navigation/react"
 import {
   Collapsible,
   CollapsibleContent,
@@ -149,7 +149,7 @@ export function SessionList() {
   const places = usePlaces()
   const sessions = useSessions(isShown)
   const wide = useMode() !== "stack"
-  const open = useStackState().stack.find(isSession)?.params.sessionId
+  const open = useOfStack(({ stack }) => stack.find(isSession)?.params.sessionId)
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
   const [closed, setClosed] = useAtom(closedAtom)

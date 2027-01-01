@@ -1,6 +1,6 @@
 import { AppHost, appKey, type ChatApp, type Timeline } from "@veynode/chat/log"
 import { AppsContext } from "@veynode/chat"
-import { useMode, usePage, useStackState } from "@veynode/navigation/react"
+import { useMode, usePage, useOfStack } from "@veynode/navigation/react"
 import type { BenchTab } from "@veynode/protocol"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { use, useEffect, useLayoutEffect, useState } from "react"
@@ -35,9 +35,9 @@ export function useBringBack(sessionId: string): (() => void) | undefined {
 /** Whether the bench is open beside the talk and has this tab: it is looked at there, also while another is in front. */
 export function useIsInBench(sessionId: string, tabId: string | undefined): boolean {
   const wide = useMode() !== "stack"
-  const { stack } = useStackState()
+  const isOpen = useOfStack(({ stack }) => stack.some(isBench))
   const isThere = useOfSession(sessionId, ({ state }) => state.bench.tabs.some(({ id }) => id === tabId))
-  return wide && isThere && stack.some(isBench)
+  return wide && isThere && isOpen
 }
 
 /** How long the last picture stays once the agent is done. */

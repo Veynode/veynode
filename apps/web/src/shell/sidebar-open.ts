@@ -1,5 +1,5 @@
 import { sidebarSize, useMediaQuery } from "@veynode/ui"
-import { useMode, useStackState } from "@veynode/navigation/react"
+import { useMode, useOfStack } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
@@ -26,7 +26,7 @@ export const BENCH_BESIDE = 728
 export function useListOverPage(): boolean {
   const isNarrow = useMediaQuery("(pointer: coarse) and (width < 880px)")
   const isTight = useMediaQuery(`(width < ${sidebarSize.min + BENCH_BESIDE}px)`)
-  const hasBench = useStackState().stack.some(isBench)
+  const hasBench = useOfStack(({ stack }) => stack.some(isBench))
   return isNarrow || (isTight && hasBench)
 }
 
@@ -35,7 +35,7 @@ export function useSidebarOpen() {
   const isOver = useListOverPage()
   const isWide = useMode() === "split"
   const setOverPage = useSetAtom(overPageAtom)
-  const page = useStackState().stack.findLast(({ route }) => route.slot === "main")?.key
+  const page = useOfStack(({ stack }) => stack.findLast(({ route }) => route.slot === "main")?.key)
   // It was opened to go somewhere. And in another window, or after a turn, it is not to come back by itself.
   useEffect(() => {
     if (isOver && isWide) return () => setOverPage(false)

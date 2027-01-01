@@ -21,7 +21,7 @@ import {
   TerminalsContext,
 } from "@veynode/chat"
 import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
-import { usePage, usePageCovered, useStackState } from "@veynode/navigation/react"
+import { useOfStack, usePage, usePageCovered } from "@veynode/navigation/react"
 import {
   type BenchTab,
   chatTabId,
@@ -504,14 +504,15 @@ function useTakeFromAddress(
   onTake: Takeovers["onTake"],
 ) {
   const navigator = useAppNavigator()
-  const { stack, search } = useStackState()
-  const top = stack.at(-1)
-  // In a tab it is on the page of its session.
-  const isHere =
-    parentSessionId === undefined
-      ? top?.name === sessionPages.session && top.params.sessionId === sessionId
-      : top !== undefined && isBench(top) && top.params.sessionId === parentSessionId
-  const take = isHere ? new URLSearchParams(search).get("take") : null
+  const take = useOfStack(({ stack, search }) => {
+    const top = stack.at(-1)
+    // In a tab it is on the page of its session.
+    const isHere =
+      parentSessionId === undefined
+        ? top?.name === sessionPages.session && top.params.sessionId === sessionId
+        : top !== undefined && isBench(top) && top.params.sessionId === parentSessionId
+    return isHere ? new URLSearchParams(search).get("take") : null
+  })
   const request = isKnown && takeover?.requestId === take ? takeover : undefined
   useEffect(() => {
     if (!request) return

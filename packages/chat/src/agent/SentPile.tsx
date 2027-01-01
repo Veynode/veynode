@@ -20,7 +20,7 @@ export function SentPile({ files }: { files: SentFile[] }) {
       <PopoverTrigger data-slot="sent-pile">
         <span data-slot="sent-pile-stickers">
           {files.slice(0, 3).map(({ name, sticker }, i) => (
-            <span key={i}>
+            <span key={i} data-nth={i + 1}>
               <Sticker kind={sticker ?? fileSticker(name)} size={32} />
             </span>
           ))}

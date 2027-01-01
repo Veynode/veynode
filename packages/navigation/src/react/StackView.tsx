@@ -132,12 +132,15 @@ const layerBase: CSSProperties = {
 };
 
 /**
- * The page right under the top one is seen again within a frame of the browser's own back gesture,
- * which is too late to paint it: it stays painted, fully transparent. Those further down are hidden.
+ * The pages under the top one stay painted, fully transparent, and are not hidden: `visibility` is inherited, so all there
+ * is in a page would be styled anew as a move begins, once for the page that is two below then, and once more on the way
+ * back. `inert` keeps them out of reach. The one right under the top has a layer of its own, as it is seen again within a
+ * frame of the browser's own back gesture. Only a page that is built ahead is hidden.
  */
-function shown(visible: boolean, next: boolean): CSSProperties {
+function shown(visible: boolean, next: boolean, isAhead = false): CSSProperties {
   if (visible) return { visibility: "visible" };
-  return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "hidden" };
+  if (isAhead) return { visibility: "hidden" };
+  return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "visible", opacity: 0 };
 }
 
 export function StackView(props: StackViewProps): ReactNode {
@@ -574,7 +577,11 @@ export function StackView(props: StackViewProps): ReactNode {
                 ...layerBase,
                 ...(entry.depth === 0 ? rootVars : vars),
                 zIndex: z,
-                ...shown(isVisible(entry), entry.key === under?.key),
+                ...shown(
+                  isVisible(entry),
+                  entry.key === under?.key,
+                  entry === prepared && !state.stack.includes(entry),
+                ),
                 outline: "none",
               }}
             >

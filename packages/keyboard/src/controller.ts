@@ -1910,7 +1910,34 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     watch();
   };
 
+  /** Not with the next frame, which iOS may hold up: the keyboard goes meanwhile. Nor at once, as another field may get the focus still. */
+  const goSoon = (): void => {
+    setTimeout(() => {
+      if (frame && !field() && !inFrame()) syncNow();
+    });
+  };
+  /**
+   * Safari tells nothing of a field that is taken off the page with the focus in it, as when the first message of a
+   * chat is sent, and of its keyboard only half a second later. Watched only while there is such a field.
+   */
+  let typedIn: HTMLElement | undefined;
+  const removedWatch = new MutationObserver(() => {
+    if (!typedIn || typedIn.isConnected) return;
+    lost = typedIn;
+    lostAt = performance.now();
+    watchField(undefined);
+    queue();
+    if (to > 0) goSoon();
+  });
+  const watchField = (el: HTMLElement | undefined): void => {
+    if (!ios || el === typedIn) return;
+    typedIn = el;
+    removedWatch.disconnect();
+    if (el) removedWatch.observe(root.ownerDocument.body, { childList: true, subtree: true });
+  };
+
   const onFocus = (e: FocusEvent): void => {
+    watchField(e.type === "focusin" && e.target instanceof HTMLElement && isTextEntry(e.target) ? e.target : undefined);
     if (turned) turned.rightAt = undefined;
     if (e.type === "focusout") {
       lostAt = performance.now();
@@ -1935,12 +1962,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
       if (el && performance.now() - pressedAt <= GESTURE_MS) expectBar(hadBar ? 0 : NO_KEYS_MS);
     }
     queue();
-    // Not with the next frame, which iOS may hold up: the keyboard goes meanwhile. Nor at once, as another field may
-    // get the focus still.
-    if (ios && e.type === "focusout" && !e.relatedTarget && to > 0)
-      setTimeout(() => {
-        if (frame && !field() && !inFrame()) syncNow();
-      });
+    if (ios && e.type === "focusout" && !e.relatedTarget && to > 0) goSoon();
   };
   const onWindowScroll = (): void => {
     if (!documentMode && to > 0) holdPan();
@@ -2271,6 +2293,7 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     leaving = givenAt = undefined;
     release?.();
     inertWatch.disconnect();
+    removedWatch.disconnect();
     viewport.removeEventListener("resize", syncNow);
     viewport.removeEventListener("scroll", syncNow);
     stay();

@@ -2707,6 +2707,23 @@ describe("drawn by the browser", () => {
     expect(slides.map((s) => s.began())).toEqual([lostAt + 40, lostAt + 40]);
   });
 
+  test("a field taken off the page with the focus in it: down at once, though Safari tells of no focus lost", async () => {
+    const { field } = chat();
+    field.focus();
+    viewport.set(384);
+    await landed();
+    slides = [];
+    const lostAt = clock.now;
+    const hush = (e: Event): void => e.stopImmediatePropagation();
+    window.addEventListener("focusout", hush, true);
+    field.remove();
+    window.removeEventListener("focusout", hush, true);
+    await Promise.resolve();
+    advance(0);
+    expect(slides.length).toBeGreaterThan(0);
+    for (const s of slides) expect(s.began()).toBe(lostAt + 40);
+  });
+
   describe("a tap on a field", () => {
     const finger = (type: string, el: Element): void => {
       const at = { clientX: 100, clientY: 680 };

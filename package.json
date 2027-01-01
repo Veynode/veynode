@@ -21,7 +21,8 @@
     "check:deps": "bun scripts/check-deps.ts",
     "check": "bun scripts/check.ts",
     "check:files": "bun scripts/check-files.ts",
-    "check:unused": "knip"
+    "check:unused": "knip",
+    "speed": "bun apps/website/demo/speed.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

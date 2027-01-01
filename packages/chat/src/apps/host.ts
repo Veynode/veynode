@@ -570,6 +570,7 @@ export class AppHost {
   private create({ url, mayCopy }: AppPage) {
     const frame = document.createElement("iframe")
     frame.title = this.app.title
+    frame.dataset.ownPage = ""
     if (this.slot?.inline) frame.dataset.unused = ""
     const at = this.source.sandbox(url)
     const { isItsOwn, listens } = this

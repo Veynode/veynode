@@ -112,7 +112,7 @@ function Session(): ReactNode {
   return (
     <>
       <ui.PageScroll id="rows" anchor="end" />
-      <textarea id="composer" />
+      <textarea id="composer" data-ahead={ui.usePageAhead()} />
     </>
   );
 }
@@ -271,8 +271,11 @@ describe("StackView", () => {
       await press("pointerdown");
       await pass(50);
       const before = built();
+      expect($("#composer").dataset["ahead"]).toBe("true");
       await press("pointerup");
       await go(() => $("#link").click());
+      // In the click itself, also if the move is still to be drawn.
+      expect($("#composer").dataset["ahead"]).toBe("false");
       expect(navigator.getState().path).toBe("/agents/s/1");
       await settle();
       await pass(1000);

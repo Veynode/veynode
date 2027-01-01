@@ -2815,7 +2815,7 @@ thead th:nth-child(2) {
 }
 /* Five ways beside each other: as wide as one another. */
 @media (min-width: 901px) {
-  tr:has(> :nth-child(6)) > * {
+  .five tr > * {
     width: 16.6%;
   }
 }

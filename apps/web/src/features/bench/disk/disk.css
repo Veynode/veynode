@@ -246,8 +246,8 @@
       display: none;
     }
     /* Each computer with its folders. */
-    > div:has([data-inside]) + div,
-    > div + div:has([data-inside]) {
+    > [data-open] + div,
+    > div + [data-open] {
       margin-top: 10px;
     }
     h2 {

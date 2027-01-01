@@ -1601,7 +1601,7 @@ button[data-slot="workflow-agent"] {
   translate: 0 8px;
 }
 /* They lie on the line under the last answer, and would cut its time in two. */
-[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > time {
+[data-slot="chat-room"]:has([data-slot="composer-offer"]) [data-slot="turn-end"][data-latest] > [data-turn-time] {
   visibility: hidden;
 }
 /* What helps when no answer comes, in the line under the talk: as high with these words as without. It is there to be

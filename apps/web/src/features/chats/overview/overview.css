@@ -121,10 +121,10 @@
   }
   [data-part="count"],
   p,
-  section:has(> p) {
+  section[data-empty] {
     display: none;
   }
-  section:not(:has(> p)) ~ section {
+  section:not([data-empty]) ~ section {
     margin-top: 20px;
   }
   [data-part="list"] {
@@ -318,10 +318,10 @@
     [data-part="part"] {
       display: none;
     }
-    section:has(> p) {
+    section[data-empty] {
       display: block;
     }
-    section:not(:has(> p)) ~ section {
+    section:not([data-empty]) ~ section {
       margin-top: 0;
     }
     [data-part="list"] {

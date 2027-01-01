@@ -71,6 +71,7 @@ function WebView({ tabId, live }: PageHere) {
       <webview
         ref={frame}
         id={tabId}
+        data-own-page=""
         src="about:blank"
         // Tells the window whose page this is, which may come with what it had in another one. It is not sent anywhere.
         httpreferrer={`https://tab.invalid/${tabId}`}

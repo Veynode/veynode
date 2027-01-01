@@ -9,6 +9,7 @@ export {
   useMode,
   useNavigator,
   usePage,
+  usePageAhead,
   usePageShown,
   useStackState,
 } from "./context";

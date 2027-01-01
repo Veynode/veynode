@@ -153,8 +153,9 @@ export function Places({
       <h2>Computers</h2>
       {places.map((place) => {
         const home = homeOf(place)
+        const isOpen = opened.includes(placeKey(place))
         return (
-          <div key={placeKey(place)}>
+          <div key={placeKey(place)} data-open={isOpen ? "" : undefined}>
             <PlaceRow
               name={place.name}
               detail={isPlaceHeld(place) ? undefined : "Not connected"}
@@ -165,7 +166,7 @@ export function Places({
               onGo={onGo}
               opens={opens}
             />
-            {opened.includes(placeKey(place)) && <Inside place={place} isAt={isAt} onGo={onGo} opens={opens} />}
+            {isOpen && <Inside place={place} isAt={isAt} onGo={onGo} opens={opens} />}
           </div>
         )
       })}

@@ -45,7 +45,11 @@ export function TurnEnd({ words, at, latest, isNew = false, onSeen }: TurnEndPro
           icons={{ copy: <CopyIcon aria-hidden />, done: <CheckIcon aria-hidden /> }}
         />
       </button>
-      {at !== undefined && <time dateTime={new Date(at).toISOString()}>{timeOf(at)}</time>}
+      {at !== undefined && (
+        <time data-turn-time="" dateTime={new Date(at).toISOString()}>
+          {timeOf(at)}
+        </time>
+      )}
     </div>
   )
 }

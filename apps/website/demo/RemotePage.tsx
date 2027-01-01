@@ -9,6 +9,7 @@ export function RemotePage({
   return (
     <iframe
       title="Tidebook"
+      data-own-page=""
       src={`${import.meta.env.BASE_URL}tide`}
       ref={(frame) => void (frame && ((window as any).__page = frame))}
       style={{

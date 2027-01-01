@@ -1,5 +1,5 @@
 import { AgentTranscript, type AgentTranscriptProps } from "@veynode/chat"
-import { usePage } from "@veynode/navigation/react"
+import { usePage, usePageAhead } from "@veynode/navigation/react"
 import type { FileLink } from "@veynode/protocol"
 import { lacksDiagrams, lacksMath, useDiagramWait, useMathWait } from "@veynode/ui/markdown"
 import { useEffect, useState } from "react"
@@ -33,6 +33,9 @@ const answersOf = ({ items }: AgentTranscriptProps["timeline"]) =>
  * in its place; so is any other whose log is not here yet. One that comes as the page is about to slide in lets it set
  * off first: from then on the browser moves the page by itself, whatever is drawn. One with formulas or diagrams in it
  * waits for them to be drawn.
+ *
+ * A page that is built out of sight, while its link is pressed, gets its room first and the transcript a frame later: both
+ * at once is one long task. When the click comes before that, the transcript comes with it, and the room is never seen empty.
  */
 export function Talk({
   readable,
@@ -48,6 +51,8 @@ export function Talk({
   const { active } = usePage()
   /** The page has set off. One that is still built out of sight, while its link is pressed, does not wait for that. */
   const [off, setOff] = useState(false)
+  const ahead = usePageAhead()
+  const [roomFirst, setRoomFirst] = useState(ahead)
   const { timeline } = transcript
   const [begun, setBegun] = useState(
     () => readable && painted && !lacksMath(answersOf(timeline)) && !lacksDiagrams(answersOf(timeline)),
@@ -62,7 +67,9 @@ export function Talk({
   }, [drawn])
   useEffect(() => (painted ? undefined : afterFrame(() => setPainted(true))), [painted])
   useEffect(() => (active ? afterFrame(() => setOff(true)) : undefined), [active])
+  useEffect(() => (roomFirst ? afterFrame(() => setRoomFirst(false)) : undefined), [roomFirst])
   if (!drawn) return <TalkSkeleton />
+  if (roomFirst && ahead) return <div className="min-h-0 flex-1" />
   return (
     <div
       className={`flex min-h-0 flex-1 flex-col ${waited ? "transition-opacity duration-(--dur-tint) starting:opacity-0" : ""}`}

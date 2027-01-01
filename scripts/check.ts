@@ -17,6 +17,7 @@ const CHECKS = [
   "oxfmt --check",
   "bun scripts/check-files.ts",
   "bun scripts/check-pages.ts",
+  "bun scripts/check-css.ts",
   "knip --no-progress",
   "bun run test --only-failures",
   // Writes every page without a window. The second is the one for app.veynode.com, with its policy, the third that for

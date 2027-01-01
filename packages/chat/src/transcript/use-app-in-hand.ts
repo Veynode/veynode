@@ -67,11 +67,13 @@ export function useAppInHand({ area, list, glide }: Refs) {
       if (!held.room.isConnected) held = undefined
       else if (Math.abs(yOf(held.room) - held.y) >= 1) hold(held.room)
     }
-    let height = view.clientHeight
+    // The observer tells it first: to read it here would lay out the page while it opens.
+    let height: number | undefined
     const sizes = new ResizeObserver(() => {
-      if (view.clientHeight === height) return
-      const lost = Math.max(0, height - view.clientHeight)
+      const before = height
       height = view.clientHeight
+      if (before === undefined || before === height) return
+      const lost = Math.max(0, before - height)
       if (letGo(lost)) list.current?.scrollToEnd()
     })
     sizes.observe(view)

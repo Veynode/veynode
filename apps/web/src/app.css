@@ -181,16 +181,18 @@
      that side. */
   [data-sheet] [data-keeps-clear],
   [data-sheet] [data-below] {
+    --kept-right: 0px;
     padding-right: var(--stack-inset-right, 0px);
     > :not([data-covering]) {
-      --stack-inset-right: 0px;
+      --stack-inset-right: var(--kept-right);
     }
   }
   /* One that fills the window has no list before it, which keeps the left side free. */
   [data-sheet] [data-keeps-clear]:is([data-full-view], [data-remote-screen="full"]) {
+    --kept-left: 0px;
     padding-left: var(--stack-inset-left, 0px);
     > * {
-      --stack-inset-left: 0px;
+      --stack-inset-left: var(--kept-left);
     }
   }
   /* So does a session that is a terminal, whose ground is that of its lines. */
@@ -756,7 +758,7 @@ html[data-glass] [data-slot="splash"][data-leaves] ~ :where(body > *) {
 }
 
 /* An App has a page of its own, which takes the pointer that comes over it, also from what is being dragged there. */
-html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
+html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
   pointer-events: none;
 }
 
@@ -802,11 +804,9 @@ html:has(:is([role="tab"], [role="separator"]):active) :is(iframe, webview) {
 @variant md {
   @variant sideways {
     [data-sheet] :is([data-keeps-clear], [data-below]):is([data-remote-screen], :has([data-remote-screen])) {
+      --kept-right: var(--stack-inset-right);
+      --kept-left: var(--stack-inset-left);
       padding-inline: 0;
-      > :not([data-covering]) {
-        --stack-inset-right: inherit;
-        --stack-inset-left: inherit;
-      }
     }
   }
 }

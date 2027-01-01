@@ -68,7 +68,7 @@ export function Overview() {
   const count = sessions.filter(needsPerson).length
   const needs = count === 0 ? "Nothing needs you" : count === 1 ? "1 chat needs you" : `${count} chats need you`
   const column = (title: ReactNode, nothing: ReactNode, chats: Session[], hasAsked = false) => (
-    <section>
+    <section data-empty={chats.length === 0 ? "" : undefined}>
       <h2>{title}</h2>
       {chats.length === 0 ? (
         <p>{nothing}</p>

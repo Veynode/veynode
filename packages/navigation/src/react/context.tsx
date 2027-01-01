@@ -162,6 +162,18 @@ export function usePage(): PageInfo {
  */
 export const usePageShown = (): boolean => useContext(PageShownContext);
 
+/**
+ * Whether this page is only built ahead, while its link is pressed: nobody has gone there yet. It changes in the click
+ * itself, where `active` comes once the move is on the screen. For a page that is built in parts, to have them all by then.
+ */
+export function usePageAhead(): boolean {
+  const entry = useContext(PageContext);
+  if (!entry) throw new Error("@veynode/navigation: usePageAhead() is only available inside a page");
+  const { navigator } = useStackContext();
+  const get = (): boolean => !navigator.getState().stack.some(({ key }) => key === entry.key);
+  return useSyncExternalStore(navigator.subscribe, get, get);
+}
+
 export function renderPage(entry: Entry): ReactNode {
   const View = entry.route.view as PageComponent | undefined;
   return View ? <View entry={entry} /> : null;

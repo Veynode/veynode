@@ -43,6 +43,7 @@ function Frame({ name, html }: { name: string; html: string }) {
       ref={frame}
       title={name}
       data-unused=""
+      data-own-page=""
       sandbox="allow-scripts allow-forms"
       referrerPolicy="no-referrer"
       className="min-h-0 w-full flex-1 border-0 bg-white scheme-light"

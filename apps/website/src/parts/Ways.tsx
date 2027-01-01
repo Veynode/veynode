@@ -6,7 +6,7 @@ export type Row = [what: string, ...ways: Way[]];
 export function Ways({ label, names, rows }: { label: string; names: string[]; rows: Row[] }) {
   return (
     <div className="scroll" tabIndex={0} role="region" aria-label={label}>
-      <table>
+      <table className={names.length === 5 ? "five" : undefined}>
         <thead>
           <tr>
             <td style={{ background: "none" }} />

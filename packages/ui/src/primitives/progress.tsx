@@ -1,17 +1,21 @@
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
 import { cn } from "cn"
 
-function Progress({ className, children, value, ...props }: ProgressPrimitive.Root.Props) {
+function Progress({ className, children, value, min = 0, max = 100, ...props }: ProgressPrimitive.Root.Props) {
+  // The whole width, moved out of the track by what is missing: a width that changes would lay the page out each frame.
+  const missing = value === null ? undefined : Math.min(0, (100 * (value - max)) / (max - min))
   return (
     <ProgressPrimitive.Root
       value={value}
+      min={min}
+      max={max}
       data-slot="progress"
       className={cn("flex flex-wrap gap-3", className)}
       {...props}
     >
       {children}
       <ProgressTrack>
-        <ProgressIndicator />
+        <ProgressIndicator style={missing === undefined ? undefined : { width: "100%", translate: `${missing}%` }} />
       </ProgressTrack>
     </ProgressPrimitive.Root>
   )
@@ -31,7 +35,7 @@ function ProgressIndicator({ className, ...props }: ProgressPrimitive.Indicator.
   return (
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
-      className={cn("h-full bg-primary transition-all", className)}
+      className={cn("h-full bg-primary transition-[translate]", className)}
       {...props}
     />
   )

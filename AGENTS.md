@@ -82,5 +82,6 @@ Not used unless nothing cheaper does it, and then a comment beside it says why. 
 - Read only what the task touches; the layers above say where that is. `ARCHITECTURE.md` (local, not in git) is for a new workspace or a new folder in `src`, a README for changing that package.
 - While working: `bun run test <path>` for what you changed (a bare `bun test` also finds the mockups). Once, at the end: `bun run check`, which runs everything, for some minutes on a busy computer, and prints only what failed. `bun run fmt` formats.
 - Test only logic that can go wrong unseen (parsing, state, order, protocol, files, Git) and bugs you fixed: one test per behaviour, in `<module>.test.ts` beside the code. No tests for components, styles, texts, constants, types or thin wrappers; no snapshots; no sleeping, but fake timers or a condition.
+- `scripts/check-css.ts`, in `bun run check`, finds `transition: all` and a broad `:has()`; the other rules of the two sections above are yours to keep. `bun run speed` counts what is drawn when chats are opened and written in, takes about a minute, and runs before a release, or when you changed what is drawn there.
 - Take a screenshot only when a layout changed: that page, at 390 and 1440 px.
 - Several sessions may work in this folder. An error in a file you did not touch is theirs: leave it and say so.

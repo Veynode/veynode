@@ -74,7 +74,11 @@ export function growSmoothly(dialog: HTMLElement): () => void {
     // for who turns its pages. The greatest height is only for one that scrolls, or a page turned to would be cut off.
     // It is measured before the dialog sets off, and is less high then.
     const most = `${body?.offsetHeight}px`
-    const held = body && body.scrollHeight > body.clientHeight && { maxHeight: [most, most] }
+    // Or has a list that does (`DialogScroll`): at its full length it would push the buttons under it out of the dialog, and
+    // `pullUp` would take it for a short one.
+    const list = body?.querySelector('[data-slot="dialog-scroll"]')
+    const scrolls = [body, list].some((part) => part && part.scrollHeight > part.clientHeight)
+    const held = scrolls && { maxHeight: [most, most] }
     // It may have been higher than it may be now, and would be cut to that at once.
     const isOver = from > parseFloat(getComputedStyle(dialog).maxHeight)
     // Its rows keep their height, and no scrollbar shows.

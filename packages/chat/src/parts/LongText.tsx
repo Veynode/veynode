@@ -67,7 +67,7 @@ export function LongText({
             {note && <DialogDescription>{note}</DialogDescription>}
           </DialogHeader>
           {/* In focus first, so that no key answers before it was read. */}
-          <DialogScroll tabIndex={0} className="mb-0 max-h-[55dvh] pb-0 outline-none">
+          <DialogScroll tabIndex={0} className="mb-0 pb-0 outline-none in-data-[slot=dialog-content]:max-h-[55dvh]">
             {children}
           </DialogScroll>
           {/* An answer is the end of the dialog too: the card may stay, with what was said. */}

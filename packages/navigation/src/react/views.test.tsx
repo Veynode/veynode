@@ -202,6 +202,7 @@ const landed = (land: () => void) =>
   });
 const go = (run: () => void) => act(async () => run());
 const settle = () => act(async () => animations.forEach((a) => a.finish()));
+const nextFrame = () => act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
 beforeEach(() => {
   animations = [];
@@ -215,6 +216,19 @@ afterEach(async () => {
 });
 
 describe("StackView", () => {
+  test("leaves no part out of reach in a page that is gone back to before all of it was", async () => {
+    const { navigator, land } = await mount();
+    await go(() => navigator.to("session", { id: "1" }));
+    await settle();
+    while (!page("agents").querySelector("[inert]")) await nextFrame();
+    expect(page("agents").hasAttribute("inert")).toBe(false);
+    await go(() => navigator.back());
+    await land();
+    await settle();
+    expect(page("agents").hasAttribute("inert")).toBe(false);
+    expect(page("agents").querySelector("[inert]")).toBeNull();
+  });
+
   test("keeps the pages below mounted, unseen and out of reach", async () => {
     const { navigator } = await mount();
     await go(() => navigator.to("session", { id: "1" }));
@@ -224,8 +238,11 @@ describe("StackView", () => {
     expect(page("agents").hasAttribute("inert")).toBe(false);
     expect(shield.style.display).toBe("block");
     await settle();
-    expect(page("agents").hasAttribute("inert")).toBe(true);
+    // Its parts come first, a frame each, and keep no mark of it.
+    expect(shield.style.display).toBe("block");
+    while (!page("agents").hasAttribute("inert")) await nextFrame();
     expect(shield.style.display).toBe("none");
+    expect(page("agents").querySelector("[inert]")).toBeNull();
     expect(page("agents").style.opacity).toBe("0");
     expect(page("session").hasAttribute("inert")).toBe(false);
   });

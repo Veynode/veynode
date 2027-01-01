@@ -48,7 +48,7 @@ export function WorkflowCard({
               <span data-part="title">{phase.title}</span>
               <span data-slot="workflow-strip" aria-hidden>
                 {phase.pieces.map(({ state, size }, i) => (
-                  <i key={i} data-state={state} style={size > 1 ? { flexGrow: size } : undefined} />
+                  <i key={i} data-plays="" data-state={state} style={size > 1 ? { flexGrow: size } : undefined} />
                 ))}
               </span>
               <span>{phase.agents.length > 0 && `${phase.done} of ${phase.agents.length}`}</span>

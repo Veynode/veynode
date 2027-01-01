@@ -16,6 +16,7 @@ import { BARS_AWAY } from "../bleed";
 import { browserSwipesBack, swipesFromAnywhere } from "../browser";
 import { goesOn } from "../spring";
 import { useRunUnderBars } from "./bleed";
+import { inertByParts } from "./inert-by-parts";
 import { pastWindow } from "./LonePage";
 import { insetVars, raisedBy, type SafeArea } from "./safe-area";
 import { type Layers, place, type Slide, SHADE_AT_REST, slide, undress } from "./slide";
@@ -136,6 +137,7 @@ export function StackView(props: StackViewProps): ReactNode {
   const moves = useMoves();
   const animated = shouldAnimate(state, props.animateHistory ?? true);
   const [doneSeq, setDoneSeq] = useState(-1);
+  const [inertSeq, setInertSeq] = useState(-1);
   const [dragging, setDragging] = useState(false);
   const layers = useRef(new Map<string, HTMLDivElement>());
   const bar = useRef<HTMLDivElement>(null);
@@ -240,6 +242,9 @@ export function StackView(props: StackViewProps): ReactNode {
       : [];
   const leavingTop = leaving.at(-1);
   const below = inTransition && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
+  /** The page that the top one came over, until it is `inert`: for some frames longer than the move. */
+  const covered =
+    animated && inertSeq !== state.seq && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
 
   const rendered = [...state.stack, ...leaving];
   const prepared = usePreparedStack().at(-1);
@@ -362,6 +367,12 @@ export function StackView(props: StackViewProps): ReactNode {
     running.current?.stop();
     running.current = undefined;
   }, [inTransition]);
+
+  const coveredKey = covered?.key;
+  useLayoutEffect(() => {
+    const page = inTransition || coveredKey === undefined ? undefined : layers.current.get(coveredKey);
+    return page && inertByParts(page, () => setInertSeq(state.seq));
+  }, [inTransition, coveredKey, state.seq]);
 
   useLayoutEffect(() => {
     if (swipesFromAnywhere(window.navigator as BrowserInfo)) root.current?.style.setProperty("--stack-corner", CORNER);
@@ -494,12 +505,12 @@ export function StackView(props: StackViewProps): ReactNode {
     // a cover page leaves the page under it in view
     (top?.route.phone === "cover" && entry.key === under?.key);
   /**
-   * The page that was on top, while it moves away. `inert` is inherited, so the browser styles all there is in a page anew
-   * for it, for longer than a frame: it comes once the page is out of view, and the move begins without. Until then the
-   * page has a shield over it.
+   * The page that was on top, until it is `inert`. The browser styles all there is in a page anew for that, for longer than
+   * a frame: it comes once the page is out of view, a part with each frame, and the move begins without. Until then the page
+   * has a shield over it.
    */
-  const isMovingAway = (entry: Entry): boolean =>
-    inTransition && entry.key !== top?.key && (entry.key === below?.key || entry.key === leavingTop?.key);
+  const isShielded = (entry: Entry): boolean =>
+    entry.key !== top?.key && (entry.key === covered?.key || entry.key === leavingTop?.key);
   const rootEntry = state.stack[0];
 
   return (
@@ -536,7 +547,7 @@ export function StackView(props: StackViewProps): ReactNode {
               data-stack-depth={entry.depth}
               data-stack-top={isTop ? "" : undefined}
               tabIndex={-1}
-              inert={!isTop && !isMovingAway(entry)}
+              inert={!isTop && !isShielded(entry)}
               aria-hidden={!isTop}
               style={{
                 ...layerBase,
@@ -549,7 +560,7 @@ export function StackView(props: StackViewProps): ReactNode {
               <PageShownContext value={isVisible(entry)}>
                 <Page entry={entry} render={props.renderPage ?? renderPage} />
               </PageShownContext>
-              <div style={{ ...SHIELD, display: isMovingAway(entry) ? "block" : "none" }} />
+              <div style={{ ...SHIELD, display: isShielded(entry) ? "block" : "none" }} />
             </div>
           );
         })}

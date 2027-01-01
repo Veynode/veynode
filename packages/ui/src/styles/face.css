@@ -158,6 +158,10 @@
   .stalk {
     animation-delay: var(--face-delay, 0s) !important;
   }
+  /* Who wants a face to stand still says so of the face: to ask for all in it costs a whole page. */
+  * {
+    animation-play-state: var(--face-plays, running) !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

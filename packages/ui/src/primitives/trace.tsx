@@ -78,7 +78,7 @@ function TraceSpark() {
         })
       }
     >
-      <span>
+      <span data-plays="">
         <svg viewBox={`0 0 ${STARS.length * SIZE} ${SIZE}`} stroke="currentColor" strokeLinecap="round">
           {STARS.map(([rays, reach, width, turn], i) => (
             <path
@@ -98,7 +98,7 @@ function TraceSpark() {
 }
 
 function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
-  return <span data-slot="trace-title" className={cn("min-w-0 truncate", className)} {...props} />
+  return <span data-slot="trace-title" data-plays="" className={cn("min-w-0 truncate", className)} {...props} />
 }
 
 function TraceDescription({ className, ...props }: React.ComponentProps<"span">) {

@@ -32,7 +32,6 @@ import {
   type Side,
   splitOff,
 } from "./split"
-import { isInGrid } from "./tab-menu"
 import { isShown, useBringGlobalTab } from "./global-tabs"
 import { useAddGlobalBlank } from "./use-global"
 import { keepSplit, useSplit } from "./use-split"
@@ -246,14 +245,7 @@ export function useBenchTabs(sessionId: string, asked?: { isBench: true }) {
   }
   const drop = (ids: string[]) => {
     const closed = new Set(ids)
-    const wasInFront = front && closed.has(front.id) ? front.id : undefined
-    const goBack = (id: string) => () => {
-      if (!isInGrid(navigator.getState().overlays)) bring()(id)
-    }
-    closeTabs(
-      [{ place, sessionId, tabs: tabs.filter(({ id }) => closed.has(id)) }],
-      wasInFront === undefined ? undefined : goBack(wasInFront),
-    )
+    closeTabs([{ place, sessionId, tabs: tabs.filter(({ id }) => closed.has(id)) }])
   }
   const panes = shownPanes(now).map((pane) => ({
     id: pane.id,

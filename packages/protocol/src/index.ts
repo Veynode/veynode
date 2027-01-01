@@ -4,8 +4,6 @@ export const PROTOCOL_VERSION = 163;
 export const RESTORE_FILES_SINCE = 162;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
 export const OLDEST_PROTOCOL = 56;
-/** Since when `bench/reopen` takes a `tabId`. One from before brings back whichever was closed last. */
-export const REOPENS_BY_ID = 73;
 /** Since when what the person has sent can be changed, and a new chat begun from there. */
 export const EDITS_SINCE = 77;
 /** Since when changing a message can stop what runs in the background from before it: `session/edit_stops`. */

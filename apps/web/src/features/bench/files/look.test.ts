@@ -13,13 +13,3 @@ test("each session retains its tree and scroll anchor when another one changes",
   expect(store.get(lookAtom("one")).file).toBe("src/main.ts")
   expect(store.get(positionAtom("one"))).toEqual({ key: "src", top: -4 })
 })
-
-test("leaving the preview keeps the file in the unsaved edit check", () => {
-  const store = createStore()
-  const tree = lookAtom("one")
-  store.set(tree, { file: "a" })
-  store.set(tree, { file: "b" })
-  store.set(tree, { file: undefined })
-  expect(store.get(tree).file).toBeUndefined()
-  expect(store.get(tree).seen).toEqual(new Set(["a", "b"]))
-})

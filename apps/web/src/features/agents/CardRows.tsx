@@ -246,7 +246,7 @@ function TabRow({ session, place, tab, look, isLooked, onGo }: TabRowProps) {
       const ids = before.filter(isShown).map(({ id }) => id)
       goTo(nextTab(ids, tab.id, [tab.id], recentOf(sessionId)), true)
     }
-    closeTabs([{ place, sessionId, tabs: [tab] }], () => void client.invalidateQueries({ queryKey }))
+    closeTabs([{ place, sessionId, tabs: [tab] }])
   }
 
   return (

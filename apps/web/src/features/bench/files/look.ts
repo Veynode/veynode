@@ -1,5 +1,5 @@
 import type { VirtualListPosition } from "@veynode/virtual-list"
-import { atom, getDefaultStore, useAtom } from "jotai"
+import { atom, useAtom } from "jotai"
 import { useMemo } from "react"
 
 import { savedBySession, strings } from "../../../shell/use-saved"
@@ -22,32 +22,29 @@ export const positionAtom = savedBySession("file-positions", (saved): VirtualLis
   return typeof key === "string" && typeof top === "number" && Number.isFinite(top) ? { key, top } : undefined
 })
 
-type Look = { open: ReadonlySet<string>; file: string | undefined; text: string; seen: ReadonlySet<string> }
-type Change = Partial<Omit<Look, "seen">>
+type Look = { open: ReadonlySet<string>; file: string | undefined; text: string }
+type Change = Partial<Look>
 const looksAtom = atom<ReadonlyMap<string, Look>>(new Map())
 
-/** Search and the files visited for unsaved edits last only as long as the page. */
+/** What is searched for lasts only as long as the page. */
 export function lookAtom(sessionId: string) {
   const tree = treeAtom(sessionId)
   const current = atom((get): Look => {
     const visit = get(looksAtom).get(sessionId)
     if (visit) return visit
     const { open, file } = get(tree)
-    return { open: new Set(open), file, text: "", seen: new Set(file === undefined ? [] : [file]) }
+    return { open: new Set(open), file, text: "" }
   })
   return atom(
     (get) => get(current),
     (get, set, change: Change) => {
       const before = get(current)
-      const seen = change.file === undefined ? before.seen : new Set(before.seen).add(change.file)
-      const next = { ...before, ...change, seen }
+      const next = { ...before, ...change }
       set(looksAtom, new Map(get(looksAtom)).set(sessionId, next))
       if (next.open !== before.open || next.file !== before.file) set(tree, { open: [...next.open], file: next.file })
     },
   )
 }
-
-export const seenIn = (sessionId: string): ReadonlySet<string> => getDefaultStore().get(lookAtom(sessionId)).seen
 
 export function useLook(sessionId: string): [Look, (change: Change) => void] {
   return useAtom(useMemo(() => lookAtom(sessionId), [sessionId]))

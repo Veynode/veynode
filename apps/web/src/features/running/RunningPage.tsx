@@ -340,7 +340,6 @@ const kindOf = (tab: BenchTab, name: string): string =>
     .filter((word) => word && word !== name)
     .join(" · ")
 
-/** What would end with its tab can be taken back for a minute. */
 function close(place: Place, tabs: RunningGroup["tabs"]): void {
   if (!connected(place.node)) return
   const sessions = [...new Set(tabs.map(({ sessionId }) => sessionId))]

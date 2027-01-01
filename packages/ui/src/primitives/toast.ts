@@ -140,21 +140,14 @@ export const toast = {
   },
   /**
    * Something is gone, and can still be brought back. `onClose`: the time for that is over, or it was. The function that
-   * comes back ends it before. `known`: it takes the place of the one that is there by this id, whose `onClose` is not
-   * called.
+   * comes back ends it before.
    */
-  undo: (
-    title: string,
-    onUndo: () => void,
-    onClose: () => void,
-    { sticker, color, detail, known }: ToastAbout & { known?: string } = {},
-  ) => {
+  undo: (title: string, onUndo: () => void, onClose: () => void, { sticker, color, detail }: ToastAbout = {}) => {
     const undo = () => {
       onUndo()
       close(id)
     }
     const id = add({
-      ...(known !== undefined && { id: known }),
       title,
       description: detail,
       type: "undo",

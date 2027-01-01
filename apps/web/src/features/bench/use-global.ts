@@ -27,7 +27,7 @@ import {
   type Side,
   splitOff,
 } from "./split"
-import { isInGrid, tabIn } from "./tab-menu"
+import { tabIn } from "./tab-menu"
 import { keepSplit, useSplit } from "./use-split"
 
 /** Where one was last closed. */
@@ -137,13 +137,7 @@ export function useGlobalTabs() {
     })
     if (all.length === 0) return
     lastClosed = all.at(-1)!.sessionId
-    const wasInFront = front && keys.includes(front.key) ? front : undefined
-    const goBack = (one: GlobalTab) => () => {
-      const { stack, overlays } = navigator.getState()
-      // Whoever is elsewhere by now stays there.
-      if (stack.some(isGlobal) && !isInGrid(overlays)) bring(one.sessionId)(one.tab.id)
-    }
-    closeTabs(all, wasInFront && goBack(wasInFront))
+    closeTabs(all)
   }
   const closers = places.filter(({ view }) => view.global?.bench.canReopen)
   const closer = closers.find(({ view }) => view.global?.session.id === lastClosed) ?? closers[0]

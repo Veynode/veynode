@@ -292,6 +292,7 @@ for (const [key, disk] of Object.entries(disks)) {
     status: "ready",
     entries: [{ tool: a.tool, title: a.title, alone: true }],
   }));
+  mac.hello.config.pinnedApps = Object.values(APPS).map(({ server, tool }) => ({ server, tool }));
   mac.hello.computers = ["linux", "mini"].map((id) => ({ id, name: computers[id]!.hello.config.name, online: true }));
   mac.hello.here = "mac";
   mac.hello.webEngines = { found: [{ id: "brave", name: "Brave" }], own: { isInstalled: false, bytes: 121_176_633 } };

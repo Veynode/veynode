@@ -37,6 +37,9 @@ export type PreventSleep = (typeof PREVENT_SLEEP)[number];
 export const SYNC_SINCE = ["week", "month", "all"] as const;
 export type SyncSince = (typeof SYNC_SINCE)[number];
 
+/** An App by its MCP server and the tool that opens it. */
+type PinnedApp = { server: string; tool: string };
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
@@ -56,6 +59,8 @@ export type Config = {
   web: WebConfig;
   /** Folders of this computer that the person keeps at hand in Files, by their paths. */
   favorites: string[];
+  /** The Apps of this computer that the person wants on the first page, in the order they chose them. */
+  pinnedApps: PinnedApp[];
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;
@@ -89,6 +94,7 @@ export const defaultConfig: Config = {
   folderMenu: true,
   autoUpdate: true,
   favorites: [],
+  pinnedApps: [],
   preventSleep: "waiting",
   syncChats: false,
   syncSince: "month",

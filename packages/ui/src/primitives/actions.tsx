@@ -125,15 +125,20 @@ export function PageRow({ value, ...action }: PageRowProps) {
 
 /** Something that is on or off, as a row among the others. */
 export function SwitchAction({
+  icon,
   name,
   detail,
   checked,
   disabled = false,
   onChange,
-}: Pick<ActionProps, "name" | "detail" | "disabled"> & { checked: boolean; onChange: (checked: boolean) => void }) {
+}: Pick<ActionProps, "icon" | "name" | "detail" | "disabled"> & {
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
   return (
     <div role="listitem">
       <Item size="sm" className={`${rowLook} ${disabled ? "pointer-events-none opacity-50" : ""}`} render={<label />}>
+        {icon && <ItemMedia variant="icon">{icon}</ItemMedia>}
         <Words name={name} detail={detail} />
         <Switch checked={checked} disabled={disabled} onCheckedChange={(to) => onChange(to)} />
       </Item>

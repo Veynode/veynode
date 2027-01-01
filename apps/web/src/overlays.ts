@@ -140,6 +140,9 @@ export const overlays = {
   "password-off": {
     view: later(async () => (await import("./features/settings/PasswordOffDialog")).PasswordOffDialog, WAITING),
   },
+  "pin-apps": {
+    view: later(async () => (await import("./features/chats/overview/PinAppsDialog")).PinAppsDialog, WAITING),
+  },
   phone: { view: later(async () => (await import("./features/settings/PhoneDialog")).PhoneDialog, WAITING) },
   picture: {
     view: later(async () => (await import("./features/bench/chat/PictureOverlay")).PictureOverlay, null),

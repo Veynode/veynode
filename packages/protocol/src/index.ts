@@ -1,5 +1,5 @@
 /** Raise it with every change to a message or a channel. */
-export const PROTOCOL_VERSION = 163;
+export const PROTOCOL_VERSION = 164;
 /** Since when an edit can also restore files from before the prompt. */
 export const RESTORE_FILES_SINCE = 162;
 /** The oldest version this one still speaks with. Raise it to the one above, unless the change only added something. */
@@ -184,3 +184,5 @@ export const BYTES_ASIDE_SINCE = 157;
 export const SUBAGENT_TABS_SINCE = 160;
 /** Since then the last lines of a terminal can be asked for without opening it: `terminal/look`. */
 export const TERMINAL_LOOKS_SINCE = 163;
+/** Since then a computer keeps which of its Apps are on the first page: `Config.pinnedApps`. */
+export const PINNED_APPS_SINCE = 164;

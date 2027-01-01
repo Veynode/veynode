@@ -52,7 +52,7 @@
     max-width: calc(100vw - 2rem - 44px);
   }
 }
-/* On a wide screen all of it is at the foot of the page, under the lists, which run on behind its upper end and fade
+/* On a wide screen all of it is at the foot of the page, under the computers, which run on behind its upper end and fade
    there: a plain ground does that, and no mask on what scrolls. */
 [data-slot="new-behind"] {
   --dock-fade: 52px;
@@ -75,7 +75,7 @@
     height: var(--stack-inset-bottom, 0px);
     content: "";
   }
-  /* One line, as the lists need the room. */
+  /* One line, as the computers need the room. */
   [data-slot="new-sentence"] {
     margin-left: 6px;
     font-size: 17px;
@@ -95,7 +95,7 @@
       }
     }
   }
-  /* Over the lists: nothing moves as they come. */
+  /* Over the computers, and over the chats that wait: nothing moves as they come. */
   [data-slot="new-notices"] {
     position: absolute;
     z-index: 1;
@@ -112,14 +112,14 @@
 /* What was on the page goes up and fades as the first message is sent, and comes back if that fails. The message rises
    over it (`lift` of @veynode/chat). */
 [data-slot="new-behind"],
-[data-dock] :is([data-slot="new-line"], [data-slot="new-notices"]) {
+[data-dock] :is([data-slot="new-line"], [data-slot="new-notices"], [data-slot="waiting"]) {
   transition:
     opacity var(--dur-glide) var(--ease-out),
     translate var(--dur-glide) var(--ease-out),
     visibility var(--dur-glide);
 }
 [data-slot="new-behind"]:has(~ [data-starts]),
-[data-leaves] :is([data-slot="new-line"], [data-slot="new-notices"]) {
+[data-leaves] :is([data-slot="new-line"], [data-slot="new-notices"], [data-slot="waiting"]) {
   visibility: hidden;
   opacity: 0;
   translate: 0 -40px;
@@ -135,7 +135,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="new-behind"],
-  [data-dock] :is([data-slot="new-line"], [data-slot="new-notices"]) {
+  [data-dock] :is([data-slot="new-line"], [data-slot="new-notices"], [data-slot="waiting"]) {
     transition: none;
   }
 }

@@ -193,6 +193,7 @@ export const settings = z.object({
   folderMenu: z.boolean(),
   autoUpdate: z.boolean(),
   favorites: z.array(z.string().min(1).max(4000)).max(100),
+  pinnedApps: z.array(z.object({ server: serverName, tool: z.string().min(1).max(200) })).max(100),
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),

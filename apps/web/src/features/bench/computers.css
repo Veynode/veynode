@@ -92,23 +92,27 @@
   background: color-mix(in srgb, var(--computer-tint) 13%, var(--surface));
 }
 
-/* On a phone they are in the list, on the paper. Two of them fill its width, and of more the next one looks in.
+/* On a phone they are over the list, on the paper, large: one fills the width, and of more the next one looks in.
    This file comes with its component and does not know `max-md`, which is this width. */
 @media (width < 744px) {
   [data-slot="computers"] {
     flex: none;
-    margin: 8px 0;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: max(16px, var(--stack-inset-left, 0px)) 16px;
     /* Clear of what the system has in a corner of the screen (app.css); more of them scroll on under it. */
     padding: 0 max(16px, var(--stack-inset-right, 0px)) 0 max(16px, var(--stack-inset-left, 0px));
   }
   [data-slot="computer"] {
     grid-template-rows: auto 24px 20px;
-    width: calc(50% - 6px);
-    &:nth-last-child(n + 3),
-    &:nth-last-child(n + 3) ~ & {
-      width: 44%;
+    width: 300px;
+    max-width: 84%;
+    scroll-snap-align: start;
+    &:only-child {
+      width: 100%;
+      max-width: 420px;
     }
     [data-part="screen"] {
+      border-radius: var(--corner-card);
       background: var(--raised);
       &[data-tinted] {
         background: color-mix(in srgb, var(--computer-tint) 10%, var(--raised));

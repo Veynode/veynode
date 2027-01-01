@@ -60,6 +60,9 @@ const Overview = later(
   <div {...COMES} className="min-h-0 flex-1" />,
 )
 
+/** With the same script. */
+const Waiting = later(async () => (await import("./overview/Overview")).Waiting, null)
+
 const RECENT = 5
 const NO_MORE: string[] = []
 
@@ -69,7 +72,7 @@ const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.no
 
 /**
  * Where a chat, a terminal or an empty space is started. It stays while the connection is away, with the words in it. On a
- * wide screen it is at the foot of the page that is there when no other is, under all there is on the computers.
+ * wide screen it is at the foot of the page that is there when no other is, under the computers, and under the chats that need the person.
  */
 export function NewChatPage() {
   const { understood } = useNode()
@@ -388,7 +391,7 @@ function StartOn(props: StartOnProps) {
     cwd !== undefined &&
     place.view.protocol >= FOLDERS_SINCE &&
     (state.takesFolders || more.length > 0) && (
-      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
+      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} short={!phone} />
     )
   const sentence = (
     // What was sent goes where it says now.
@@ -464,6 +467,8 @@ function StartOn(props: StartOnProps) {
       onPicture={openPicture}
       onOpen={openUnsent}
       settings={floats ? "inside" : "under"}
+      // Beside the sentence there is no room for it, and under that it would be a line of its own.
+      end={!phone && pastChats}
     />
   )
   const terminals = kind === "terminal" && <TerminalStart place={place} folder={folder} />
@@ -479,26 +484,25 @@ function StartOn(props: StartOnProps) {
           inert={Boolean(starting)}
           style={starting ? { height: footHeight } : undefined}
           className="px-[max(1rem,calc(50%-24rem))] text-base"
-          onFocusCapture={onBegin}
-          onPointerDownCapture={onBegin}
         >
           <div data-slot="new-foot">
             <div data-slot="new-notices">{notices}</div>
-            <div
-              data-slot="new-line"
-              className="mb-2 flex flex-wrap items-center gap-x-3 in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"
-            >
-              {sentence}
-              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
+            {/* To answer a chat is not to begin one. */}
+            <Waiting />
+            <div className="contents" onFocusCapture={onBegin} onPointerDownCapture={onBegin}>
+              <div
+                data-slot="new-line"
+                className="mb-2 flex flex-wrap items-center gap-x-1 in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"
+              >
+                {sentence}
                 {moreFolders}
-                {pastChats}
               </div>
+              {space && <div className="flex flex-wrap items-center gap-3">{space}</div>}
+              {/* The one of the chat is in its place. */}
+              {!starting && composer}
+              {!offered && kind === "chat" && <NoAgentYet />}
+              {terminals && <div className="max-h-[40dvh] overflow-y-auto overscroll-contain">{terminals}</div>}
             </div>
-            {space && <div className="flex flex-wrap items-center gap-3">{space}</div>}
-            {/* The one of the chat is in its place. */}
-            {!starting && composer}
-            {!offered && kind === "chat" && <NoAgentYet />}
-            {terminals && <div className="max-h-[40dvh] overflow-y-auto overscroll-contain">{terminals}</div>}
           </div>
         </div>
       </>

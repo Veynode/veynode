@@ -6,9 +6,9 @@ import { useText } from "../parts/text";
 
 /** x: where its picture ends on the page New, in hundredths of the width. */
 const COMPUTERS = [
-  { sticker: "laptop", name: "MacBook Pro", x: 30.3 },
-  { sticker: "server", name: "Linux box", x: 41.7 },
-  { sticker: "mini", name: "Mac mini", x: 53.1 },
+  { sticker: "laptop", name: "MacBook Pro", x: 48.6 },
+  { sticker: "server", name: "Linux box", x: 66.9 },
+  { sticker: "mini", name: "Mac mini", x: 85.3 },
 ] as const;
 
 export function Computers() {
@@ -37,7 +37,7 @@ export function Computers() {
             <Live id="overview" shows="overview" label={t.label} />
           </div>
           {COMPUTERS.map(({ sticker, x }) => (
-            <i key={sticker} data-to={sticker} style={{ "--x": x, "--y": 8.9 } as CSSProperties} />
+            <i key={sticker} data-to={sticker} style={{ "--x": x, "--y": 13.8 } as CSSProperties} />
           ))}
         </div>
       </div>

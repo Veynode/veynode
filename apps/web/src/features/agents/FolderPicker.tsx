@@ -89,6 +89,8 @@ export type FolderPickerProps = {
   onChange: (path: string | undefined) => void
   /** It adds one to those there are: a + with these words. */
   adds?: string
+  /** Of `adds` only the +, where it stands right after the folders. */
+  short?: boolean
   /** While the same one is looked for on `place`: that of another computer, which stands there until then. */
   standIn?: { place: Place; path: string } | undefined
   /** It opens once, without a press on it. `onOpened` takes that back. */
@@ -103,6 +105,7 @@ export function FolderPicker({
   recent,
   onChange,
   adds,
+  short = false,
   standIn,
   opens = false,
   onOpened,
@@ -123,12 +126,16 @@ export function FolderPicker({
     setOpen(false)
   }
   const button = (
-    <SettingButton className="gap-1.5" aria-label={adds ?? `Folder: ${shown.path ? folderName(shown.path) : "none"}`} />
+    <SettingButton
+      className="gap-1.5"
+      aria-label={adds ?? `Folder: ${shown.path ? folderName(shown.path) : "none"}`}
+      title={short ? adds : undefined}
+    />
   )
   const label = adds ? (
     <>
       <PlusIcon />
-      {adds}
+      {!short && adds}
     </>
   ) : (
     <>

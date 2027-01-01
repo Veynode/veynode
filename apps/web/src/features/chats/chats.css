@@ -117,6 +117,10 @@
     &:has(~ [data-slot="sidebar-footer"] ~ [data-slot="sidebar-footer"]) {
       --notices: 152px;
     }
+    /* So that a short list can be scrolled clear of it. */
+    &:has(~ [data-slot="waiting"]) {
+      padding-bottom: calc(var(--foot) + var(--notices, 0px) + 180px);
+    }
   }
   > [data-slot="sidebar-footer"] {
     z-index: 2;
@@ -143,6 +147,12 @@
       }
     }
   }
+}
+/* The computers, over the list. */
+[data-slot="phone-top"] {
+  flex: none;
+  min-width: 0;
+  padding-top: 8px;
 }
 [data-slot="dock"] {
   position: absolute;

@@ -68,7 +68,7 @@ import { BusyFor } from "./BusyFor"
 import { chatIconAtom } from "./chat-icon"
 import { ON_COMPUTERS } from "./folder-name"
 import { doingOf, type Folder, keyOf, type Mark, markIn, markOf, sourcesOf, underIn } from "./folders"
-import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
+import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, FOLDERS_GAP, ROW_ICON } from "./list-look"
 import { byEnd, closedAtom, inOrder, movedTo, stepped, nested, orderAtom, reordered, unfoldedAtom } from "./order"
 import { comingsOf, nameOf, PINNED, pinnedOf } from "./pins"
 import { NAMES, SessionMenuItems } from "./SessionActions"
@@ -108,14 +108,14 @@ const Scroller = motion.create(function Scroller({ inside, children, ref }: Scro
   return children
 })
 
-/** All chats are as high as this one. */
-const samples = {
-  chat: heightSample(
-    <SidebarMenuSubItem data-chat-row className={CHAT_ROW} render={<div />}>
+/** All chats of a folder are as high as one of these. */
+const sampleOf = (isPlaced: boolean) =>
+  heightSample(
+    <SidebarMenuSubItem data-chat-row data-placed={isPlaced || undefined} className={CHAT_ROW} render={<div />}>
       <SidebarMenuSubButton render={<div />}>Sample</SidebarMenuSubButton>
     </SidebarMenuSubItem>,
-  ),
-}
+  )
+const samples = { chat: sampleOf(false), placed: sampleOf(true) }
 
 /** The list of the folders, among those that can be put in order. The others are the chats of a folder, by its key. */
 const FOLDERS = ""
@@ -359,7 +359,7 @@ export function SessionList() {
       today,
     }))
   }, [places, folders, sourceOf, today])
-  const hasOwn = places.some(({ id }) => id === undefined)
+  const hasOwn = places.length > 1 && places.some(({ id }) => id === undefined)
   const showComputer = places.length > 1
   const lookupPreview = (id: string): SessionPreview | undefined => {
     for (const folder of live) {
@@ -380,6 +380,7 @@ export function SessionList() {
     <SidebarGroup ref={box}>
       <Scroller layoutScroll inside={list}>
         <SidebarMenu
+          className={FOLDERS_GAP}
           render={<Reorder.Group ref={list} as="ul" axis="y" values={keys} onReorder={(ids) => hands.order(ids)} />}
         >
           {live.map((folder, index) => (
@@ -417,6 +418,7 @@ function ArchivedRow({ count }: { count: number }) {
   return (
     <button
       type="button"
+      data-archived
       className={`${FOLDER_ROW} text-muted-foreground outline-hidden ring-sidebar-ring hover:bg-sidebar-hover focus-visible:ring-2`}
       onClick={() => navigator.openOverlay("archived")}
     >
@@ -448,7 +450,7 @@ type FolderGroupProps = {
   used: Map<string, Place>
   /** By the chat. */
   pulls: Record<string, Pull>
-  /** One of the computers is the one this page is of. A gateway's page has none. */
+  /** One of several computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
 }
 
@@ -468,8 +470,8 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
   })
   return (
     <SidebarMenuItem
-      // On a phone it hides what comes above it until it has slid down off that.
-      className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : "max-md:bg-(--stack-page-bg)"}
+      data-folder-card
+      className={lift.up ? "rounded-lg bg-(--raised) shadow-lg" : undefined}
       // Those that are pinned stay at the top.
       render={
         place && (
@@ -494,8 +496,8 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
           lift={lift}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
-        <CollapsibleContent className="-mx-2 -mt-px -mb-1">
-          <div className={`px-2 ${FOLDER_CHATS}`}>
+        <CollapsibleContent className="-mx-2 -mt-px -mb-1 max-md:my-0">
+          <div data-part="chats" className={FOLDER_CHATS}>
             <SidebarMenuSub
               data-chat-rows
               render={
@@ -509,7 +511,11 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
                 />
               }
             >
-              <VirtualList items={props.shown} samples={samples} height={(_chat, _width, by) => by.chat}>
+              <VirtualList
+                items={props.shown}
+                samples={samples}
+                height={(_chat, _width, by) => (saysWhere ? by.placed : by.chat)}
+              >
                 {(session) => {
                   // Only the rows the list draws need presentation data, especially the formatted time.
                   const { id, updatedAt } = session
@@ -525,7 +531,8 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
                       online={at.view.status === "online"}
                       canPin={takesPins(at)}
                       isHeld={isPlaceHeld(at)}
-                      computer={saysWhere && at.id !== undefined ? at.name : undefined}
+                      isPlaced={saysWhere}
+                      computer={saysWhere ? at.name : undefined}
                       open={open}
                       folder={folder.key}
                       uses={open ? undefined : props.used.get(id)}
@@ -584,7 +591,9 @@ const SessionRow = memo(function SessionRow(props: {
   canPin: boolean
   /** It is, or was until just now and is tried again. */
   isHeld: boolean
-  /** The name of the one it is on, where nothing else says it. */
+  /** Nothing else says on which computer the chats of its folder are. */
+  isPlaced: boolean
+  /** The name of the one it is on, then. */
   computer: string | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
@@ -681,6 +690,7 @@ const SessionRow = memo(function SessionRow(props: {
           }}
           data-swiped={swipe.isOut || undefined}
           data-chat-row
+          data-placed={props.isPlaced || undefined}
           data-asks={asks || undefined}
           data-blocked={(isBlocked && !asks) || undefined}
           data-under={props.isUnder || undefined}
@@ -726,7 +736,7 @@ const SessionRow = memo(function SessionRow(props: {
           )
         }
       >
-        <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-7!`}>
+        <span ref={icon} data-part="icon" className={`${ROW_ICON} max-md:*:size-6!`}>
           {startsWithStatus && !mark && pull ? (
             <PullIcon pull={pull} />
           ) : startsWithStatus ? (
@@ -851,18 +861,14 @@ const SessionRow = memo(function SessionRow(props: {
   )
 })
 
-/** What the row of a phone says besides the title: what its agent said last, and when; or what it asks. */
+/** What the row of a phone says besides the title: when its agent said something last, or what it does. */
 function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
-  const { session, mark } = props
-  const { said, asking, updatedAt, busySince, unseen } = session
-  const waits = mark === "waiting"
-  const words = waits ? asking?.text : said
-  // Beside its button there is no room for it.
-  const computer = waits ? undefined : props.computer
+  const { session, mark, computer } = props
+  const { updatedAt, busySince, unseen } = session
   const hasFailed = session.failed && doingOf(session) === "idle"
   return (
     <>
-      {!waits && (
+      {mark !== "waiting" && (
         <span data-part="state" data-failed={hasFailed ? (unseen ? "unseen" : "seen") : undefined}>
           {hasFailed ? (
             "Failed"
@@ -875,13 +881,7 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
           )}
         </span>
       )}
-      {(words || computer) && (
-        <span data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
-          {computer && <span data-part="computer">{computer}</span>}
-          {computer && words && " · "}
-          {words}
-        </span>
-      )}
+      {computer && <span data-part="computer">{computer}</span>}
     </>
   )
 }
@@ -912,29 +912,29 @@ function FolderRow(props: {
       <span ref={icon} className={ROW_ICON}>
         {place ? (
           <span className="relative grid">
-            {/* A phone makes what is in this larger, and the badge is not to be. */}
-            <span className="grid max-md:*:size-7!">
+            {/* A phone makes what is in this larger, and the badge by less. */}
+            <span className="grid max-md:*:size-10!">
               <FolderIcon place={place} path={noFolder ? undefined : cwd} size={24} />
             </span>
             {elsewhere && (
               <span
-                className={`absolute -right-1 -bottom-1 grid drop-shadow-[0_0_1px_var(--paper)] ${gone ? "opacity-50" : ""}`}
+                className={`absolute -right-1 -bottom-1 grid max-md:*:size-5! drop-shadow-[0_0_1px_var(--paper)] ${gone ? "opacity-50" : ""}`}
               >
                 <ComputerIcon place={elsewhere} size={16} />
               </span>
             )}
           </span>
         ) : (
-          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-7 max-md:p-1" />
+          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-10 max-md:p-2" />
         )}
       </span>
       {/* Two lines in the height of one. */}
       <span className="flex min-w-0 flex-1 flex-col text-left">
-        <span data-engraved className="truncate leading-4 max-md:leading-5">
+        <span data-engraved className="truncate leading-4">
           {nameOf(folder)}
         </span>
         {elsewhere && (
-          <span className="flex text-xs/[13px] font-normal text-muted-foreground max-md:text-xs/4">
+          <span className="flex text-xs/[13px] font-normal text-muted-foreground max-md:text-sm/[18px]">
             <span className={`truncate ${gone ? "opacity-50" : ""}`}>{elsewhere.name}</span>
             {gone && <span className="flex-none whitespace-pre"> · {gone}</span>}
           </span>
@@ -942,7 +942,7 @@ function FolderRow(props: {
       </span>
       {hides && <StatusMark mark={hides.mark} />}
       {/* Where the button for a new chat lies: a button cannot be inside one. */}
-      {startsHere && <span data-part="room" className="w-6 flex-none max-md:w-9" />}
+      {startsHere && <span data-part="room" className="w-6 flex-none" />}
       <ChevronDownIcon data-chevron className="size-4 flex-none text-muted-foreground max-md:size-4.5" />
     </>
   )

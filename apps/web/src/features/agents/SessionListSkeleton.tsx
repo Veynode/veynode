@@ -8,7 +8,7 @@ import {
   Skeleton,
 } from "@veynode/ui"
 
-import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, ROW_ICON } from "./list-look"
+import { CHAT_ROW, FOLDER_CHATS, FOLDER_ROW, FOLDERS_GAP, ROW_ICON } from "./list-look"
 
 /** The folders and the chats in them: how long their names are, in % of what a row has room for. */
 const FOLDERS = [
@@ -21,27 +21,24 @@ const FOLDERS = [
 export function SessionListSkeleton() {
   return (
     <SidebarGroup role="status" aria-label="Loading chats" className="pointer-events-none">
-      <SidebarMenu render={<div />}>
+      <SidebarMenu className={FOLDERS_GAP} render={<div />}>
         {FOLDERS.map(({ name, chats }) => (
-          <SidebarMenuItem key={name} render={<div />}>
-            <div className={FOLDER_ROW}>
+          <SidebarMenuItem key={name} data-folder-card render={<div />}>
+            <div data-folder className={FOLDER_ROW}>
               <span className={ROW_ICON}>
-                <Skeleton className="h-4 w-5 rounded-[5px] max-md:h-5 max-md:w-6" />
+                <Skeleton className="h-4 w-5 rounded-[5px] max-md:h-8 max-md:w-10" />
               </span>
               <Skeleton className="h-3 rounded-full" style={{ width: `${name}%` }} />
             </div>
-            <div className={`-mt-px -mb-1 ${FOLDER_CHATS}`}>
+            <div data-part="chats" className={`-mx-2 -mt-px -mb-1 max-md:my-0 ${FOLDER_CHATS}`}>
               <SidebarMenuSub data-chat-rows render={<div />}>
                 {chats.map((title) => (
                   <SidebarMenuSubItem key={title} data-chat-row className={CHAT_ROW} render={<div />}>
                     <SidebarMenuSubButton render={<div />}>
                       <span data-part="icon" className={ROW_ICON}>
-                        <Skeleton className="size-4 rounded-full max-md:size-7" />
+                        <Skeleton className="size-4 rounded-full max-md:size-6" />
                       </span>
                       <Skeleton data-part="title" className="h-3 rounded-full" style={{ width: `${title}%` }} />
-                      <span data-part="words" className="flex h-5 items-center md:hidden">
-                        <Skeleton className="h-2.5 rounded-full" style={{ width: `${140 - title}%` }} />
-                      </span>
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>
                 ))}

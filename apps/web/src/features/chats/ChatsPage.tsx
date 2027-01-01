@@ -1,7 +1,7 @@
 import { useMode } from "@veynode/navigation/react"
 import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
 import { nodes, useNode, useOfNodes, usePlaces } from "../../data/node"
@@ -32,6 +32,8 @@ import "./chats.css"
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
 const SessionList = later(getSessionList, <SessionListSkeleton />)
 
+const PhoneWaiting = later(async () => (await import("./overview/PhoneWaiting")).PhoneWaiting, null)
+
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
@@ -50,8 +52,8 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
  * The app's list: the sidebar on a wide screen, the first page on a phone. A wide screen has Search with the icons of
  * Marketplace and Settings beside it, then the rows New, Tabs, Running and Scheduled, then the conversations.
  * On a phone New, Search, Tabs and Settings float over the foot of the list, in reach of the thumb: Running, Scheduled
- * and Marketplace are at the top of Settings there. What New has over the composer on a wide screen is in the list there:
- * it has the computers, and each chat what it said or asks.
+ * and Marketplace are at the top of Settings there. What New has over the composer on a wide screen is here on a phone:
+ * the computers over the list, and what an agent asks over its foot.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
@@ -71,6 +73,7 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   const [probe, deep] = useDeepFoot()
+  const list = useRef<HTMLDivElement>(null)
   const [sides, side] = useSideStrip()
   // The icons are in a capsule: over a deep foot, or standing in a strip at a side.
   const capsule = phone && (deep || side !== undefined)
@@ -154,9 +157,16 @@ export function ChatsPage() {
       className="contents"
     >
       {/* The first row sits level with the title of the page beside it. */}
-      <SidebarContent className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]">
+      <SidebarContent
+        ref={list}
+        className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]"
+      >
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
-        {phone && !start && places.length > 0 && <Computers places={places} marked />}
+        {phone && !start && places.length > 0 && (
+          <div data-slot="phone-top">
+            <Computers places={places} marked />
+          </div>
+        )}
         {hasChats ? (
           <SessionList />
         ) : start ? (
@@ -183,6 +193,7 @@ export function ChatsPage() {
           </p>
         )}
       </SidebarContent>
+      {phone && !start && <PhoneWaiting list={list} />}
       {places.some((place) => computerUsers(place).length > 0) && <UsedComputers />}
       {hasUpdates && <UpdateNotice />}
       {/* One card at a time. */}

@@ -1,15 +1,18 @@
 import { useMutation } from "@tanstack/react-query"
 import { Link } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
+import { PlusIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
+import { useAppNavigator } from "../../../navigation"
 import { AppIcon } from "../../../shell/AppIcon"
 import { useOpenTabThere } from "../../../shell/server-sign-in"
 import { paramOf } from "../../bench/tab-menu"
 import { useBringGlobalTab, useGlobalHref } from "../../bench/global-tabs"
 import { keyOf, type Offered } from "./offered"
 
-/** The Apps of all computers. Each opens in a tab of Global. */
-export function Apps({ apps }: { apps: Offered[] }) {
+/** The Apps the person pinned, and `children` after them. Each opens in a tab of Global. */
+export function Apps({ apps, children }: { apps: Offered[]; children: ReactNode }) {
   return (
     <ul data-slot="overview-apps" aria-label="Apps">
       {apps.map((app) => (
@@ -17,7 +20,23 @@ export function Apps({ apps }: { apps: Offered[] }) {
           <App {...app} />
         </li>
       ))}
+      {children}
     </ul>
+  )
+}
+
+/** After the Apps: which of them are here, and the way to the next computer. */
+export function AddApps() {
+  const navigator = useAppNavigator()
+  return (
+    <li>
+      <button type="button" aria-label="Add Apps or a computer" onClick={() => navigator.openOverlay("pin-apps")}>
+        <div data-part="add">
+          <PlusIcon aria-hidden />
+        </div>
+        <span>Add</span>
+      </button>
+    </li>
   )
 }
 

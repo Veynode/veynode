@@ -14,4 +14,6 @@ export const ROW_ICON = "grid w-6 flex-none place-items-center max-md:w-8"
  */
 export const CHAT_ROW = "py-px"
 /** The chats of a folder begin where its row ends, and the next folder further below them. */
-export const FOLDER_CHATS = "pt-0.5 pb-3.5"
+export const FOLDER_CHATS = "px-2 pt-0.5 pb-3.5"
+/** On a phone each folder is a card with its chats in it (`data-folder-card`), and this is between two of them. */
+export const FOLDERS_GAP = "max-md:gap-3.5"

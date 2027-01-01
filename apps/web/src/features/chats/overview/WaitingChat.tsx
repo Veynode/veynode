@@ -6,30 +6,18 @@ import { useLayoutEffect, useRef, useState } from "react"
 
 import { nodes } from "../../../data/node"
 import { AnswerButton } from "../../agents/AnswerButton"
-import { busyFor } from "../../agents/busy-for"
 import { SessionIcon } from "../../agents/SessionIcon"
 import { StatusMark } from "../../agents/StatusMark"
 import { doingOf, markOf } from "../../agents/folders"
 import { useSessionWhere } from "../../agents/folder-name"
 import { useSessionLink } from "../../agents/session-link"
 import { useAnswer, useAnswered } from "../../agents/use-answer"
-import { needsPerson } from "./stands"
-
-/** The names of a card in the css: its place in the column, and itself. */
-export const CARD = { row: "overview-row", chat: "overview-chat" }
-
-type ChatCardProps = {
-  session: Session
-  now: number
-  /** It stands among those that needed the person. */
-  hasAsked: boolean
-}
 
 /**
- * A chat: a card in a column, or a row where there is one list. It is as high whatever it does, and what it says and
- * what can be done with it have their places: so nothing around it moves. All of it leads to the chat.
+ * A chat that needs the person: a row that is as high whatever it does, with a place for each part. So nothing around it
+ * moves. All of it leads to the chat.
  */
-export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
+export function WaitingChat({ session }: { session: Session }) {
   const to = useSessionLink()(session)
   const answered = useAnswered(session)
   const { id, agent, title, asking, said, failed, updatedAt } = session
@@ -41,49 +29,40 @@ export function ChatCard({ session, now, hasAsked }: ChatCardProps) {
   const where = useSessionWhere(session)
   const words = waits ? asking?.text : said
   return (
-    <div data-slot={CARD.row}>
-      <div data-slot={CARD.chat} data-status={status} data-needs={needsPerson(session) || undefined}>
-        <span data-part="icon">
-          <SessionIcon session={session} size={28} />
-        </span>
-        <Link
-          to={to}
-          prepare={agent !== undefined}
-          data-part="title"
-          onPointerDown={() => void nodes.of(id).node.readAhead(id)}
-        >
-          {title}
-        </Link>
+    <li data-slot="waiting-chat">
+      <span data-part="icon">
+        <SessionIcon session={session} size={24} />
+      </span>
+      <Link
+        to={to}
+        prepare={agent !== undefined}
+        data-part="title"
+        onPointerDown={() => void nodes.of(id).node.readAhead(id)}
+      >
+        {title}
+      </Link>
+      <span data-part="where">{where}</span>
+      <span ref={ref} data-part="words" data-command={(waits && asking?.command !== undefined) || undefined}>
+        {words}
+      </span>
+      {waits ? (
+        <Answers session={session} isCut={isCut} to={to} />
+      ) : (
         <span data-part="state">
-          {mark && !hasFailed && <StatusMark mark={mark} />}
-          {waits
-            ? (busyFor(now - (asking?.at ?? updatedAt)) ?? "now")
-            : status === "idle" && `${hasFailed ? "Failed · " : ""}${whenOf(updatedAt)}`}
-        </span>
-        <span data-part="where" data-where="">
-          {where}
-        </span>
-        <span
-          ref={ref}
-          data-part="words"
-          data-after={where && words ? "" : undefined}
-          data-command={(waits && asking?.command !== undefined) || undefined}
-        >
-          {words}
-        </span>
-        {waits ? (
-          <Answers session={session} isCut={isCut} to={to} />
-        ) : (
-          hasAsked &&
-          answered && (
-            <span data-part="answered">
+          {answered && !hasFailed ? (
+            <>
               <CheckIcon />
               {answered.isAllowed ? "Allowed" : "Denied"}
-            </span>
-          )
-        )}
-      </div>
-    </div>
+            </>
+          ) : (
+            <>
+              {mark && !hasFailed && <StatusMark mark={mark} />}
+              {status === "idle" && `${hasFailed ? "Failed · " : ""}${whenOf(updatedAt)}`}
+            </>
+          )}
+        </span>
+      )}
+    </li>
   )
 }
 
@@ -94,7 +73,7 @@ function Answers({ session, isCut, to }: { session: Session; isCut: boolean; to:
   const button = (name: string, isAllowed: boolean) => (
     <Button
       size="sm"
-      variant={isAllowed ? "default" : "outline"}
+      variant={isAllowed ? "default" : "ghost"}
       aria-label={`${name}: ${title}`}
       disabled={isGiven}
       onClick={(press) => give(press, isAllowed)}

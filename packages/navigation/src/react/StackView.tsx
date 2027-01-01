@@ -6,7 +6,16 @@
  * them. The page that leaves on a pop is kept in the same render as the new state and removed
  * when its animation ends, so no frame ever shows a stack without it: that was the flash.
  */
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
 import {
@@ -143,6 +152,28 @@ function shown(visible: boolean, next: boolean, isAhead = false): CSSProperties 
   return next ? { visibility: "visible", opacity: 0, willChange: "opacity" } : { visibility: "visible", opacity: 0 };
 }
 
+/** Longer than an overlay is on its way. */
+const OVERLAY_MS = 450;
+
+/**
+ * Whether the pages are `inert` under an overlay: once it is there, as the browser styles all there is in the page anew for
+ * that, in the very frame in which the overlay would set off. Until then a shield keeps fingers from them, and what has
+ * the focus loses it at once, as it would by `inert`. Under one that is there from the start they are so at once.
+ */
+function useUnderOverlay(root: RefObject<HTMLElement | null>, isUnder: boolean): boolean {
+  const [isOut, setIsOut] = useState(isUnder);
+  if (!isUnder && isOut) setIsOut(false);
+  useEffect(() => {
+    if (!isUnder) return undefined;
+    const active = document.activeElement;
+    // After the overlay has noted what it gives the focus back to, and has taken it if it does.
+    if (active instanceof HTMLElement && root.current?.contains(active)) active.blur();
+    const timer = setTimeout(() => setIsOut(true), OVERLAY_MS);
+    return () => clearTimeout(timer);
+  }, [isUnder, root]);
+  return isUnder && isOut;
+}
+
 export function StackView(props: StackViewProps): ReactNode {
   const state = useStackState();
   const navigator = useNavigator();
@@ -257,6 +288,8 @@ export function StackView(props: StackViewProps): ReactNode {
   /** The page that the top one came over, until it is `inert`: for some frames longer than the move. */
   const covered =
     animated && inertSeq !== state.seq && state.transition.kind === "push" ? state.transition.from.at(-1) : undefined;
+
+  const isOutOfReach = useUnderOverlay(root, state.overlays.length > 0);
 
   const rendered = [...state.stack, ...leaving];
   const prepared = usePreparedStack().at(-1);
@@ -532,6 +565,7 @@ export function StackView(props: StackViewProps): ReactNode {
    */
   const isShielded = (entry: Entry): boolean =>
     entry.key !== top?.key && (entry.key === covered?.key || entry.key === leavingTop?.key);
+  const isUnderShield = state.overlays.length > 0 && !isOutOfReach;
   /** One that leaves has nothing more to draw either. One that is built ahead does, and one that comes in. */
   const isCovered = (entry: Entry): boolean =>
     entry.key === top?.key ? inTransition && state.transition.kind === "pop" : entry !== prepared;
@@ -542,7 +576,7 @@ export function StackView(props: StackViewProps): ReactNode {
       ref={root}
       className={props.className}
       // An open overlay is modal: the pages behind it take no focus and no reader.
-      inert={state.overlays.length > 0}
+      inert={isOutOfReach}
       style={{
         position: "relative",
         overflow: bleed.bottom > 0 ? "visible" : "hidden",
@@ -594,6 +628,8 @@ export function StackView(props: StackViewProps): ReactNode {
             </div>
           );
         })}
+        {/* Always there: one that comes has the browser style what is beside it anew. */}
+        <div data-stack-shield="" style={{ ...SHIELD, display: isUnderShield ? "block" : "none" }} />
         {props.tabBar !== undefined && rootEntry && (
           <div
             ref={(el) => {

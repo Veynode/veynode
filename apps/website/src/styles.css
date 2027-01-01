@@ -1414,10 +1414,10 @@ section {
 .moves .edit > * {
   animation: jiggle 0.26s ease-in-out infinite;
 }
-.edit > :nth-child(2n) {
+.edit > span:nth-child(2n) {
   animation-delay: -0.11s !important;
 }
-.edit > :nth-child(3n) {
+.edit > span:nth-child(3n) {
   animation-duration: 0.3s !important;
 }
 @keyframes jiggle {
@@ -1888,7 +1888,7 @@ section {
   height: calc(50 * var(--p));
   position: relative;
 }
-.saf .list > * + *:before {
+.saf .list > :where(:not(:first-child)):before {
   content: "";
   position: absolute;
   inset: 0 0 auto calc(36 * var(--p));
@@ -3455,7 +3455,7 @@ footer li a:hover {
   max-width: calc(860px + 2 * var(--pad));
   padding-block: clamp(32px, 6vw, 80px) 96px;
 }
-#privacy > * + * {
+#privacy > :where(:not(:first-child)) {
   margin-top: 20px;
 }
 #privacy h1 {
@@ -3527,7 +3527,7 @@ main > :is(#topic, #light):last-child,
 main > section > #topic:last-child {
   padding-bottom: clamp(72px, 9vw, 120px);
 }
-:is(#versus, #topic) > * + * {
+:is(#versus, #topic) > :where(:not(:first-child)) {
   margin-top: 20px;
 }
 :is(#versus, #topic) > p,
@@ -3590,7 +3590,7 @@ main > section > #topic:last-child {
 #topic h3 {
   margin-top: 44px;
 }
-#topic h3 + * {
+#topic h3 + :where(p, ul, ol, dl, div, pre, table, figure, blockquote, details) {
   margin-top: 12px;
 }
 #topic .cmd {

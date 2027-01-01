@@ -99,9 +99,32 @@ export function showsTab(key: string, panel: HTMLElement): () => void {
 /** When the picture was made that the grid opened with. */
 let openedAt: number | undefined
 
-/** A picture of the tab in front, before the grid covers it. */
+/** A finger that is down for so long no longer opens the grid, or has. */
+const PRESS_MS = 1_000
+/** The tab that was looked at as the finger came down. */
+let ahead: { key: string | undefined; timer: number } | undefined
+
+/**
+ * The same while the finger that opens the grid is still down: the frame in which the page sets off has enough to do
+ * without. Where it opens nothing after all, the large picture goes again.
+ */
+export function lookAhead(): void {
+  clearTimeout(ahead?.timer)
+  ahead = undefined
+  lookNow()
+  const timer = window.setTimeout(() => {
+    ahead = openedAt = undefined
+    letGoOfPage()
+  }, PRESS_MS)
+  ahead = { key: shown?.key, timer }
+}
+
+/** A picture of the tab in front, before the grid covers it, unless this very press has made it. */
 export function lookNow(): void {
-  if (!shown) return
+  const last = ahead
+  clearTimeout(last?.timer)
+  ahead = undefined
+  if (!shown || last?.key === shown.key) return
   const { key, panel } = shown
   const picture = look(key, panel, true)
   openedAt = sightOf(key)?.at

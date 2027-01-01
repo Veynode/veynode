@@ -85,3 +85,38 @@ test("a :has() in a class styles the element that has the class, unless it goes 
   ).toEqual([]);
   expect(inCode('map.has("a"); "has: all of it"')).toEqual([]);
 });
+
+test("what is styled by its place among others has a name or a mark", () => {
+  const wide = [
+    ".a > * + *",
+    ".a > * ~ *::before",
+    "h3 + *",
+    ".a > :first-child + *",
+    ":where(* + *)",
+    ".a > :nth-child(2)",
+    ".a > :is(.b, :nth-last-child(2n))",
+    ".a > li:nth-child(2) > *",
+    '[data-slot="a"]:nth-child(2) b',
+  ];
+  expect(broad(...wide)).toEqual(wide);
+  expect(
+    broad(
+      ".a > :not(:first-child)",
+      ".a > :where(:not(:first-child))",
+      ".a > :last-child",
+      "li + li",
+      "svg + svg + svg",
+      "h3 + :where(p, ul)",
+      ".a + *",
+      "[data-a] + *",
+      "li:nth-child(2)",
+      ".a > :is(b, u:nth-child(2))",
+      '[data-slot="a"]:nth-child(2)::after',
+      "li:nth-child(2) > .a",
+      '.a:has(> [data-slot="b"]:nth-child(3))',
+    ),
+  ).toEqual([]);
+  expect(inCss(".a {\n  > * + * {\n    top: 0;\n  }\n}")).toEqual(["place 2"]);
+  expect(inCode('"[&>*+*]:mt-2 [&>:nth-child(2)]:p-0 *:nth-2:p-0"')).toEqual(Array(3).fill("place 1"));
+  expect(inCode('"nth-2:p-0 [&>*:not(:first-child)]:mt-2 [&>li+li]:mt-2 w-[calc(100%+2px)] first:p-0"')).toEqual([]);
+});

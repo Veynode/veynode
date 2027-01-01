@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a phone an overlay makes the pages behind `inert` once it has arrived, behind a shield until then: the browser styles all there is in a page anew for that, in the frame in which the overlay set off.
 - In an app on an iPhone's home screen the system's own edge swipe, which began wherever the stack's does not (on the root page, on a field), could go back past the app's first entry to a page loaded earlier, and started the whole app again. It is held off there.
 - Pages move as iOS's own do, measured on iOS 27: a spring that takes on the speed of the finger, the page behind darker, and in an app on an iPhone's home screen the corners of the screen on the page in front. `duration` of `StackView` is gone.
 - In such an app a drag to the right goes back from anywhere on a page, except on what scrolls sideways or has a `touch-action` of its own. A finger can take a page that is still on its way.

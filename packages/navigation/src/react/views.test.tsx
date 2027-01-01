@@ -734,18 +734,38 @@ describe("OverlayHost", () => {
     expect(focused()).toBe("ok");
   });
 
-  for (const mode of ["stack", "split"] as const) {
-    test(`the pages behind are out of reach while one is open (${mode})`, async () => {
-      const { navigator, land } = await mount(mode);
-      const view = $(mode === "stack" ? "[data-stack-view]" : "[data-split-view]");
-      expect(view.hasAttribute("inert")).toBe(false);
-      await go(() => navigator.openOverlay("confirm"));
-      expect(view.hasAttribute("inert")).toBe(true);
-      await go(() => navigator.closeOverlay());
-      await land();
-      expect(view.hasAttribute("inert")).toBe(false);
-    });
-  }
+  test("the pages behind are out of reach while one is open (split)", async () => {
+    const { navigator, land } = await mount("split");
+    const view = $("[data-split-view]");
+    expect(view.hasAttribute("inert")).toBe(false);
+    await go(() => navigator.openOverlay("confirm"));
+    expect(view.hasAttribute("inert")).toBe(true);
+    await go(() => navigator.closeOverlay());
+    await land();
+    expect(view.hasAttribute("inert")).toBe(false);
+  });
+
+  test("on a phone they are behind a shield until it has arrived, and only then inert, which styles all of them", async () => {
+    const { navigator, land } = await mount();
+    const view = $("[data-stack-view]");
+    const shield = () => $("[data-stack-shield]").style.display !== "none";
+    $("#open").focus();
+    jest.useFakeTimers();
+    try {
+      await go(() => navigator.openOverlay("picture"));
+      expect([view.hasAttribute("inert"), shield()]).toEqual([false, true]);
+      // The overlay has not taken the focus, but the page has it no more.
+      expect(view.contains(document.activeElement)).toBe(false);
+      await go(() => jest.advanceTimersByTime(1000));
+      expect([view.hasAttribute("inert"), shield()]).toEqual([true, false]);
+    } finally {
+      jest.useRealTimers();
+    }
+    await go(() => navigator.closeOverlay());
+    await land();
+    expect([view.hasAttribute("inert"), shield()]).toEqual([false, false]);
+    expect(focused()).toBe("open");
+  });
 
   test("a double tap on the backdrop closes one overlay, not two", async () => {
     const { navigator, land } = await mount();

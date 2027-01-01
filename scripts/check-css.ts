@@ -1,16 +1,19 @@
 /**
- * Finds the CSS that costs (AGENTS.md) which can be told for certain: a transition of everything, and a `:has()` after
- * which the browser looks at elements without a mark of their own. In stylesheets, Tailwind classes and inline styles.
+ * Finds the CSS that costs (AGENTS.md) which can be told for certain: a transition of everything, a `:has()` after which
+ * the browser looks at elements without a mark of their own, and a place among others (`* + *`, `:nth-child()`) for which
+ * it styles whole pages anew with each element that comes or goes. In stylesheets, Tailwind classes and inline styles.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-type Rule = "transition-all" | "has";
+type Rule = "transition-all" | "has" | "place";
 const INSTEAD: Record<Rule, string> = {
   "transition-all": "name what changes, as in `transition: opacity 0.2s` or `transition-colors`",
   has: "`:has()` styles the element it is asked of, or one with a class or attribute of its own (not a tag, `*`, [data-slot] or [data-part]): better, let the component set an attribute",
+  place:
+    "one without a mark styled by its place has the browser style whole pages anew when anything comes or goes: `:not(:first-child)` for `* + *`, a tag or an attribute of its own beside `:nth-child()`, and a mark for what is within or after it",
 };
 
 /** How often a file may, and why nothing cheaper does it. Adding a line here is a decision: ask first. */
@@ -86,6 +89,48 @@ function isBroad(selector: string): boolean {
   return choices(last).some((options) => options.some(isBroad));
 }
 
+/** Without each `:has()`, which is the other rule's. */
+function withoutHas(selector: string): string {
+  let out = selector;
+  for (let at = out.indexOf(":has("); at >= 0; at = out.indexOf(":has(")) {
+    let end = at + 5;
+    for (let depth = 1; end < out.length && depth > 0; end++) depth += out[end] === "(" ? 1 : out[end] === ")" ? -1 : 0;
+    out = out.slice(0, at) + out.slice(end);
+  }
+  return out;
+}
+
+/** Whether it says more of the element than its place or state: a tag will do here. */
+const isNamed = (compound: string): boolean =>
+  /^[a-z]|[.#[]/i.test(bare(compound)) ||
+  choices(compound).some((options) => options.every((one) => isNamed(split(one, /[\s>+~]/).at(-1) ?? "")));
+
+/**
+ * Whether it goes by a place among others in a way that is not kept to a few elements. Measured in Chromium with one
+ * element that came into a page of 3600: `* + *` styles all of them anew. `:nth-child()` by itself styles only those that
+ * moved, but without a name it has every element of the page watched, and then another rule for what is in an
+ * `:nth-child()` styles all there is of that.
+ */
+function isByPlace(whole: string): boolean {
+  const selector = withoutHas(whole);
+  const compounds = split(selector, /[\s>+~]/);
+  const subject = compounds.pop();
+  if (subject === undefined) return false;
+  const before = compounds.at(-1);
+  // A tag before it is no help, but one of its own is, or an attribute of either.
+  const isBeside =
+    before !== undefined &&
+    /[+~]\s*$/.test(selector.trimEnd().slice(0, -subject.length)) &&
+    !/[.#[]/.test(bare(before)) &&
+    !isNamed(subject);
+  const isNth = (compound: string) => compound.includes(":nth-");
+  const isWide =
+    isBeside ||
+    [...compounds, subject].some((one) => isNth(one) && !isNamed(one)) ||
+    (compounds.some(isNth) && !isMarked(subject));
+  return isWide || choices(subject).some((options) => options.some((one) => /[\s>+~]/.test(one) && isByPlace(one)));
+}
+
 /** Of `transition` or `transition-property`. One that leaves the property out means all of them, too. */
 function isAll(value: string, shorthand: boolean): boolean {
   return split(value.replace(/!important/, ""), /,/).some((one) => {
@@ -126,6 +171,7 @@ function inStyles(source: string): Found[] {
     if (text.trim() && !text.trim().startsWith("@import")) {
       // Only a block that says something styles anything. Once for each, at its selector.
       if (!block.told && block.selectors.some(isBroad)) found.push({ rule: "has", line: line(block.at) });
+      if (!block.told && block.selectors.some(isByPlace)) found.push({ rule: "place", line: line(block.at) });
       block.told = true;
       if (isAllOf(text)) found.push({ rule: "transition-all", line: line(at) });
     }
@@ -176,15 +222,16 @@ function inStyles(source: string): Found[] {
   return found;
 }
 
-/** The selector that the variants of a Tailwind class make, from left to right, or none where there is no `:has()`. */
+/** The selector that the variants of a Tailwind class make, from left to right, or none where they ask for no `:has()` or place. */
 function selectorOf(token: string): string | undefined {
   const variants = split(token, /:/).slice(0, -1);
-  if (!variants.some((variant) => /(?:^|-)has-/.test(variant))) return;
+  if (!variants.some((variant) => /(?:^|-)has-|^nth-|^\[.*(?:[+~]|:nth-).*\]$/.test(variant))) return;
   let selector = ".it";
   for (const variant of variants) {
     const own = /^\[(.*)\]$/s.exec(variant)?.[1]?.replaceAll("_", " ");
     if (/^(?:group|peer)-(?:not-)?has-/.test(variant)) selector = `.group:has(*) ${selector}`;
     else if (/^(?:not-)?has-/.test(variant)) selector += ":has(*)";
+    else if (variant.startsWith("nth-")) selector += ":nth-child(1)";
     else if (variant === "*") selector += " > *";
     else if (variant === "**") selector += " *";
     else if (own?.includes("&")) {
@@ -212,6 +259,7 @@ function inCode(source: string): Found[] {
         found.push({ rule: "transition-all", line: here });
       const selector = selectorOf(token);
       if (selector && split(selector, /,/).some(isBroad)) found.push({ rule: "has", line: here });
+      if (selector && split(selector, /,/).some(isByPlace)) found.push({ rule: "place", line: here });
     }
     // A style written as text: `cssText`, or a page of its own.
     for (const { 0: declaration, index: at } of text.matchAll(/(?<![\w-])transition(?:-property)?\s*:[^;{}"']*/g))

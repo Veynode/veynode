@@ -93,9 +93,12 @@ function moving(card: Element, from: DOMRect, timing: Timing): () => void {
     while (itself.matches('[data-slot="sent-last"], [data-slot="sent-media"]') && itself.firstElementChild)
       itself = itself.firstElementChild
     const corner = getComputedStyle(itself).borderTopLeftRadius
-    const small = { translate, clipPath: `inset(0px ${more}px 0px 0px round ${corner})`, easing: GLIDE }
-    const there = { translate: "0 0", clipPath: `inset(0px 0px 0px 0px round ${corner})` }
-    return () => animate(card, [small, there], timing)
+    const narrow = { clipPath: `inset(0px ${more}px 0px 0px round ${corner})`, easing: GLIDE }
+    const wide = { clipPath: `inset(0px 0px 0px 0px round ${corner})` }
+    return () => {
+      animate(card, slide(translate, GLIDE), timing)
+      animate(card, [narrow, wide], timing) // by itself, see `growing`
+    }
   }
   const small = { translate, scale: from.height / to.height, opacity: 0, transformOrigin: "0 0", easing: GLIDE }
   const there = { translate: "0 0", scale: 1, opacity: 1, transformOrigin: "0 0" }
@@ -172,13 +175,16 @@ function growing(tile: Element, { box: from, picture }: Leaving["parts"][number]
   const small = {
     translate: `${from.left - x * scale - to.left}px ${from.top - y * scale - to.top}px`,
     scale,
-    clipPath: `inset(${y}px ${x}px round ${corner / scale}px)`,
     transformOrigin: "0 0",
     easing: GLIDE,
   }
-  const there = { translate: "0 0", scale: 1, clipPath: `inset(0px 0px round ${corner}px)`, transformOrigin: "0 0" }
+  const there = { translate: "0 0", scale: 1, transformOrigin: "0 0" }
+  const square = { clipPath: `inset(${y}px ${x}px round ${corner / scale}px)`, easing: GLIDE }
+  const whole = { clipPath: `inset(0px 0px round ${corner}px)` }
   return () => {
     const flight = animate(tile, [small, there], timing)
+    // By itself: a browser moves nothing without the page's own thread in an animation that cuts as well.
+    animate(tile, [square, whole], timing)
     if (picture && isOnItsWay(tile)) cover(tile, picture, flight)
   }
 }

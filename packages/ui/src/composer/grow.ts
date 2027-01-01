@@ -52,7 +52,10 @@ export function grow(words: HTMLTextAreaElement, by: number, resting?: number, w
   if (CSS.supports("-webkit-touch-callout", "none")) hideCaret(words, way.duration + 20)
 }
 
-/** With less in the `top` box, as once its files are sent, the composer's upper edge glides down to what is left. */
+/**
+ * With less in the `top` box the composer's upper edge glides down to what is left. Once nothing is, as when its files are
+ * sent, that is another shape, and Motion's: it is laid out once, and only drawn on its way, as the talk goes up then.
+ */
 export function useLowering(
   editor: RefObject<HTMLTextAreaElement | null>,
   box: RefObject<HTMLElement | null>,
@@ -67,6 +70,10 @@ export function useLowering(
     was.current = height
     if (words && less > 0) {
       const glide = stopGrowing(words)
+      if (!top) {
+        if (CSS.supports("-webkit-touch-callout", "none")) hideCaret(words, LOWER.duration + 20)
+        return
+      }
       grow(words, -less - Math.max(0, glide?.offset ?? 0), glide?.rest, LOWER)
     }
   }, [editor, box, top])

@@ -30,7 +30,7 @@ export function ChatRoom({ children, composer, chat, leaving: left, fadeColor }:
   const editor = useRef<HTMLTextAreaElement>(null)
   const leaving = useRef<ChatRoomContextValue["leaving"]["current"]>(left)
   const height = useMemo(() => followComposer(room, compose), [])
-  const context = useMemo(() => ({ editor, leaving, fit: height.fit }), [height])
+  const context = useMemo(() => ({ editor, leaving, land: height.land }), [height])
 
   useLayoutEffect(() => {
     const box = compose.current

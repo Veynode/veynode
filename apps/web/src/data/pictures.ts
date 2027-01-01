@@ -39,7 +39,13 @@ export function keepSent(queries: QueryClient, sessionId: string, prompt: Prompt
     if (queries.getQueryData(queryKey)) continue
     // It may be on its way already, for a prompt that was taken back.
     void queries.cancelQueries({ queryKey })
-    const blob = new Blob([Uint8Array.fromBase64(part.data)], { type: part.mimeType })
-    queries.setQueryData(queryKey, URL.createObjectURL(blob))
+    // The first message goes on in its own chat: by the same address its picture is there at once, by another it would be
+    // loaded again, and its place empty until then.
+    const [same] = queries.getQueriesData<string>({
+      predicate: ({ queryKey: [kind, , name, which], state }) =>
+        kind === PICTURE && name === named.name && which === "copy" && state.data !== undefined,
+    })
+    const blob = () => new Blob([Uint8Array.fromBase64(part.data)], { type: part.mimeType })
+    queries.setQueryData(queryKey, same?.[1] ?? URL.createObjectURL(blob()))
   }
 }

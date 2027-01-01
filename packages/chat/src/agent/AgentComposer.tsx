@@ -411,6 +411,10 @@ export function AgentComposer({
     event.preventDefault()
   }
 
+  const hasCards = attached.length + reading.length + shells.length > 0
+  // Nothing at all where there is nothing: with something above its words the composer has another shape.
+  const isTopped = hasCards || state.notes.length > 0
+
   return (
     <div ref={box} className="mx-auto w-full max-w-3xl">
       <div className="relative" data-shell={shell === undefined ? undefined : ""}>
@@ -468,20 +472,22 @@ export function AgentComposer({
             />
           )}
           top={
-            <>
-              <SharedNotes notes={state.notes} onForget={onForget} />
-              {attached.length + reading.length + shells.length > 0 && (
-                <AttachmentCards
-                  shells={shells}
-                  attached={attached}
-                  reading={reading}
-                  change={change}
-                  onPicture={onPicture}
-                  onOpen={onOpen}
-                  drawPoster={drawPoster}
-                />
-              )}
-            </>
+            isTopped && (
+              <>
+                <SharedNotes notes={state.notes} onForget={onForget} />
+                {hasCards && (
+                  <AttachmentCards
+                    shells={shells}
+                    attached={attached}
+                    reading={reading}
+                    change={change}
+                    onPicture={onPicture}
+                    onOpen={onOpen}
+                    drawPoster={drawPoster}
+                  />
+                )}
+              </>
+            )
           }
         />
       </div>

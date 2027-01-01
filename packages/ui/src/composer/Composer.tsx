@@ -135,7 +135,11 @@ export function Composer({
   const stops = empty && onStop !== undefined
 
   // Only another shape is a move. iOS draws the caret where the words will be, so words that glide leave it.
-  const morph = { layoutDependency: `${stacked} ${Boolean(top)}`, transition: transitions.morph }
+  // With nothing left in it, its edge goes down at the pace of what was sent, which comes out from behind it.
+  const morph = {
+    layoutDependency: `${stacked} ${Boolean(top)}`,
+    transition: text === "" && !top ? transitions.settle : transitions.morph,
+  }
 
   const send = () => {
     if (empty) return

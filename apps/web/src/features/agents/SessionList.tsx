@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query"
 import type { Pull, Session } from "@veynode/protocol"
-import { Link, useMode, useStackState } from "@veynode/navigation/react"
+import { Link, useMode, usePageShown, useStackState } from "@veynode/navigation/react"
 import {
   Collapsible,
   CollapsibleContent,
@@ -296,10 +296,14 @@ export function SessionList() {
   const close = (key: string, closes: boolean) =>
     setClosed([...closed.filter((one) => one !== key), ...(closes ? [key] : [])])
   // Rows glide when their order changes, not when the page around them does. A lift measures them all again.
-  const layout = useMemo(
+  const laidOut = useMemo(
     () => JSON.stringify([drag?.list, rows.map(({ folder, ids }) => [folder.key, ids])]),
     [drag?.list, rows],
   )
+  // Under another page of a phone nobody sees it, and each row would be measured and moved while a first message is sent there.
+  const isShown = usePageShown()
+  const [layout, setLayout] = useState(laidOut)
+  if (isShown && layout !== laidOut) setLayout(laidOut)
   const idsIn = (name: string) =>
     name === FOLDERS ? keys : (rows.find(({ folder }) => folder.key === name)?.ids ?? [])
   const underOf = (name: string) => folders.find(({ key }) => key === name)?.under

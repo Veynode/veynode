@@ -282,7 +282,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       // way, and it is a part of the glide too: the room would hear of it only after this.
       requestAnimationFrame(() => {
         const before = view.scrollTop
-        room?.fit()
+        room?.land()
         const px = view.scrollTop - before
         // Not from far away: there it was just at the end.
         // Else it begins with this frame, as what rises out of the composer does.

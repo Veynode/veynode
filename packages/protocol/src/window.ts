@@ -7,6 +7,8 @@ import type { BenchTab } from "./session";
  * `<webview>`s; to all else in a window it is in a browser like any other. `page`: the id such a webview has.
  */
 export type WindowBridge = {
+  /** Another window was open when this one was made: it comes without the logo that the app starts with. */
+  isAnother: boolean;
   /** What is behind the window shows through it, blurred, wherever the page has no ground of its own. */
   isGlass: boolean;
   /** Pressed on both sides of the keyboard it sends the window of any app to a chat. Undefined: no key does here. */

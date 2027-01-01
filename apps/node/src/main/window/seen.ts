@@ -218,7 +218,11 @@ async function addWindow(url: string, { isMaximized, ...place }: Partial<WindowP
           backgroundColor: "#00000000",
         }
       : !IS_MAC && { backgroundColor: nativeTheme.shouldUseDarkColors ? PAPER.dark : PAPER.light }),
-    webPreferences: { preload: join(HERE, "preload.js"), webviewTag: true },
+    webPreferences: {
+      ...{ preload: join(HERE, "preload.js"), webviewTag: true },
+      // For preload.ts.
+      additionalArguments: isOpen() ? ["--another"] : [],
+    },
   });
   putFirst(opened);
   opened.on("focus", () => putFirst(opened));

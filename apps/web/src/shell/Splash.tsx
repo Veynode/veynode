@@ -1,6 +1,7 @@
 import { useSetAtom } from "jotai"
 import { useEffect, useRef, useState } from "react"
 
+import { BASE, KEPT_AS } from "../data/hosted"
 import { useNode } from "../data/node"
 import { hasAll } from "./later"
 import { Logo } from "./Logo"
@@ -23,10 +24,19 @@ export const SPLASH_LOGO = 116
 
 /**
  * Runs in the head, before anything is drawn: whether the browser has the script, and the logo is not needed. An app on
- * an iPhone's home screen starts with a picture of the logo (launch-image.tsx), which goes on here.
+ * an iPhone's home screen starts with a picture of the logo (launch-image.tsx), which goes on here. One more window of
+ * `vn desktop` never has it, however long it takes: the app has started already, in the other one.
+ *
+ * Installed, it starts at `BASE`. At any other address it was brought to a page, by a notification above all, and that is
+ * there at once, without the circle (`isPlain`). iOS loads the app anew for each of those, also while it is open: then
+ * there was no picture, and the logo is not needed either (`started`, which is gone once the app is).
  */
 export const readScript = `try{const root=document.documentElement
-if(!navigator.standalone&&JSON.parse(localStorage.getItem("${savedKey("script")}"))===document.querySelector('${SCRIPT}').href){
+if((navigator.standalone||matchMedia("(display-mode: standalone)").matches)&&location.pathname!=="${BASE}")root.dataset.isPlain=""
+const started=sessionStorage.getItem("${KEPT_AS}started")
+sessionStorage.setItem("${KEPT_AS}started","yes")
+if(window.veynode?.isAnother)root.dataset.hasScript=""
+else if((!navigator.standalone||started)&&JSON.parse(localStorage.getItem("${savedKey("script")}"))===document.querySelector('${SCRIPT}').href){
 root.dataset.hasScript=""
 setTimeout(()=>delete root.dataset.hasScript,${GRACE_MS})}}catch{}`
 
@@ -39,7 +49,8 @@ const WAIT_MS = { answer: 1500, code: 3000, bare: 200 }
 
 /**
  * The logo, which the build writes into every document: it is there until the app has started and the page has what it
- * shows, and then makes way for it (app.css). When the browser has the script already, the page is there without it.
+ * shows, and then makes way for it (app.css). When the browser has the script already, or another window is open, the
+ * page is there without it.
  * `started`: the page is drawn below it. `onGone`: nothing of it is seen any more.
  */
 export function Splash({ started, onGone }: { started: boolean; onGone: () => void }) {
@@ -66,7 +77,7 @@ export function Splash({ started, onGone }: { started: boolean; onGone: () => vo
     let after = 0
     let frame = requestAnimationFrame(function look() {
       if (!isLate && !hasAll()) frame = requestAnimationFrame(look)
-      else if (!hasLogo) onGone()
+      else if (!hasLogo || "isPlain" in document.documentElement.dataset) onGone()
       // Once that is drawn too: it takes long the first time, and would hold up what moves.
       else after = window.setTimeout(() => setLeaves(true))
     })

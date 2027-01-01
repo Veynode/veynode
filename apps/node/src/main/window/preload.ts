@@ -9,6 +9,8 @@ ipcRenderer.on("glass", (_event, isThere: boolean) =>
 );
 
 const bridge: WindowBridge = {
+  // `addWindow` of seen.ts.
+  isAnother: process.argv.includes("--another"),
   isGlass: process.platform === "darwin" || isWindowsGlass,
   // Under Wayland nobody hears them, nor gets a picture of a single window.
   shotKeys: process.platform === "darwin" ? "⌘" : process.env.WAYLAND_DISPLAY ? undefined : "Ctrl",

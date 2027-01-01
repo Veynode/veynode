@@ -533,6 +533,8 @@ export class AgentSession extends BaseSession implements Correspondent {
     // A lost agent may already have acted, even without a tool update. Only the person can retry.
     if (wasBusy && events.hasFailed && !this.#parent && !record.session.run && !this.isForAgent) this.setUnseen(true);
     this.#keepCut(undefined);
+    // Else the next node finds the same once more, and says it again.
+    if (wasBeside) this.save();
   }
 
   /** Leaves its agent to the next node, if it is at work. */

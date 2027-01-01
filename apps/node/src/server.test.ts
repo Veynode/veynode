@@ -2081,6 +2081,19 @@ test("an agent whose tools changed still says what came of its task in the backg
   await eventually(() => !pids().some(runs));
 });
 
+test("that a restart ended what a chat did in the background is said once, not after each restart that follows", async () => {
+  const { begin, until } = await browser();
+  const sessionId = await begin("background");
+  await until((m) => ("event" in m && m.event === "session" && m.session.background ? true : undefined));
+  await until((m) => ("event" in m && m.event === "session" && m.session.status === "idle" ? true : undefined));
+  for (let times = 0; times < 2; times++) {
+    await node.stop();
+    node = start();
+  }
+  const { events } = await (await browser()).ask("session/open", { sessionId, after: 0 });
+  expect(kinds(events).filter((kind) => kind === "error")).toHaveLength(1);
+});
+
 test("what a chat did in the background is over after a restart, and the chat is done", async () => {
   const { begin, until } = await browser();
   const sessionId = await begin("background");

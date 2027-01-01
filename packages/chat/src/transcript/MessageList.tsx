@@ -57,12 +57,18 @@ export type Arrival = { id: string; how: "sent" | "received" }
 /** Where the reader is, further up, and what there was when they left the end. */
 type ReadingPosition = VirtualListPosition & { seen: Seen | undefined }
 
+/** The last message that was sent, which has the view to itself, and how high that was then. */
+export type Topmost = { id: string; tall: number }
+
 /** Where the reader is in a chat. It opens there again when it is given back. */
 export type ReadingPlace = {
   /** Where it opens. Undefined: at its end. */
   defaultPosition?: ReadingPosition | undefined
   /** The reader has come to rest somewhere else, or leaves. Undefined: at the end. */
   onPositionChange?: ((position: ReadingPosition | undefined) => void) | undefined
+  /** The message that had the view to itself when the chat was left: it has the same room again. */
+  defaultTopmost?: Topmost | undefined
+  onTopmostChange?: ((topmost: Topmost) => void) | undefined
   /** The reader leaves the end or is back there. This is said at once, also while they scroll. */
   onAtEndChange?: ((atEnd: boolean) => void) | undefined
   /** The end is less than a view away, or is not any more. Keep it the same function. */
@@ -148,6 +154,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
   goTo,
   defaultPosition,
   onPositionChange,
+  defaultTopmost,
+  onTopmostChange,
   onAtEndChange,
   onNearEndChange,
 }: MessageListProps<T, S>) {
@@ -272,8 +280,8 @@ export function MessageList<T extends ListRow, S extends Samples>({
   const [shown] = useState(() => new Set<string>())
   const endHold = useRef<() => void>(undefined)
   useEffect(() => () => endHold.current?.(), [])
-  /** The last message that was sent. It has the view to itself, and its answer the rest of that. */
-  const topmost = useRef<{ id: string; tall: number }>(undefined)
+  /** Its answer has the rest of the view. */
+  const topmost = useRef(defaultTopmost)
   const makeRoom = useEffectEvent(() => {
     const view = area.current
     const row = topmost.current && view?.querySelector(`[data-row="${CSS.escape(topmost.current.id)}"]`)
@@ -286,6 +294,21 @@ export function MessageList<T extends ListRow, S extends Samples>({
       end.current,
     )
   })
+  useLayoutEffect(() => {
+    const view = area.current
+    if (!view || !topmost.current) return
+    // The list has drawn its rows by then, and nothing is painted yet.
+    const opens = new ResizeObserver(() => {
+      // A page that is built ahead has no size until it is seen.
+      if (!view.clientHeight) return
+      opens.disconnect()
+      const wasAtEnd = view.scrollHeight - view.clientHeight - view.scrollTop <= 1
+      if (makeRoom() !== undefined && wasAtEnd) list.current?.scrollToEnd()
+    })
+    opens.observe(view)
+    return () => opens.disconnect()
+  }, [])
+  const tellTopmost = useEffectEvent((now: Topmost) => onTopmostChange?.(now))
   useEffect(() => {
     if (!area.current) return
     // The keyboard goes, or the window gets another size. It is after that of HeldRoom, which gives the room back.
@@ -307,7 +330,10 @@ export function MessageList<T extends ListRow, S extends Samples>({
       going.stop()
       // One that waits is no row yet, and stays where it is when it becomes one: the agent is at something else.
       const alone = fresh.find(({ id, how }) => how === "sent" && last.current.rows.some((row) => row.id === id))?.id
-      if (alone) topmost.current = { id: alone, tall: withoutKeys(view) }
+      if (alone) {
+        topmost.current = { id: alone, tall: withoutKeys(view) }
+        tellTopmost(topmost.current)
+      }
       isAlone = alone !== undefined
       const top = alone === undefined ? undefined : makeRoom()
       list.current?.scrollToEnd({

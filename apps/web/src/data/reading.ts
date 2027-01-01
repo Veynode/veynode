@@ -6,6 +6,8 @@ type Position = NonNullable<ReadingPlace["defaultPosition"]>
 type Place = Position & { seq?: number }
 const places = new Map<string, Place>()
 const away = new Set<string>()
+/** The message in each session that was sent last, with the room for its answer. */
+const topmost = new Map<string, NonNullable<ReadingPlace["defaultTopmost"]>>()
 
 /** Whether the reader is not at the end of a session, or was not when they left it: what they read there stays. */
 export const isFurtherUp = (sessionId: string): boolean => away.has(sessionId) || places.has(sessionId)
@@ -15,7 +17,7 @@ export const placeOf = (sessionId: string): Place | undefined => places.get(sess
 
 /**
  * Where the reader was in a session that is not at its end, for its transcript: a page goes when the person opens
- * another one. It stays until the browser's page is closed or loaded again. `onEnd`: they are back at the end.
+ * another one. So does the room under what they sent last. It stays until the browser's page is closed or loaded again. `onEnd`: they are back at the end.
  */
 export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlace {
   const moved = () => isFurtherUp(sessionId) || onEnd?.()
@@ -26,6 +28,8 @@ export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlac
       else places.delete(sessionId)
       moved()
     },
+    defaultTopmost: topmost.get(sessionId),
+    onTopmostChange: (now) => topmost.set(sessionId, now),
     onAtEndChange: (atEnd) => {
       if (atEnd) away.delete(sessionId)
       else away.add(sessionId)

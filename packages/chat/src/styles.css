@@ -233,9 +233,9 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   }
 }
 
-/* The composer under such a title is of the same glass, and so is the button over it while it says nothing. */
+/* The composer under such a title is of the same glass, and so is the button over it while it has no words. */
 [data-settings="title"] [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
-[data-settings="title"] [data-slot="scroll-to-end"]:not([data-news]) {
+[data-settings="title"] [data-slot="scroll-to-end"]:not([data-asks]) {
   background: var(--glass);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-glass);
@@ -244,7 +244,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
    nothing is worked out anew while the talk scrolls. */
 @variant max-md {
   [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
-  [data-slot="scroll-to-end"]:not([data-news]) {
+  [data-slot="scroll-to-end"]:not([data-asks]) {
     isolation: isolate; /* the light below lies on its ground, and not under it */
     /* On white paper that edge alone hardly shows on a white ground: with the soft shadow of `--shadow-rest`. */
     box-shadow:
@@ -303,7 +303,7 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
       [data-over-talk="capsules"] button,
       [data-slot="chat-compose"] [data-slot="composer"]:not([data-dropping]),
       [data-slot="chat-start"][data-settings="inside"] [data-slot="composer"]:not([data-dropping]),
-      [data-slot="scroll-to-end"]:not([data-news]),
+      [data-slot="scroll-to-end"]:not([data-asks]),
       [data-glass-rim]
     )::before {
     content: "";
@@ -2571,9 +2571,9 @@ button[data-slot="workflow-agent"] {
     }
   }
 }
-/* It floats 12px above the composer. It is a circle as large as the composer's own, and a capsule when it says
-   something: the arrow stays in its round end. Its margins keep it in the middle: `translate` is for how it comes and
-   goes. */
+/* It floats 12px above the composer. It is a circle as large as the composer's own, with what is new in a badge at its
+   edge, and a capsule only when it says something: its icon stays in the round end. Its margins keep it in the middle:
+   `translate` is for how it comes and goes. */
 [data-slot="scroll-to-end"] {
   position: absolute;
   inset-inline: 0;
@@ -2586,31 +2586,48 @@ button[data-slot="workflow-agent"] {
     height: 40px;
     padding-inline: 9px;
   }
-  & > svg {
-    border-radius: var(--corner-round);
-    transition:
-      background-color var(--dur-glide) var(--ease-out),
-      color var(--dur-glide) var(--ease-out),
-      padding var(--dur-glide) var(--ease-out);
-  }
-  /* Something came while the reader was further up, or waits for their answer: its arrow says so. Not all of it, which
-     would look like a bubble of the person's own. */
-  &[data-news] > svg {
-    padding: 3px;
-    background: var(--primary);
-    color: var(--primary-foreground);
-  }
-  &[data-news="asks"] > svg {
-    background: var(--waiting);
-    color: var(--ground);
-  }
-  /* The reader is at the end. */
+  /* The reader is at the end: it goes where they went. */
   &[inert] {
-    translate: 0 12px;
-    scale: 0.95;
+    translate: 0 14px;
+    scale: 0.8;
     opacity: 0;
     transition-duration: var(--dur-pop-out);
     transition-timing-function: var(--ease-in);
+  }
+}
+/* The arrow and the question are in one cell, and one fades into the other. */
+[data-slot="scroll-to-end-icon"] {
+  display: grid;
+  flex: none;
+  & > span {
+    grid-area: 1 / 1;
+  }
+  [data-asks] > & {
+    color: var(--waiting);
+  }
+}
+/* Small, as the button itself in the accent would look like a bubble of the person's own. It grows to the right, so
+   that a longer number does not cover the arrow. */
+[data-slot="scroll-to-end-badge"] {
+  position: absolute;
+  top: -5px;
+  left: calc(100% - 14px);
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  overflow: hidden;
+  border-radius: var(--corner-round);
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--background); /* cut out of the button */
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  & > span {
+    display: block;
   }
 }
 /* Without a line on the composer it comes down into the line's place, 12px above the composer itself. Only once the line
@@ -2634,7 +2651,6 @@ html:not([data-keyboard-tight])
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-variant-numeric: tabular-nums;
   & > span {
     display: block;
     width: max-content;

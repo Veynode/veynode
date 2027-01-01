@@ -170,7 +170,9 @@ export function Keyboard() {
         </p>
       </div>
 
-      <h2>Why it happens</h2>
+      <h2>
+        Why <code>100dvh</code> and <code>position: fixed</code> fail when the iPhone keyboard opens
+      </h2>
       <p>
         A phone has two viewports. The layout viewport is what CSS measures; the visual one is the part you see. Safari
         on an iPhone makes only the visual one smaller for the keyboard. Then it pushes the window up until the field
@@ -181,7 +183,9 @@ export function Keyboard() {
         makes the page shorter instead: <code>interactive-widget=resizes-content</code>.
       </p>
 
-      <h2>The short way, without a library</h2>
+      <h2>
+        The fix with <code>visualViewport</code>, without a library
+      </h2>
       <p>Give the page the height that is left, and undo the push:</p>
       <Code lang="javascript">{SHORT}</Code>
       <p>
@@ -190,9 +194,12 @@ export function Keyboard() {
         keyboard goes, the field hangs in the air until it is gone.
       </p>
 
-      <h2>Do you still need this after iOS 27.3?</h2>
+      <h2>
+        Does <code>interactive-widget=resizes-content</code> work in iOS 27.3 Safari?
+      </h2>
       <p>
-        <a href={SAFARI}>Safari 27.3</a>, out since 14 December 2026, knows the word that Chrome has:
+        <a href={SAFARI}>Safari 27.3</a>, out since 14 December 2026, knows the word that Chrome has. It is enough for a
+        page that scrolls as a whole, and not for a chat with a title bar:
       </p>
       <Code lang="html">{WORD}</Code>
       <p>We tried it on three pages, in the same simulator as the films:</p>

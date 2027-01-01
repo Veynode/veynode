@@ -150,18 +150,14 @@
   padding-right: max(0px, var(--stack-inset-right, 0px) - 16px);
   padding-left: max(0px, var(--stack-inset-left, 0px) - 16px);
 }
-/* Also on the Overview, which lets its two rows out by its own 16px: they scroll under the strip, and end clear of it.
-   Not where they stand in columns. */
+/* Also over the composer of New, where the row of computers and Apps is let out by the 16px of the page: it scrolls under
+   the strip, and ends clear of it. Not where there is room for columns. */
 @container (width < 56rem) {
-  [data-page-scroll] [data-slot="overview"] :is([data-slot="computers"], [data-slot="overview-apps"]) {
-    --row-inset: 16px;
+  [data-page-scroll] [data-slot="overview-top"] {
     margin-right: calc(-1 * max(16px, var(--stack-inset-right, 0px)));
     margin-left: calc(-1 * max(16px, var(--stack-inset-left, 0px)));
-    padding-right: max(var(--row-inset), var(--stack-inset-right, 0px) - 16px + var(--row-inset));
-    padding-left: max(var(--row-inset), var(--stack-inset-left, 0px) - 16px + var(--row-inset));
-  }
-  [data-page-scroll] [data-slot="overview"] [data-slot="overview-apps"] {
-    --row-inset: 8px; /* its parts have 8px more around them */
+    padding-right: max(16px, var(--stack-inset-right, 0px));
+    padding-left: max(16px, var(--stack-inset-left, 0px));
   }
 }
 [data-title-line] {

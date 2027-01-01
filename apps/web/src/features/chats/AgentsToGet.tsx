@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { AgentInfo } from "@veynode/protocol"
-import { Action, Actions, Spinner } from "@veynode/ui"
+import { Action, Actions, Button, Notice, Spinner } from "@veynode/ui"
 import { ChevronRightIcon, StoreIcon } from "lucide-react"
 
 import type { Place } from "../../data/nodes"
@@ -35,6 +35,21 @@ export function AgentsToGet({ place }: { place: Place }) {
         />
       </Actions>
     </section>
+  )
+}
+
+/** The same in one line, under a page that has other things to show. */
+export function NoAgentYet() {
+  const navigator = useAppNavigator()
+  return (
+    <div data-slot="first-step">
+      <Notice>
+        <div data-part="words">
+          <b>To chat, install an agent</b>
+        </div>
+        <Button onClick={() => navigator.openOverlay("store")}>Choose an agent</Button>
+      </Notice>
+    </div>
   )
 }
 

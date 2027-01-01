@@ -1,6 +1,6 @@
 import type { Session } from "@veynode/protocol"
 
-import { doingOf } from "../agents/folders"
+import { doingOf } from "../../agents/folders"
 
 /** It asks them something, or it failed and they have not opened it since. */
 export const needsPerson = (session: Session): boolean => {

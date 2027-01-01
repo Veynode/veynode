@@ -86,7 +86,8 @@ export function StartingChat({
   return (
     <div
       data-slot="starting-chat"
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
+      // On a wide screen what was on the page before still leaves behind it, on the same ground.
+      className={`${phone ? "bg-background " : ""}flex h-full min-h-0 min-w-0 flex-1 flex-col [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]`}
       data-settings={floats ? "title" : undefined}
     >
       <div className="absolute inset-x-0 top-0 z-10">

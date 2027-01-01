@@ -3,8 +3,8 @@ import { typesOnScreen } from "@veynode/keyboard"
 import { duration } from "@veynode/ui"
 import { flushSync } from "react-dom"
 
-/** Until a message is in its place, and it is said that the agent thinks (`data-later` in @veynode/chat's styles.css). */
-const WAY_MS = (duration.travel + duration.glide) * 1000
+/** Until a message is in its place (`lift`), and it is said that the agent thinks (`data-later`, both of @veynode/chat). */
+const WAY_MS = (duration.flight + duration.tint) * 1000
 
 /**
  * From the page where a chat is started to the chat, where the first message is sent as any other: it moves as those do.

@@ -3,19 +3,20 @@ import { Notice, SidebarFooter, toast } from "@veynode/ui"
 import { useEffect } from "react"
 
 import type { Place } from "../../data/nodes"
+import { HOME } from "../../navigation"
 import { useComputerToast } from "../../shell/ComputerIcon"
 import { ConnectionLine } from "../../shell/ConnectionLine"
 import { newsOf } from "../../shell/reach"
 
 /**
  * No computer is connected. While that is tried again a toast says it on the first page, which is the list on a phone
- * and Overview on a wide screen, and else a line under the list. A toast would lie over the first rows for good, so that
+ * and New on a wide screen, and else a line under the list. A toast would lie over the first rows for good, so that
  * nothing comes of it is always said by the line. `canTry`: no page beside the list has the button for that.
  */
 export function LostNotice({ place, canTry }: { place: Place; canTry: boolean }) {
   const { stack } = useStackState()
   const news = newsOf(place, true)
-  const isFirstPage = canTry ? stack.length === 1 : stack.at(-1)?.name === "/overview"
+  const isFirstPage = canTry ? stack.length === 1 : stack.at(-1)?.name === HOME
   const toasted = isFirstPage && place.reach === "reconnecting" ? news : undefined
   const { sticker, color } = useComputerToast(place)
   useEffect(

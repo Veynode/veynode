@@ -2,29 +2,33 @@ import { useQuery } from "@tanstack/react-query"
 import type { AgentInfo } from "@veynode/protocol"
 import { Action, Actions, Button, Skeleton, Spinner, whenOf } from "@veynode/ui"
 import { CheckIcon, ChevronRightIcon, FolderSearchIcon, HistoryIcon, StoreIcon } from "lucide-react"
+import { useSetAtom } from "jotai"
 import type { ReactNode } from "react"
 
-import { type Place, placeKey } from "../../data/nodes"
-import { useAppNavigator } from "../../navigation"
-import { AgentIcon } from "../../shell/AgentIcon"
-import { agentsQuery, lackOf, useAgentSignIn, useAgentUpdate } from "../../shell/agent-sign-in"
-import { FolderIcon } from "../../shell/FolderIcon"
-import { startWith } from "../../shell/new-chat"
-import { foldersIn } from "../agents/earlier"
-import { folderName } from "../agents/folder-name"
-import { useImport } from "../agents/PastChats"
-import { type EarlierChat, useEarlier } from "../agents/use-earlier"
-import { useInstall } from "../agents/use-install"
+import { type Place, placeKey } from "../../../data/nodes"
+import { useAppNavigator } from "../../../navigation"
+import { AgentIcon } from "../../../shell/AgentIcon"
+import { agentsQuery, lackOf, useAgentSignIn, useAgentUpdate } from "../../../shell/agent-sign-in"
+import { FolderIcon } from "../../../shell/FolderIcon"
+import { choosesFolderAtom, startWith, writesAtOnceAtom } from "../../../shell/new-chat"
+import { foldersIn } from "../../agents/earlier"
+import { folderName } from "../../agents/folder-name"
+import { useImport } from "../../agents/PastChats"
+import { type EarlierChat, useEarlier } from "../../agents/use-earlier"
+import { useInstall } from "../../agents/use-install"
 
 /** So many of each, and one row more that leads to the others. */
 const SHOWN = 4
 
 /**
- * Over the computers, and in place of the three columns, until there is a chat: which agents are ready, the folders the person works in, and
- * what they last asked an agent in a terminal. Each row begins a chat.
+ * Over the computers, and in place of the three columns, until there is a chat: which agents are ready, the folders the
+ * person works in, and what they last asked an agent in a terminal. Each row begins a chat.
  */
 export function FirstStart({ place }: { place: Place }) {
   const navigator = useAppNavigator()
+  // The composer and the choice of a folder are under it, on this very page.
+  const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
+  const setChoosesFolder = useSetAtom(choosesFolderAtom)
   const { data: agents } = useQuery(agentsQuery(place))
   const { chats, isReading } = useEarlier(
     place,
@@ -44,7 +48,7 @@ export function FirstStart({ place }: { place: Place }) {
     <div data-slot="first-start">
       <header>
         <h2>Start your first chat</h2>
-        <Button onClick={() => navigator.to("/new")}>New chat</Button>
+        <Button onClick={() => setWritesAtOnce(true)}>New chat</Button>
       </header>
       <Column title="Agents on this computer" isWaiting={!shown}>
         {shown?.map((agent) => (
@@ -69,7 +73,7 @@ export function FirstStart({ place }: { place: Place }) {
           icon={<FolderSearchIcon />}
           name={folders.length > 0 ? "Another folder" : "Choose a folder"}
           end={more}
-          onClick={() => navigator.to("/new")}
+          onClick={() => setChoosesFolder(true)}
         />
       </Column>
       <Column title="Go on from a terminal" isWaiting={isReading}>

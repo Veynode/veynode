@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import type { McpServerInfo } from "@veynode/protocol"
 
-import type { Place } from "../../data/nodes"
+import type { Place } from "../../../data/nodes"
 import { type Offered, offeredBy, refreshed, rowOf } from "./offered"
 
 const server = (name: string, title: string, more: Partial<McpServerInfo> = {}): McpServerInfo => ({

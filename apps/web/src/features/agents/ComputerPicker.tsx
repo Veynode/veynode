@@ -5,7 +5,6 @@ import { ChevronDownIcon } from "lucide-react"
 import type { Place } from "../../data/nodes"
 import { rowsOf } from "../../data/row-of"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { Thing, THING } from "../../shell/Thing"
 import { computerName } from "./folder-name"
 import { doingOf } from "./folders"
 import { isArchived } from "./use-archive"
@@ -15,8 +14,6 @@ type ComputerPickerProps = {
   value: Place
   /** Undefined: the one this page comes from. */
   onChange: (id: string | undefined) => void
-  /** As a `Thing`; `lands`: one that was chosen just now. */
-  large?: boolean | "lands"
 }
 
 const HERE = "here"
@@ -38,7 +35,7 @@ function atWork(place: Place): string | undefined {
 }
 
 /** The computer a new chat works on. One that is not connected is there to see, not to choose. */
-export function ComputerPicker({ places, value, onChange, large = false }: ComputerPickerProps) {
+export function ComputerPicker({ places, value, onChange }: ComputerPickerProps) {
   const phone = useIsMobile()
   return (
     <Picker
@@ -56,17 +53,9 @@ export function ComputerPicker({ places, value, onChange, large = false }: Compu
       align="start"
       className="w-72"
     >
-      {large ? (
-        <Thing id={value.id ?? HERE} name={computerName(value)} lands={large === "lands"}>
-          <ComputerIcon place={value} size={THING} />
-        </Thing>
-      ) : (
-        <>
-          <ComputerIcon place={value} size={20} />
-          <span className="truncate">{computerName(value)}</span>
-          <ChevronDownIcon />
-        </>
-      )}
+      <ComputerIcon place={value} size={20} />
+      <span className="truncate">{computerName(value)}</span>
+      <ChevronDownIcon />
     </Picker>
   )
 }

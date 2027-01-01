@@ -23,8 +23,6 @@ export type ChosenFolder = {
   missing: { place: Place; path: string } | undefined
   /** It is not there and cannot be brought, as the Veynode of `old` does not know how: this is another folder. */
   outdated: { name: string; old: Place } | undefined
-  /** The same for the same project, whatever its path is on each computer. */
-  id: string
   choose: (cwd: string | undefined) => void
   /** The one to start in, once that is known. Rejected when it would be another one than what the person saw. */
   settled: () => Promise<string | undefined>
@@ -78,7 +76,6 @@ export function useFolder(place: Place, first: () => string | undefined): Chosen
     standIn: elsewhere === undefined ? undefined : { place: from ?? place, path: elsewhere },
     missing: isMissing ? { place: from, path: elsewhere } : undefined,
     outdated: old && { name: folderName(project.cwd ?? ""), old },
-    id: [...(there?.other ? [on, there.cwd] : [project.on, project.cwd]), shown && folderName(shown)].join("\n"),
     choose: (cwd) => setFolders((later) => choose(later, cwd)),
     settled: async () => {
       if (there?.isMissing) throw new Error(`${folderName(shown ?? "")} is not on ${computerInWords(place)} yet`)

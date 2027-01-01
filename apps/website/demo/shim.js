@@ -19,7 +19,7 @@
     if ((q.get("to") || "").includes("across")) localStorage.setItem("veynode-demo-bench-share", "0.62");
     else localStorage.removeItem("veynode-demo-bench-share");
   } catch {}
-  history.replaceState(null, "", __BASE__ + (q.get("to") || "overview").replace(/^\//, ""));
+  history.replaceState(null, "", __BASE__ + (q.get("to") || "new").replace(/^\//, ""));
   window.WebSocket = class {
     static OPEN = 1;
     readyState = 1;

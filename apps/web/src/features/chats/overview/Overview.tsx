@@ -4,15 +4,16 @@ import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { CheckIcon, PlusIcon } from "lucide-react"
 import { memo, type ReactNode, useEffect, useState } from "react"
 
-import { useNode, useNodes } from "../../data/node"
-import { isHeld, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
-import { rowsOf } from "../../data/row-of"
-import { useAppNavigator } from "../../navigation"
-import { useOnlyControlled } from "../../shell/account"
-import { later } from "../../shell/later"
-import { NotConnected } from "../../shell/NotConnected"
-import { Page } from "../../shell/Page"
-import { Computers } from "../bench/Computers"
+import { useNode, useNodes } from "../../../data/node"
+import { isHeld, isPlaceHeld, type Place, placeKey } from "../../../data/nodes"
+import { rowsOf } from "../../../data/row-of"
+import { NEW_CHAT, useStarting } from "../../../data/unsent"
+import { useAppNavigator } from "../../../navigation"
+import { useOnlyControlled } from "../../../shell/account"
+import { later } from "../../../shell/later"
+import { NotConnected } from "../../../shell/NotConnected"
+import { Page } from "../../../shell/Page"
+import { Computers } from "../../bench/Computers"
 import { Apps } from "./Apps"
 import { CARD, ChatCard } from "./ChatCard"
 import { type Offered, offeredBy, refreshed, rowOf } from "./offered"
@@ -27,7 +28,7 @@ const FirstStart = later(async () => (await import("./FirstStart")).FirstStart, 
 const MINUTE = 60_000
 /** A computer that has not answered by then may never do. */
 const ANSWER_MS = 1500
-/** So many computers stand side by side. While there are fewer, the next one has its place there. */
+/** While there are fewer computers, the next one has its place beside them. */
 const IN_A_ROW = 3
 
 /** All chats are as high as this one. */
@@ -40,16 +41,18 @@ const samples = {
 }
 
 /**
- * The overview: the computers and their Apps, what needs the person, what works, and what was done last. A phone has the
- * computers and what the chats say in its list, and not this page.
+ * What there is on all computers, over the composer of New: the computers and their Apps, what needs the person, what
+ * works, and what was done last. A phone has the computers and what the chats say in its list, and not this.
  */
-export function OverviewPage() {
+export function Overview() {
   const isThere = isHeld(useNode())
   const { places } = useNodes()
   // What a chat does now, nobody knows without its node.
-  const sessions = places
-    .flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
-    .filter(({ archivedAt }) => archivedAt === undefined)
+  const sessions = useAsSent(
+    places
+      .flatMap((place) => (isPlaceHeld(place) ? rowsOf(place.view) : []))
+      .filter(({ archivedAt }) => archivedAt === undefined),
+  )
   const isSettled = useSettled(places.some(({ view }) => view.status === "connecting"))
   const [waiting, working, finished] = useColumns(sessions, isSettled)
   const apps = useApps(places, isSettled)
@@ -71,33 +74,33 @@ export function OverviewPage() {
     </section>
   )
   return (
-    <div data-slot="overview-page" className="relative flex h-full min-w-0 flex-1">
-      <Page>
+    <div data-slot="overview-page" className="relative flex min-w-0 flex-1">
+      <Page untitled>
         {!isThere ? (
           <NotConnected main />
         ) : (
           <div data-slot="overview">
             <div data-overview-body="">
               {newcomer && <FirstStart place={newcomer} />}
-              <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
-              {apps.length > 0 && <Apps apps={apps} />}
+              <div data-slot="overview-top">
+                <Computers places={places}>{places.length < IN_A_ROW && <NextComputer />}</Computers>
+                {apps.length > 0 && <Apps apps={apps} />}
+              </div>
               {!newcomer && (
-                <>
-                  <div data-slot="overview-chats">
-                    {column(
-                      // Where there are columns the first one says how many; in one list it is a part like the others.
-                      <>
-                        <span data-part="count">{needs}</span>
-                        <span data-part="part">Needs you</span>
-                      </>,
-                      count === 0 ? <CheckIcon aria-hidden /> : "In the other columns",
-                      waiting,
-                      true,
-                    )}
-                    {column("Working", "Nothing is running", working)}
-                    {column("Finished", "Nothing is finished yet", finished)}
-                  </div>
-                </>
+                <div data-slot="overview-chats">
+                  {column(
+                    // Where there are columns the first one says how many; in one list it is a part like the others.
+                    <>
+                      <span data-part="count">{needs}</span>
+                      <span data-part="part">Needs you</span>
+                    </>,
+                    count === 0 ? <CheckIcon aria-hidden /> : "In the other columns",
+                    waiting,
+                    true,
+                  )}
+                  {column("Working", "Nothing is running", working)}
+                  {column("Finished", "Nothing is finished yet", finished)}
+                </div>
               )}
             </div>
           </div>
@@ -106,6 +109,15 @@ export function OverviewPage() {
       {isThere && mac && <AllowMac place={mac} />}
     </div>
   )
+}
+
+/** Without the chat that is being started, which would push the others down while all of it leaves. */
+function useAsSent(sessions: Session[]): Session[] {
+  const starting = useStarting(NEW_CHAT)
+  const [before, setBefore] = useState<Set<string>>()
+  if (starting && !before) setBefore(new Set(sessions.map(({ id }) => id)))
+  if (!starting && before) setBefore(undefined)
+  return before ? sessions.filter(({ id }) => before.has(id)) : sessions
 }
 
 /** An update to one column need not measure the lists beside it. */

@@ -3,6 +3,7 @@ import { onAndroid } from "@veynode/keyboard/window"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 
+import { NEW_CHAT, unsent } from "../data/unsent"
 import {
   COMPUTER_SETTINGS,
   computerOfParam,
@@ -136,15 +137,15 @@ function useGoesOn(writing: Writing | undefined, onDone: () => void) {
 }
 
 /**
- * Four things are elsewhere on a wide screen than on a phone: beside the list there is always a page, Overview is a
- * page and not part of the list, Settings is a dialog over the page, not pages of its own, and the pages of
+ * Three things are elsewhere on a wide screen than on a phone: beside the list there is always a page, which shows what
+ * a phone has in the list, Settings is a dialog over the page, not pages of its own, and the pages of
  * `pagesInSettings` are not in it. An address made for the other one, by a link or by a window that was made wider or
  * narrower, is changed for its own here.
  */
 export function useFit() {
   const navigator = useAppNavigator()
   const wide = useMode() === "split"
-  const { stack, overlays, notFound } = useStackState()
+  const { stack, overlays, notFound, search } = useStackState()
   const page = notFound ? undefined : stack.at(-1)
   // None of these under a dialog: what is typed in that would be lost.
   const nothingOpen = wide && page?.route.slot === "list" && overlays.length === 0
@@ -155,7 +156,6 @@ export function useFit() {
     Object.values<string | undefined>(settingsPages).includes(page?.name)
   const asDialog = wide && settings && overlays.length === 0
   const asPage = !wide && overlays.length === 1 && overlays[0]?.id === "settings"
-  const overview = !wide && overlays.length === 0 && stack.some(({ name }) => name === "/overview") ? page : undefined
   const part = asDialog
     ? computer !== undefined
       ? computerParam(computer)
@@ -172,16 +172,22 @@ export function useFit() {
   const [covers, setCovers] = useState<string>()
   /** They go on in it. */
   const [writing, setWriting] = useState<Writing>()
+  /** It was only there beside the list, which a narrow window has on a page of its own. */
+  const [wasBeside, setWasBeside] = useState<string>()
   if (wide !== wasWide) {
     setWasWide(wide)
     // Read while rendering: later the page is another one already.
     const now = writingAs(wide)
     setCovers(!wide && page?.route.slot === "bench" && now.inPage ? page.path : undefined)
+    const { text, attached, starting } = unsent.of(NEW_CHAT)
+    const isIdle = search === "" && !now.writing && text === "" && attached.length === 0 && !starting
+    setWasBeside(!wide && page?.name === HOME && isIdle ? page.key : undefined)
     // Changed twice in a moment, nothing has the keys yet.
     setWriting(now.writing ?? (writing && { ...writing }))
   }
   // A small iPad that is turned upright, or a window made narrower: the bench would cover what they write in.
   const leavesBench = covers !== undefined && covers === page?.path && overlays.length === 0 ? stack.at(-2) : undefined
+  const toList = wasBeside !== undefined && wasBeside === page?.key && overlays.length === 0
   useNotesHidden()
   useGoesOn(writing, () => setWriting(undefined))
   /** The bench that was left so, and beside what it is to be again. */
@@ -210,6 +216,6 @@ export function useFit() {
       else navigator.to(isSettingsPart(part) ? settingsPages[part] : "/settings", {}, { replace: true })
     }
     if (movedTo) navigator.navigate(movedTo, { replace: true, animate: false })
-    if (overview) navigator.to("/", {}, { replace: true })
-  }, [navigator, nothingOpen, asDialog, asPage, part, movedTo, overview, settings, page, wide, leavesBench])
+    if (toList) navigator.to("/", {}, { replace: true })
+  }, [navigator, nothingOpen, asDialog, asPage, part, movedTo, toList, settings, page, wide, leavesBench])
 }

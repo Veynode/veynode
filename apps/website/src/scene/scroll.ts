@@ -251,7 +251,7 @@ export function startScroll() {
     board.style.transform = `translate3d(0,${mix(105, 0, up)}vh,0) rotate(${mix(-7, 0, up)}deg)`;
     const overview = lives.overview!;
     // They mark the computers' pictures, so they are there only while those are.
-    const isThere = !overview.isUsed && /(overview|\/)$/.test(pathOf(overview) ?? "/overview");
+    const isThere = !overview.isUsed && /(new|\/)$/.test(pathOf(overview) ?? "/new");
     PCS.forEach((name, n) => {
       const g = ease(part(p, 0.2 + n * 0.05, 0.62 + n * 0.06));
       const [ax, ay, aw] = middle(starts[n]!.getBoundingClientRect());

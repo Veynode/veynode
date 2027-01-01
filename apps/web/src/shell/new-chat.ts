@@ -6,6 +6,9 @@ import type { useAppNavigator } from "../navigation"
 /** They came with the keyboard, and what they type next is for the composer there. */
 export const writesAtOnceAtom = atom(false)
 
+/** They want to say first in which folder: the choice of one opens where a chat is started. */
+export const choosesFolderAtom = atom(false)
+
 /** Leads to where a chat is started, with this agent of that computer chosen. */
 export const startWith = (navigator: ReturnType<typeof useAppNavigator>, place: Place, agent: string) =>
   navigator.to("/new", {}, { search: { agent, on: placeKey(place) } })

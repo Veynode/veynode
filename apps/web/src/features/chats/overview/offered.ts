@@ -1,5 +1,5 @@
-import { type Place, placeKey } from "../../data/nodes"
-import { offeredApps } from "../bench/offered-apps"
+import { type Place, placeKey } from "../../../data/nodes"
+import { offeredApps } from "../../bench/offered-apps"
 
 /** An App that the person can open without a chat. `detail`: what tells it from another one with the same title. */
 export type Offered = { place: Place; server: string; tool: string; title: string; detail?: string }

@@ -19,7 +19,7 @@ import { useSessionLink } from "./session-link"
 const TYPING_MS = 150
 
 /** The chats an agent has from elsewhere, such as its own program in a terminal: the last used first. */
-export function usePastChats(place: Place, agent: string, limit: number, query = "") {
+export function usePastChats(place: Place, agent: string, limit: number, query = "", isAsked = true) {
   const [settled, setSettled] = useState(query)
   useEffect(() => {
     const timer = setTimeout(() => setSettled(query), query ? TYPING_MS : 0)
@@ -31,7 +31,7 @@ export function usePastChats(place: Place, agent: string, limit: number, query =
     isPaused,
     isPlaceholderData,
     refetch,
-  } = useQuery(historyQuery(place, agent, settled, limit))
+  } = useQuery({ ...historyQuery(place, agent, settled, limit), enabled: isAsked })
   // It waits for the connection, and is asked with the next one.
   const waits = (isPaused && (!found || isPlaceholderData)) || error instanceof Disconnected
   // What waits for the connection needs no press.

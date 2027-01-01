@@ -1,8 +1,8 @@
-/* Over the page, at its foot on the right, where nothing else is: toasts come at the top. */
+/* Over the lists, at their end on the right, where nothing else is: toasts come at the top. */
 [data-slot="allow-mac"] {
   position: absolute;
   right: 20px;
-  bottom: calc(20px + var(--stack-inset-bottom, 0px));
+  bottom: calc(8px + var(--dock-fade));
   z-index: 1;
   width: 340px;
   padding: 16px;
@@ -69,5 +69,5 @@
 
 /* The end of the page can be scrolled clear of it. */
 [data-slot="overview-page"]:has(> [data-slot="allow-mac"]) [data-overview-body] {
-  padding-bottom: calc(310px + var(--stack-inset-bottom, 0px));
+  padding-bottom: calc(298px + var(--dock-fade));
 }

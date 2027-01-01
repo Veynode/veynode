@@ -60,7 +60,6 @@ import { connected } from "../../shell/connected"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { newsOf } from "../../shell/reach"
 import { tell } from "../../shell/tell"
-import { Thing, THING } from "../../shell/Thing"
 import { useListQuery } from "./use-list-query"
 import { chosenLook } from "../../shell/use-row-choice"
 import { useShake } from "../../shell/use-shake"
@@ -92,44 +91,49 @@ export type FolderPickerProps = {
   adds?: string
   /** While the same one is looked for on `place`: that of another computer, which stands there until then. */
   standIn?: { place: Place; path: string } | undefined
-  /** Which one it is for a `Thing`, where the same has another path on each computer. Default: its path. */
-  id?: string
-  /** As a `Thing`; one that `adds` shows its words. */
-  large?: boolean
+  /** It opens once, without a press on it. `onOpened` takes that back. */
+  opens?: boolean
+  onOpened?: () => void
 }
 
 /** The folder an agent works in: one used before, or any other by walking to it. */
-export function FolderPicker({ place, value, recent, onChange, adds, standIn, id, large = false }: FolderPickerProps) {
+export function FolderPicker({
+  place,
+  value,
+  recent,
+  onChange,
+  adds,
+  standIn,
+  opens = false,
+  onOpened,
+}: FolderPickerProps) {
   const shown = standIn ?? { place, path: value }
   const phone = useMode() === "stack"
   const canPoint = useMediaQuery("(any-hover: hover)")
   const [open, setOpen] = useState(false)
+  const opened = useEffectEvent(() => onOpened?.())
+  useEffect(() => {
+    if (!opens) return
+    setOpen(true)
+    opened()
+  }, [opens])
   const search = useRef<HTMLInputElement>(null)
   const choose = (path?: string) => {
     onChange(path)
     setOpen(false)
   }
   const button = (
-    <SettingButton
-      className="gap-1.5"
-      aria-label={adds ?? `Folder: ${shown.path ? folderName(shown.path) : "none"}`}
-      title={adds}
-    />
+    <SettingButton className="gap-1.5" aria-label={adds ?? `Folder: ${shown.path ? folderName(shown.path) : "none"}`} />
   )
-  const name = shown.path ? folderName(shown.path) : NO_FOLDER
   const label = adds ? (
     <>
       <PlusIcon />
-      {large && adds}
+      {adds}
     </>
-  ) : large ? (
-    <Thing id={id ?? value ?? ""} name={name}>
-      <FolderIcon {...shown} size={THING} />
-    </Thing>
   ) : (
     <>
       <FolderIcon {...shown} size={20} flat={false} />
-      <span className="truncate">{name}</span>
+      <span className="truncate">{shown.path ? folderName(shown.path) : NO_FOLDER}</span>
       <ChevronDownIcon />
     </>
   )

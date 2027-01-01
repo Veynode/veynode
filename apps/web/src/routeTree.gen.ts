@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from "./routes/__root"
 import { Route as IndexRouteImport } from "./routes/index"
 import { Route as NewRouteImport } from "./routes/new"
-import { Route as OverviewRouteImport } from "./routes/overview"
 import { Route as RunningRouteImport } from "./routes/running"
 import { Route as ScheduledRouteImport } from "./routes/scheduled"
 import { Route as SettingsRouteImport } from "./routes/settings"
@@ -41,11 +40,6 @@ const IndexRoute = IndexRouteImport.update({
 const NewRoute = NewRouteImport.update({
   id: "/new",
   path: "/new",
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OverviewRoute = OverviewRouteImport.update({
-  id: "/overview",
-  path: "/overview",
   getParentRoute: () => rootRouteImport,
 } as any)
 const RunningRoute = RunningRouteImport.update({
@@ -154,7 +148,6 @@ const SSessionIdComputersComputerIdRoute =
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
-  "/overview": typeof OverviewRoute
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
@@ -179,7 +172,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof IndexRoute
   "/new": typeof NewRoute
-  "/overview": typeof OverviewRoute
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
@@ -205,7 +197,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   "/": typeof IndexRoute
   "/new": typeof NewRoute
-  "/overview": typeof OverviewRoute
   "/running": typeof RunningRoute
   "/scheduled": typeof ScheduledRouteWithChildren
   "/settings": typeof SettingsRouteWithChildren
@@ -232,7 +223,6 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/new"
-    | "/overview"
     | "/running"
     | "/scheduled"
     | "/settings"
@@ -257,7 +247,6 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/new"
-    | "/overview"
     | "/running"
     | "/scheduled"
     | "/settings"
@@ -282,7 +271,6 @@ export interface FileRouteTypes {
     | "__root__"
     | "/"
     | "/new"
-    | "/overview"
     | "/running"
     | "/scheduled"
     | "/settings"
@@ -308,7 +296,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NewRoute: typeof NewRoute
-  OverviewRoute: typeof OverviewRoute
   RunningRoute: typeof RunningRoute
   ScheduledRoute: typeof ScheduledRouteWithChildren
   SettingsRoute: typeof SettingsRouteWithChildren
@@ -331,13 +318,6 @@ declare module "@tanstack/react-router" {
       path: "/new"
       fullPath: "/new"
       preLoaderRoute: typeof NewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    "/overview": {
-      id: "/overview"
-      path: "/overview"
-      fullPath: "/overview"
-      preLoaderRoute: typeof OverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     "/running": {
@@ -562,7 +542,6 @@ const SSessionIdRouteWithChildren = SSessionIdRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NewRoute: NewRoute,
-  OverviewRoute: OverviewRoute,
   RunningRoute: RunningRoute,
   ScheduledRoute: ScheduledRouteWithChildren,
   SettingsRoute: SettingsRouteWithChildren,

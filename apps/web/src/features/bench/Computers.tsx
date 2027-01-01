@@ -11,7 +11,7 @@ import { useScreenTab } from "./global-tabs"
 import "./computers.css"
 
 /**
- * Every computer with what its screen shows, side by side: on Overview, and in the list of a phone. Those that are away
+ * Every computer with what its screen shows, side by side: on the page New of a wide screen, and in the list of a phone. Those that are away
  * come last, and `children` after them. `marked`: each name has the computer's icon before it.
  */
 export function Computers({ places, marked, children }: { places: Place[]; marked?: boolean; children?: ReactNode }) {

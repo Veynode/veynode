@@ -52,25 +52,33 @@ export function createAppNavigator(
   }
   const navigator = createNavigator(defineRoutes(pages, { overlays }), {
     history: routerHistory(history, base.slice(0, -1)),
-    // Up to 0.2.0-beta.6 a phone had what it opened from Overview at an address under that.
+    // Up to 0.2.16 what New has on a wide screen was a page of its own, Overview, and up to 0.2.0-beta.6 a phone had what it
+    // opened from there at an address under that.
     // Up to 0.2.7 computer use was a part of Settings, and is now on the page of each computer.
     // Up to 0.2.0-beta.8 the screen of a computer was a page under Overview and the list, and is now a tab.
     redirect: ({ path, search, notFound }) =>
       !notFound
         ? undefined
-        : path.startsWith("/overview/")
-          ? path.slice(HOME.length) + (search && `?${search}`)
-          : path.startsWith("/computers/")
-            ? GLOBAL
-            : path === "/settings/computer-use"
-              ? settingsPages.computers
-              : undefined,
+        : path === OVERVIEW
+          ? "/"
+          : path.startsWith(`${OVERVIEW}/`)
+            ? path.slice(OVERVIEW.length) + (search && `?${search}`)
+            : path.startsWith("/computers/")
+              ? GLOBAL
+              : path === "/settings/computer-use"
+                ? settingsPages.computers
+                : undefined,
   })
   return navigator as unknown as AppNavigator
 }
 
-/** The page a wide screen opens beside the list when no other is. A phone opens on the list, which has there what Overview has. */
-export const HOME = "/overview"
+/**
+ * The page a wide screen opens beside the list when no other is: where a chat is started, under all there is. A phone opens
+ * on the list, which has the rest there.
+ */
+export const HOME = "/new" satisfies PageName
+
+const OVERVIEW = "/overview"
 
 export const NOT_FOUND = "Page not found"
 

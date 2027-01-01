@@ -89,7 +89,7 @@ export function HomeButton() {
   const phone = useMode() === "stack"
   return (
     <LostButton onClick={() => navigator.to(phone ? "/" : HOME, {}, { replace: true })}>
-      {phone ? "Go to chats" : "Go to Overview"}
+      {phone ? "Go to chats" : "Go to New"}
     </LostButton>
   )
 }

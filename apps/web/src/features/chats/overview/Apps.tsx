@@ -2,10 +2,10 @@ import { useMutation } from "@tanstack/react-query"
 import { Link } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 
-import { AppIcon } from "../../shell/AppIcon"
-import { useOpenTabThere } from "../../shell/server-sign-in"
-import { paramOf } from "../bench/tab-menu"
-import { useBringGlobalTab, useGlobalHref } from "../bench/global-tabs"
+import { AppIcon } from "../../../shell/AppIcon"
+import { useOpenTabThere } from "../../../shell/server-sign-in"
+import { paramOf } from "../../bench/tab-menu"
+import { useBringGlobalTab, useGlobalHref } from "../../bench/global-tabs"
 import { keyOf, type Offered } from "./offered"
 
 /** The Apps of all computers. Each opens in a tab of Global. */

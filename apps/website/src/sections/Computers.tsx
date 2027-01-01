@@ -4,11 +4,11 @@ import { Live } from "../parts/Live";
 import { Sticker } from "../parts/Sticker";
 import { useText } from "../parts/text";
 
-/** x: where its picture ends in the overview, in hundredths of the width. */
+/** x: where its picture ends on the page New, in hundredths of the width. */
 const COMPUTERS = [
-  { sticker: "laptop", name: "MacBook Pro", x: 44.3 },
-  { sticker: "server", name: "Linux box", x: 70.7 },
-  { sticker: "mini", name: "Mac mini", x: 97.1 },
+  { sticker: "laptop", name: "MacBook Pro", x: 30.3 },
+  { sticker: "server", name: "Linux box", x: 41.7 },
+  { sticker: "mini", name: "Mac mini", x: 53.1 },
 ] as const;
 
 export function Computers() {

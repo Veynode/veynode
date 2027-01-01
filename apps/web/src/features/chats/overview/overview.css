@@ -1,4 +1,4 @@
-/* Overview: the computers side by side, and under them the chats. Where there is room those have three columns of cards;
+/* Overview: the computers and their Apps in one row, and under them the chats. Where there is room those have three columns of cards;
    else they are one list. Every card, and every row, is as high as the others whatever is in it, and each part has its
    place: when a chat starts to ask, or was answered, nothing moves. */
 [data-slot="overview"] {
@@ -8,15 +8,33 @@
     width: 100%;
     max-width: calc(48rem + 2rem);
     margin: 0 auto;
-    padding: 28px 16px calc(40px + var(--stack-inset-bottom, 0px));
+    /* Its end runs on under the foot of New (new-chat.css), and can be scrolled clear of it. */
+    padding: 20px 16px calc(24px + var(--dock-fade));
     font-size: 14px;
     line-height: 20px;
   }
 }
 
-/* The computers, from edge to edge. */
-[data-slot="overview"] [data-slot="computers"] {
-  margin: 0 -16px 28px;
+/* The computers and their Apps are one row: from edge to edge, and it scrolls where there is no room for all. */
+[data-slot="overview-top"] {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 -16px 16px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  > ul {
+    display: contents;
+  }
+  [data-slot="computer"] {
+    width: 152px;
+  }
+  [data-part="screen"] {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
 }
 
 /* The place of the next one. */
@@ -43,14 +61,8 @@
   }
 }
 
-/* Their Apps, as on a phone's home screen. Where there is no room for all, the row scrolls. */
+/* Their Apps, as on a phone's home screen. */
 [data-slot="overview-apps"] {
-  display: flex;
-  margin: -8px -16px 20px;
-  padding: 0 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-
   li {
     flex: none;
   }
@@ -58,7 +70,7 @@
     display: grid;
     justify-items: center;
     align-content: start;
-    width: 116px;
+    width: 92px;
     padding: 8px 4px;
     border-radius: var(--corner-panel);
     font-size: 12px;
@@ -285,23 +297,12 @@
 @container (width >= 56rem) {
   [data-slot="overview"] > div {
     max-width: calc(70rem + 2rem);
-    padding-top: 20px;
   }
-  [data-slot="overview"] [data-slot="computers"] {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
+  [data-slot="overview-top"] {
+    flex-wrap: wrap;
     margin-inline: 0;
     padding: 0;
     overflow: visible;
-  }
-  [data-slot="overview"] [data-slot="computer"] {
-    width: auto;
-  }
-  [data-slot="overview-apps"] {
-    flex-wrap: wrap;
-    margin-inline: -16px;
-    padding: 0;
   }
   [data-slot="overview-chats"] {
     display: grid;

@@ -197,3 +197,8 @@ export function useUnsent(chat: string): [Unsent, (change: Change) => void] {
 export function useIsSending(chat: string): boolean {
   return useAtomValue(useMemo(() => atom((get) => (get(keptAtom).get(chat)?.sending.length ?? 0) > 0), [chat]))
 }
+
+/** Whether the first message of a chat is on its way, for who is not to be drawn again with each letter. */
+export function useStarting(chat: string): boolean {
+  return useAtomValue(useMemo(() => atom((get) => get(keptAtom).get(chat)?.starting ?? false), [chat]))
+}

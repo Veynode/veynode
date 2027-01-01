@@ -33,7 +33,10 @@ const pathOfKey = (key: string) =>
       : "/s/across/bench?tab=screen-linux"
     : key === "files"
       ? `/tabs?tab=${encodeURIComponent(demo.filesAt(isSmall()))}`
-      : PATHS[key]!;
+      : // Narrower than a page beside the list: that has the computers itself.
+        key === "overview" && isSmall()
+        ? "/"
+        : PATHS[key]!;
 const sizeOf = (id: string, isPhone: boolean): [number, number] =>
   isPhone
     ? [390, 844]
@@ -50,7 +53,7 @@ const sizeOf = (id: string, isPhone: boolean): [number, number] =>
 
 const PATHS: Record<string, string> = {
   publish: "/s/publish",
-  overview: "/overview",
+  overview: "/new",
   home: "/",
   desk: "/s/tide/computers/mini",
   grid: "/s/tide/bench?tab=git",

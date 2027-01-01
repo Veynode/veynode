@@ -131,7 +131,7 @@ const firstScript: Plugin = {
 
 /**
  * Has every document name the code of what its first page shows and the first script does not have, so that all of the
- * page is there at once. That is the list of chats, and on a wide screen what is around it and Overview. It is asked for
+ * page is there at once. That is the list of chats, and on a wide screen what is around it and New. It is asked for
  * as soon as the first script is there, while that still starts: together with it, it would hold that up on a slow line.
  * Not where the person has to sign in first, which needs none of it.
  */
@@ -167,7 +167,7 @@ const firstPage: Plugin = (() => {
       }
       const list = linksOf("agents/SessionList")
       const around = linksOf("chats/RunningRow", "chats/PhoneNotice")
-      const home = linksOf("overview/OverviewPage")
+      const home = linksOf("chats/NewChatPage", "chats/overview/Overview")
       // Both as in src/data/hosted.ts, and the mark that src/data/far/kept.ts leaves.
       const isGateway = base === "/" ? `document.querySelector('meta[name="veynode-gateway"]')` : "true"
       const mark = `${base === "/" ? "veynode-" : "veynode-next-"}signed-in`
@@ -175,7 +175,7 @@ const firstPage: Plugin = (() => {
       // `crossOrigin` as Vite asks for the styles, or they come twice. A link whose file is there says no more that it is.
       script = `try{if(!${isGateway}||localStorage.getItem("${mark}")){const wide=matchMedia("(min-width:744px)").matches,at=location.pathname.slice(${base.length}).replace(/\\/$/,"")
 Promise.all([...document.querySelectorAll('link[rel="modulepreload"]')].map(link=>performance.getEntriesByName(link.href).length||new Promise(done=>link.onload=link.onerror=done))).then(()=>{
-for(const href of new Set([...(wide&&(!at||at==="overview")?${home}:[]),...(wide?${around}:[]),...(wide||!at?${list}:[])]))document.head.append(Object.assign(document.createElement("link"),{href},href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:""}:{rel:"modulepreload"}))})}}catch{}`
+for(const href of new Set([...(wide&&(!at||at==="new")?${home}:[]),...(wide?${around}:[]),...(wide||!at?${list}:[])]))document.head.append(Object.assign(document.createElement("link"),{href},href.endsWith(".css")?{rel:"preload",as:"style",crossOrigin:""}:{rel:"modulepreload"}))})}}catch{}`
     },
     buildApp: {
       // As in `policy`: the pages are written before. The same script in all, as each other one makes that longer.

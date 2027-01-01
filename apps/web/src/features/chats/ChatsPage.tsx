@@ -1,6 +1,6 @@
 import { useMode } from "@veynode/navigation/react"
 import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
-import { useAtomValue } from "jotai"
+import { useAtomValue, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
@@ -10,9 +10,11 @@ import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
 import { installOffered } from "../../shell/install"
+import { hasMouse } from "../../shell/keys-free"
 import { COMES, later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
 import { Empty } from "../../shell/Page"
+import { writesAtOnceAtom } from "../../shell/new-chat"
 import { newsOf, useWayBack } from "../../shell/reach"
 import { hasScheduled, markOf, scheduledOn } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
@@ -46,13 +48,14 @@ const UpdateNotice = later(async () => (await import("./UpdateNotice")).UpdateNo
 
 /**
  * The app's list: the sidebar on a wide screen, the first page on a phone. A wide screen has Search with the icons of
- * Overview, Marketplace and Settings beside it, then the rows New, Tabs, Running and Scheduled, then the conversations.
+ * Marketplace and Settings beside it, then the rows New, Tabs, Running and Scheduled, then the conversations.
  * On a phone New, Search, Tabs and Settings float over the foot of the list, in reach of the thumb: Running, Scheduled
- * and Marketplace are at the top of Settings there, and Overview would have the same chats twice. The list there has the
- * computers, and each chat what it said or asks.
+ * and Marketplace are at the top of Settings there. What New has over the composer on a wide screen is in the list there:
+ * it has the computers, and each chat what it said or asks.
  */
 export function ChatsPage() {
   const navigator = useAppNavigator()
+  const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
   const { status } = useNode()
   const { places, sessions } = useNodes()
   const pageIsOld = usePageIsOld()
@@ -75,7 +78,7 @@ export function ChatsPage() {
     status === "connecting" ||
     (status === "online" && places.some(({ view }) => view.status === "connecting")) ||
     places.some(({ reach }) => reach === "lapse" || reach === "reconnecting")
-  // The chats are in the list as they were last. That one computer of several is away, Overview and its chats say.
+  // The chats are in the list as they were last. That one computer of several is away, New and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
   const lost = offline
     ? (places.find(({ reach }) => reach === "lapse" || reach === "reconnecting") ??
@@ -96,13 +99,6 @@ export function ChatsPage() {
           <li className="mb-2">
             <ul className="flex gap-1">
               <NavRow look="wide" overlay="search" icon={<Sticker kind="search" size={24} />} label="Search" />
-              <NavRow
-                look="icon"
-                page="/overview"
-                to={navigator.href("/overview")}
-                icon={<Sticker kind="home" size={24} />}
-                label="Overview"
-              />
               <NavRow look="icon" overlay="store" icon={<Sticker kind="store" size={24} />} label="Marketplace" />
               <NavRow
                 look="icon"
@@ -114,7 +110,14 @@ export function ChatsPage() {
               />
             </ul>
           </li>
-          <NavRow page="/new" to={navigator.href("/new")} icon={<Sticker kind="newChat" size={24} />} label="New" />
+          <NavRow
+            page="/new"
+            to={navigator.href("/new")}
+            // On a screen that is touched the keyboard would cover what is there.
+            onPress={() => hasMouse() && setWritesAtOnce(true)}
+            icon={<Sticker kind="newChat" size={24} />}
+            label="New"
+          />
           <GlobalRow />
           {places.some(({ view }) => view.running) && <RunningRow />}
           {hasScheduled(places) && (

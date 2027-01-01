@@ -16,8 +16,6 @@ type FoldersProps = {
   /** Folders used before, the last one first. */
   recent: string[]
   onChange: (folders: string[]) => void
-  /** The + has its words beside it. */
-  large?: boolean
 }
 
 /** The other folders an agent works in, each with what takes it away, and a + for one more. */
@@ -42,14 +40,13 @@ export function MoreFolders({ folders, onChange, ...rest }: FoldersProps) {
   )
 }
 
-function AddFolder({ place, cwd, folders, recent, onChange, large = false }: FoldersProps) {
+function AddFolder({ place, cwd, folders, recent, onChange }: FoldersProps) {
   const there = [cwd, ...folders]
   return (
     <FolderPicker
       place={place}
       value={undefined}
       adds="Add a folder"
-      large={large}
       recent={recent.filter((path) => !there.includes(path)).slice(0, RECENT)}
       onChange={(path) => path !== undefined && !there.includes(path) && onChange([...folders, path])}
     />

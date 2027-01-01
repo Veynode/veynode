@@ -10,14 +10,14 @@ import {
   type Session,
   type Setup,
 } from "@veynode/protocol"
-import { useAtom } from "jotai"
+import { useAtom, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import { madeId, useNode, useNodes } from "../../data/node"
 import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
-import { AFTER_FIRST, NEW_CHAT, unsent, useUnsent } from "../../data/unsent"
+import { AFTER_FIRST, NEW_CHAT, unsent, useStarting, useUnsent } from "../../data/unsent"
 import { useAppNavigator, sessionPages } from "../../navigation"
 import { AgentPicker, type Without } from "../../shell/AgentPicker"
 import { Page } from "../../shell/Page"
@@ -28,18 +28,20 @@ import { FolderPicker } from "../agents/FolderPicker"
 import { MoreFolders } from "../agents/MoreFolders"
 import { NotConnected } from "../../shell/NotConnected"
 import { tell } from "../../shell/tell"
+import { hasMouse } from "../../shell/keys-free"
+import { COMES, later } from "../../shell/later"
 import { useTallTop } from "../../shell/use-tall-top"
 import { installedAgentsQuery } from "../agents/queries"
 import { PastChatsButton } from "../agents/PastChatsButton"
 import { useEarlier } from "../agents/use-earlier"
-import { likeIn, wantedIn, writesAtOnceAtom } from "../../shell/new-chat"
+import { likeIn, wantedIn, choosesFolderAtom, writesAtOnceAtom } from "../../shell/new-chat"
 import { useSetUp } from "../agents/use-set-up"
 import { startChat, takeOver } from "../agents/start-transition"
 import { useOpenPicture } from "../bench/chat/PictureOverlay"
 import { useOpenUnsent } from "../bench/chat/UnsentOverlays"
 import { useConfigure } from "../bench/chat/use-configure"
 import { useMentions } from "../bench/chat/use-mentions"
-import { AgentsToGet } from "./AgentsToGet"
+import { AgentsToGet, NoAgentYet } from "./AgentsToGet"
 import { FirstStep } from "./FirstStep"
 import { holdFoot } from "./hold-foot"
 import { NewerNotice } from "./NewerNotice"
@@ -51,6 +53,12 @@ import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
 import "./new-chat.css"
 
+/** Only a wide screen has it: a phone has the same in its list. */
+const Overview = later(
+  async () => (await import("./overview/Overview")).Overview,
+  <div {...COMES} className="min-h-0 flex-1" />,
+)
+
 const RECENT = 5
 const NO_MORE: string[] = []
 
@@ -58,7 +66,10 @@ type Kind = "chat" | Without
 
 const firstOf = (prompt: PromptContent[]): First => ({ id: madeId(), at: Date.now(), prompt })
 
-/** Where a chat, a terminal or an empty space is started. It stays while the connection is away, with the words in it. */
+/**
+ * Where a chat, a terminal or an empty space is started. It stays while the connection is away, with the words in it. On a
+ * wide screen it is at the foot of the page that is there when no other is, under all there is on the computers.
+ */
 export function NewChatPage() {
   const { understood } = useNode()
   const { places } = useNodes()
@@ -71,11 +82,34 @@ export function NewChatPage() {
     places[0]
   const asked = useAsked()
   const phone = useMode() === "stack"
-  if (isThere) return <Start key={asked} />
   return (
-    <Page untitled={!phone}>
-      <NotConnected place={waitsFor} main />
-    </Page>
+    // Files can be dropped anywhere on the page.
+    <div data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
+      {!phone && (
+        <Behind>
+          <Overview />
+        </Behind>
+      )}
+      {isThere ? (
+        <Start key={asked} />
+      ) : (
+        phone && (
+          <Page>
+            <NotConnected place={waitsFor} main />
+          </Page>
+        )
+      )}
+    </div>
+  )
+}
+
+/** Not to be reached while the chat that starts is over it. */
+function Behind({ children }: { children: ReactNode }) {
+  const starting = useStarting(NEW_CHAT)
+  return (
+    <div data-slot="new-behind" className="flex min-h-0 flex-1" inert={starting}>
+      {children}
+    </div>
   )
 }
 
@@ -113,8 +147,14 @@ function Start() {
   })
   // The same on another computer, once the person has said it.
   const [kind, setKind] = useState<Kind>()
-  const [lands, setLands] = useState(false)
   const phone = useMode() === "stack"
+  // They came to write. On a screen that is touched the keyboard would cover what is there.
+  const [comesToWrite] = useState(() => !phone && (wanted ?? like) !== undefined && hasMouse())
+  const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
+  useEffect(() => {
+    if (comesToWrite) setWritesAtOnce(true)
+  }, [comesToWrite, setWritesAtOnce])
+  const [begun, setBegun] = useState(false)
   const place = places.find(({ id }) => id === chosen) ?? places[0]!
   const likeHere = like && place.node.has(like.id) ? like : undefined
   const wantedHere = wanted && placeKey(place) === wanted.on ? wanted : undefined
@@ -128,22 +168,12 @@ function Start() {
       folder={folder}
       chosen={kind ?? ((wanted ?? like) && "chat")}
       onKind={setKind}
-      onComputer={(id) => {
-        setLands(true)
-        setChosen(id)
-      }}
+      onComputer={setChosen}
+      // A phone has a page for it, which nobody opens for anything else.
+      isBegun={phone || begun || (wanted ?? like) !== undefined}
+      onBegin={() => setBegun(true)}
     >
-      {places.length > 1 && (
-        <ComputerPicker
-          places={places}
-          value={place}
-          onChange={(id) => {
-            setLands(true)
-            setChosen(id)
-          }}
-          large={!phone && (lands ? "lands" : true)}
-        />
-      )}
+      {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
     </StartOn>
   )
 }
@@ -158,16 +188,23 @@ type StartOnProps = {
   chosen: Kind | undefined
   onKind: (kind: Kind) => void
   onComputer: (id: string | undefined) => void
+  /**
+   * They are about to start something. Before that no agent is started and no computer asked: on a wide screen the page
+   * is there whenever the app is opened.
+   */
+  isBegun: boolean
+  onBegin: () => void
   children: ReactNode
 }
 
 /**
  * A chat, with which agent, how it is set, and the first words; or a terminal, and what runs in it; or an empty space.
- * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it; on a wide screen these
- * are things as on a desk. `children`: the one for the computer, where there are several. The composer is at the end of
- * the page, where it is in the chat too.
+ * On which computer and in which folder of it, for all: one sentence says it, and its words are what changes it.
+ * `children`: the one for the computer, where there are several. The composer is at the end of the page, where it is in
+ * the chat too.
  */
-function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, children }: StartOnProps) {
+function StartOn(props: StartOnProps) {
+  const { place, like, wanted, folder, chosen, onKind, onComputer, onBegin, children } = props
   const { cwd, standIn, missing, outdated } = folder
   const { active } = usePage()
   const phone = useMode() === "stack"
@@ -186,13 +223,15 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   // What was written and not sent is to be seen again. It stays the chat when that is deleted.
   const [hasWritten, setHasWritten] = useState(false)
   if (!hasWritten && (written[0].text !== "" || written[0].attached.length > 0)) setHasWritten(true)
+  const isBegun = props.isBegun || hasWritten
   const hasSession = place.view.protocol >= EMPTY_SESSIONS_SINCE
   const kind =
     // An older computer has none, and the one before may have been newer.
     (chosen === "session" && !hasSession ? undefined : chosen) ??
-    (last && last.agent === undefined && !last.onlyTabs && !hadNone && !hasWritten ? "terminal" : "chat")
+    // On a wide screen the composer is always there.
+    (phone && last && last.agent === undefined && !last.onlyTabs && !hadNone && !hasWritten ? "terminal" : "chat")
   // The person may come back from a terminal where one was installed.
-  useQuery({ ...installedAgentsQuery(place), enabled: active })
+  useQuery({ ...installedAgentsQuery(place), enabled: active && isBegun })
   // Who has just signed in to an agent wants to chat with it.
   const [agentId, setAgentId] = useState(() => {
     const recent = sessions.find(({ agent, signsInTo, installs }) => agent ?? signsInTo ?? installs)
@@ -209,11 +248,11 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   } = useDraft(
     place,
     // What it can be set to is known without the project.
-    standIn && !missing ? undefined : agent?.id,
+    !isBegun || (standIn && !missing) ? undefined : agent?.id,
     cwd,
     more,
   )
-  const setUp = useSetUp(place, missing, { isAsked: active })
+  const setUp = useSetUp(place, missing, { isAsked: active && isBegun })
   const { config, onConfigure } = useConfigure(
     `new ${placeKey(place)} ${agent?.id}`,
     told.config,
@@ -221,7 +260,8 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       if (agent) await place.node.configureDraft(agent.id, cwd, id, value, more)
     },
   )
-  const state = { ...told, config }
+  // Nothing is on its way while nobody has gone to the foot of the page.
+  const state = { ...told, config, starting: isBegun && told.starting }
   // Not only when the person has written it all and sends it.
   useEffect(() => {
     if (refusal) tell(refusal)
@@ -230,7 +270,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
   const isOneOfSeveral = useNodes().places.length > 1
   useQuery({
     ...aboutQuery(place, cwd ?? ""),
-    enabled: active && isOneOfSeveral && cwd !== undefined && canTell(place),
+    enabled: active && isBegun && isOneOfSeveral && cwd !== undefined && canTell(place),
   })
   const page = useRef<HTMLDivElement>(null)
   const [writesAtOnce, setWritesAtOnce] = useAtom(writesAtOnceAtom)
@@ -239,13 +279,16 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
     setWritesAtOnce(false)
     page.current?.querySelector("textarea")?.focus({ preventScroll: true })
   }, [writesAtOnce, setWritesAtOnce])
+  const [choosesFolder, setChoosesFolder] = useAtom(choosesFolderAtom)
   const mentions = useMentions(place, draft)
   const used = new Set(sessions.flatMap((session) => (session.noFolder ? [] : [session.cwd])))
   // Who is new here has worked with the agent in a terminal, and is not to look for the folder.
-  const earlier = useEarlier(place, offered && used.size < RECENT ? [offered.id] : NO_MORE)
+  const earlier = useEarlier(place, isBegun && offered && used.size < RECENT ? [offered.id] : NO_MORE)
   const folders = new Set([...used, ...foldersIn(earlier.chats)])
   // Who comes back while it is still on its way sees it, too.
   const [first, setFirst] = useState(() => (written[0].starting ? firstOf(promptOf(written[0])) : undefined))
+  /** How high the foot of a wide page was at the press of Send: it keeps that, or the lists would grow as they leave. */
+  const [footHeight, setFootHeight] = useState<number>()
   /** The chat is there, and it is just about to be sent. */
   const [leaves, setLeaves] = useState<{ left: Leaving | undefined }>()
   /** What the chat says of its project until it is there. */
@@ -262,6 +305,7 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
       NEW_CHAT,
       (left) => {
         setLeaves({ left })
+        setFootHeight(page.current?.offsetHeight)
         setDrawn(setUp?.drawn())
         setFirst(one)
       },
@@ -317,146 +361,174 @@ function StartOn({ place, like, wanted, folder, chosen, onKind, onComputer, chil
     navigator.navigate(chatHref(sessionId), { replace: true })
     unsent.drop(NEW_CHAT)
   }
-  if (first && offered && written[0].starting)
-    return (
-      <div className="flex h-full min-w-0 flex-1">
-        <div ref={page} data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col">
-          <StartingChat
-            place={place}
-            agent={offered}
-            cwd={cwd}
-            first={leaves ? undefined : first}
-            leaving={leaves?.left}
-            setup={drawn}
-            // Nothing can be sent before the first is there.
-            unsent={[{ ...(leaves ? written[0] : next), starting: true }, changeNext]}
-            state={state}
-            mentions={mentions}
-            onConfigure={onConfigure}
-          />
-        </div>
-      </div>
-    )
+  const starting = first && offered && written[0].starting && (
+    <div data-starts="" className="absolute inset-0 z-10 flex min-w-0 flex-col">
+      <StartingChat
+        place={place}
+        agent={offered}
+        cwd={cwd}
+        first={leaves ? undefined : first}
+        leaving={leaves?.left}
+        setup={drawn}
+        // Nothing can be sent before the first is there.
+        unsent={[{ ...(leaves ? written[0] : next), starting: true }, changeNext]}
+        state={state}
+        mentions={mentions}
+        onConfigure={onConfigure}
+      />
+    </div>
+  )
+  // Who comes back to one that is on its way sees nothing leave.
+  if (starting && (phone || footHeight === undefined)) return starting
   const namesSpace = !agent && kind === "session" && place.view.protocol >= NAMED_SPACES_SINCE
-  const pastChats = agent && <PastChatsButton place={place} agent={agent.id} />
+  const pastChats = agent && <PastChatsButton place={place} agent={agent.id} isAsked={isBegun} />
   const moreFolders = agent &&
     cwd !== undefined &&
     place.view.protocol >= FOLDERS_SINCE &&
     (state.takesFolders || more.length > 0) && (
-      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} large />
+      <MoreFolders place={place} cwd={cwd} folders={more} recent={[...folders]} onChange={setMore} />
+    )
+  const sentence = (
+    // What was sent goes where it says now.
+    <h2 data-slot="new-sentence" inert={written[0].starting}>
+      <span>
+        <span>{agent ? "Ask " : "Open "}</span>
+        <AgentPicker
+          agents={agents}
+          value={agent ?? (kind === "session" ? kind : "terminal")}
+          hasSession={hasSession}
+          onChange={(value) => {
+            if (typeof value !== "string") setAgentId(value.agent)
+            onKind(typeof value === "string" ? value : "chat")
+          }}
+        />
+      </span>{" "}
+      {children && (
+        <>
+          <span>
+            <span>on </span>
+            {children}
+          </span>{" "}
+        </>
+      )}
+      <span data-slot="new-folders">
+        <span>{cwd === undefined && !standIn ? "with " : "in "}</span>
+        <FolderPicker
+          place={place}
+          value={cwd}
+          standIn={standIn}
+          opens={choosesFolder}
+          onOpened={() => setChoosesFolder(false)}
+          recent={[...folders].slice(0, RECENT)}
+          onChange={(path) => {
+            folder.choose(path)
+            setMore(
+              path === undefined ? NO_MORE : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
+            )
+          }}
+        />
+      </span>
+    </h2>
+  )
+  const space = !agent && kind === "session" && (
+    <>
+      {namesSpace && <SpaceName />}
+      <SessionStart place={place} folder={folder} />
+    </>
+  )
+  // On a wide screen they leave with the rest.
+  const notices = isBegun && !(phone && written[0].starting) && (
+    <>
+      {setUp && offered && <SetUpNotice place={place} setUp={setUp} onSetUp={() => prepare(offered.id)} />}
+      {agent && outdated && <OutdatedNotice place={place} {...outdated} />}
+      {agent && cwd !== undefined && !outdated && (
+        <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
+      )}
+      {agent && <FirstStep place={place} agent={agent} />}
+    </>
+  )
+  const composer = agent && (
+    <AgentComposer
+      agent={agent.name}
+      state={state}
+      unsent={written}
+      first
+      onSend={(prompt) => start(agent.id, prompt)}
+      mentions={mentions}
+      onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
+      // It is one already.
+      onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
+      onConfigure={onConfigure}
+      onPicture={openPicture}
+      onOpen={openUnsent}
+      settings={floats ? "inside" : "under"}
+    />
+  )
+  const terminals = kind === "terminal" && <TerminalStart place={place} folder={folder} />
+  if (!phone)
+    return (
+      <>
+        {starting}
+        <div
+          ref={page}
+          data-slot="chat-start"
+          data-dock=""
+          data-leaves={starting ? "" : undefined}
+          inert={Boolean(starting)}
+          style={starting ? { height: footHeight } : undefined}
+          className="px-[max(1rem,calc(50%-24rem))] text-base"
+          onFocusCapture={onBegin}
+          onPointerDownCapture={onBegin}
+        >
+          <div data-slot="new-foot">
+            <div data-slot="new-notices">{notices}</div>
+            <div
+              data-slot="new-line"
+              className="mb-2 flex flex-wrap items-center gap-x-3 in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"
+            >
+              {sentence}
+              <div className="ml-auto flex max-w-full flex-wrap items-center justify-end">
+                {moreFolders}
+                {pastChats}
+              </div>
+            </div>
+            {space && <div className="flex flex-wrap items-center gap-3">{space}</div>}
+            {/* The one of the chat is in its place. */}
+            {!starting && composer}
+            {!offered && kind === "chat" && <NoAgentYet />}
+            {terminals && <div className="max-h-[40dvh] overflow-y-auto overscroll-contain">{terminals}</div>}
+          </div>
+        </div>
+      </>
     )
   return (
-    // Files can be dropped anywhere on the page.
-    <div ref={page} data-chat={NEW_CHAT} className="flex h-full min-w-0 flex-1 flex-col">
+    <div ref={page} className="flex h-full min-w-0 flex-1 flex-col">
       <div
         ref={top.ref}
         aria-hidden
         className="pointer-events-none invisible absolute pt-[var(--stack-inset-top,0px)]"
       />
-      {/* On a wide screen its row beside it is the title. */}
-      <Page untitled={!phone} over={phone}>
+      <Page over>
         <div
           data-slot="chat-start"
           data-settings={floats && agent ? "inside" : undefined}
           className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]"
         >
-          <div
-            className={`flex flex-1 flex-col justify-center gap-4 py-4 ${phone ? "items-start in-data-keyboard-tight:not-focus-within:hidden" : "items-center in-data-keyboard-tight:not-focus-within:not-has-data-popup-open:hidden"}`}
-          >
-            {/* What was sent goes where it says now. */}
-            <h2 data-slot={phone ? "new-sentence" : "new-things"} inert={written[0].starting}>
-              <span>
-                <span className={phone ? "" : "sr-only"}>{agent ? "Ask " : "Open "}</span>
-                <AgentPicker
-                  agents={agents}
-                  value={agent ?? (kind === "session" ? kind : "terminal")}
-                  hasSession={hasSession}
-                  onChange={(value) => {
-                    if (typeof value !== "string") setAgentId(value.agent)
-                    onKind(typeof value === "string" ? value : "chat")
-                  }}
-                  large={!phone}
-                />
-              </span>{" "}
-              {children && (
-                <>
-                  <span>
-                    <span>on </span>
-                    {children}
-                  </span>{" "}
-                </>
-              )}
-              <span data-slot="new-folders">
-                <span>{cwd === undefined && !standIn ? "with " : "in "}</span>
-                <FolderPicker
-                  place={place}
-                  value={cwd}
-                  standIn={standIn}
-                  id={folder.id}
-                  recent={[...folders].slice(0, RECENT)}
-                  onChange={(path) => {
-                    folder.choose(path)
-                    setMore(
-                      path === undefined
-                        ? NO_MORE
-                        : (now) => (now.includes(path) ? now.filter((one) => one !== path) : now),
-                    )
-                  }}
-                  large={!phone}
-                />
-              </span>
-            </h2>
+          <div className="flex flex-1 flex-col items-start justify-center gap-4 py-4 in-data-keyboard-tight:not-focus-within:hidden">
+            {sentence}
             {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
-            {!agent && kind === "session" && (
-              <div className={`mt-2 flex flex-col gap-3 ${phone ? "self-stretch" : "items-center"}`}>
-                {namesSpace && <SpaceName />}
-                <SessionStart place={place} folder={folder} />
-              </div>
-            )}
+            {space && <div className="mt-2 flex flex-col gap-3 self-stretch">{space}</div>}
             {/* They come later than the rest, which stays where it is. */}
-            <div
-              className={`flex min-h-9 max-w-full flex-wrap items-center ${phone ? "-mt-1 -ml-2" : "justify-center"}`}
-            >
+            <div className="-mt-1 -ml-2 flex min-h-9 max-w-full flex-wrap items-center">
               {moreFolders}
               {pastChats}
             </div>
           </div>
-          {/* In a low window it stays in sight, with its pictures too, over the end of what is above. */}
-          <div
-            ref={holdFoot}
-            data-slot="new-foot"
-            className="mt-auto flex-none text-base md:not-in-data-keyboard-tight:sticky! md:not-in-data-keyboard-tight:bottom-4"
-          >
-            {setUp && offered && !written[0].starting && (
-              <SetUpNotice place={place} setUp={setUp} onSetUp={() => prepare(offered.id)} />
-            )}
-            {agent && outdated && !written[0].starting && <OutdatedNotice place={place} {...outdated} />}
-            {agent && cwd !== undefined && !outdated && !written[0].starting && (
-              <NewerNotice key={`${placeKey(place)} ${cwd}`} place={place} path={cwd} onWorkThere={onComputer} />
-            )}
-            {agent && !written[0].starting && <FirstStep place={place} agent={agent} />}
-            {agent ? (
-              <AgentComposer
-                agent={agent.name}
-                state={state}
-                unsent={written}
-                first
-                onSend={(prompt) => start(agent.id, prompt)}
-                mentions={mentions}
-                onRecall={async () => (draft ? place.node.request("session/prompts", { sessionId: draft }) : [])}
-                // It is one already.
-                onAfresh={(words) => written[1]((now) => ({ ...now, text: words }))}
-                onConfigure={onConfigure}
-                onPicture={openPicture}
-                onOpen={openUnsent}
-                settings={floats ? "inside" : "under"}
-              />
-            ) : (
-              <>
-                {!offered && <AgentsToGet place={place} />}
-                {kind === "terminal" && <TerminalStart place={place} folder={folder} />}
-              </>
-            )}
+          <div ref={holdFoot} data-slot="new-foot" className="mt-auto flex-none text-base">
+            {notices}
+            {composer}
+            {!offered && <AgentsToGet place={place} />}
+            {terminals}
           </div>
         </div>
       </Page>

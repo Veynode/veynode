@@ -24,9 +24,11 @@ type NavRowProps = {
       to: string
       /** The dialog that a wide screen opens instead, over the page that is there. */
       overlay?: string
+      /** Besides going there, also when that page is the one that is there. */
+      onPress?: () => void
     }
   /** It has no page: a dialog everywhere. */
-  | { page?: never; to?: never; overlay: string }
+  | { page?: never; to?: never; onPress?: never; overlay: string }
 )
 
 const LOOKS = {
@@ -36,7 +38,7 @@ const LOOKS = {
 }
 
 /** A list's row that leads to a page or a dialog, marked while that page is open beside the list. */
-export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref, look }: NavRowProps) {
+export function NavRow({ page, to, icon, label, overlay, onPress, count = 0, mark, ref, look }: NavRowProps) {
   const navigator = useAppNavigator()
   const wide = useMode() !== "stack"
   const { stack, notFound } = useStackState()
@@ -54,7 +56,7 @@ export function NavRow({ page, to, icon, label, overlay, count = 0, mark, ref, l
           overlay && (wide || to === undefined) ? (
             <button type="button" onClick={() => navigator.openOverlay(overlay)} />
           ) : (
-            <Link to={to!} />
+            <Link to={to!} onClick={onPress} />
           )
         }
       >

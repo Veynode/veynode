@@ -38,6 +38,13 @@ export function readingPlace(sessionId: string, onEnd?: () => void): ReadingPlac
   }
 }
 
+/** A chat that was begun on another page goes on in its own, with the same room under its first message. */
+export function goOnReading(from: string, sessionId: string): void {
+  const said = topmost.get(from)
+  if (said) topmost.set(sessionId, said)
+  topmost.delete(from)
+}
+
 /** Below the title bar, with a little of what is before it. */
 export const TOP = 96
 

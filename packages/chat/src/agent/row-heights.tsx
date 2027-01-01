@@ -125,7 +125,7 @@ const prompt: Sample<(item: PromptItem, time: boolean, density?: number) => numb
         ...cardsOf(item.files).map(([one, ...more], i, cards) => {
           if (!one || more.length > 0) return file // a pile is as high as one
           if (one.ran) return ranHeight(one.ran)
-          if (!one.video || one.at === undefined) return file
+          if (!one.video) return file
           const isLast = !item.text && i === cards.length - 1
           return videoHeight(one.video, isLast ? width - endRoom : width) + videoName
         }),

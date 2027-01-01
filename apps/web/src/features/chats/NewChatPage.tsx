@@ -17,6 +17,7 @@ import { madeId, nodes, useNode, usePlaces } from "../../data/node"
 import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
+import { goOnReading } from "../../data/reading"
 import { AFTER_FIRST, NEW_CHAT, unsent, useStarting, useUnsent } from "../../data/unsent"
 import { useAppNavigator, sessionPages } from "../../navigation"
 import { AgentPicker, type Without } from "../../shell/AgentPicker"
@@ -352,6 +353,7 @@ function StartOn(props: StartOnProps) {
         unsent.drop(NEW_CHAT)
         unsent.drop(AFTER_FIRST)
       }
+      goOnReading(NEW_CHAT, sessionId)
       // Who has gone elsewhere meanwhile stays there. It is in the list.
       if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.

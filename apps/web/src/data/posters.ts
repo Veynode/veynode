@@ -1,12 +1,9 @@
 import { queryOptions } from "@tanstack/react-query"
+import { filmFrom } from "@veynode/chat"
 
 import { POSTER } from "./blobs"
 import { didNotCome, streamOfChat } from "./streams"
 
-/** In px: twice what it is drawn at. */
-const MOST_WIDTH = 960
-/** Of a video with a lot in each second, the picture is from so early that about this much is read for it. */
-const MOST_READ = 2 * 1024 * 1024
 /** A browser that cannot read a video does not always say so. */
 const MOST_MS = 90_000
 
@@ -35,7 +32,8 @@ export const posterQuery = (
       const src = await streamOfChat({ sessionId, path, ...file })
       if (src === null) return null
       try {
-        return URL.createObjectURL(await oneByOne(() => pictureOf(src, file.bytes)))
+        const { picture } = await oneByOne(() => filmFrom(src, file.bytes, MOST_MS))
+        return URL.createObjectURL(picture)
       } catch {
         throw new NoPoster(didNotCome(src) ? "failed" : "format")
       }
@@ -56,41 +54,4 @@ function oneByOne<T>(work: () => Promise<T>): Promise<T> {
   const next = last.then(work, work)
   last = next.catch(() => {})
   return next
-}
-
-async function pictureOf(src: string, bytes: number): Promise<Blob> {
-  const video = document.createElement("video")
-  const until = (event: string) =>
-    new Promise<void>((resolve, reject) => {
-      video.addEventListener(event, () => resolve(), { once: true })
-      video.addEventListener("error", () => reject(new Error("This browser cannot read this video")), { once: true })
-      setTimeout(() => reject(new Error("No picture came")), MOST_MS)
-    })
-  video.muted = true
-  video.playsInline = true
-  video.preload = "metadata"
-  try {
-    const isRead = until("loadedmetadata")
-    video.src = src
-    await isRead
-    const { videoWidth, videoHeight, duration } = video
-    if (!videoWidth) throw new Error("There are no pictures in it that this browser knows")
-    const isThere = until("seeked")
-    // The very first is often black, or an empty page.
-    const long = Number.isFinite(duration) ? duration : 0
-    video.currentTime = Math.min(1, long / 4, (long * MOST_READ) / bytes)
-    await isThere
-    const scale = Math.min(1, MOST_WIDTH / videoWidth)
-    const canvas = document.createElement("canvas")
-    canvas.width = Math.round(videoWidth * scale)
-    canvas.height = Math.round(videoHeight * scale)
-    canvas.getContext("2d")!.drawImage(video, 0, 0, canvas.width, canvas.height)
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture came"))), "image/jpeg", 0.8),
-    )
-  } finally {
-    // It goes on loading otherwise.
-    video.removeAttribute("src")
-    video.load()
-  }
 }

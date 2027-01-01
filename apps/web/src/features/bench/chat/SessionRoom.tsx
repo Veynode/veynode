@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
-  BackgroundShelf,
   TaskDetailContext,
   EditingLine,
   ChatRoom,
@@ -74,6 +73,7 @@ import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, bringsAnotherApp, useAppInTalk } from "./app-in-talk"
+import { ChatFoot } from "./ChatFoot"
 import { useOpenSteps } from "./StepsOverlay"
 import { useBenchTabs } from "../use-tabs"
 import { FloatingWindow } from "./FloatingWindow"
@@ -243,32 +243,36 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
               <ChatRoom
                 chat={sessionId}
                 composer={
-                  // Where nothing of it is, such as the room of the shelf, the talk can be touched.
-                  <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
-                    <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
-                    {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
-                    <FindInstead session={session} />
-                    <BackgroundShelf
-                      tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
-                      endedTasks={loaded ? state.endedTasks : undefined}
-                      works={works}
-                      agentIcon={<AgentIcon agent={agentId} />}
-                      onStop={onStopTask}
-                      onSee={onSeeTasks}
-                      onWorkflow={(id) => show({ sessionId, id })}
-                      goal={loaded && !gone ? state.goal : undefined}
-                      onGoal={onGoal}
-                      wakes={loaded && !gone ? state.wakes : undefined}
-                      using={using}
-                      instead={
+                  <ChatFoot
+                    ref={composer}
+                    notices={
+                      <>
+                        <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+                        {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
+                        <FindInstead session={session} />
+                      </>
+                    }
+                    shelf={{
+                      tasks: loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined,
+                      endedTasks: loaded ? state.endedTasks : undefined,
+                      works,
+                      agentIcon: <AgentIcon agent={agentId} />,
+                      onStop: onStopTask,
+                      onSee: onSeeTasks,
+                      onWorkflow: (id) => show({ sessionId, id }),
+                      goal: loaded && !gone ? state.goal : undefined,
+                      onGoal,
+                      wakes: loaded && !gone ? state.wakes : undefined,
+                      using,
+                      instead:
                         editing !== undefined && newsOf(place) === undefined
                           ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
                           : {
                               isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
                               line: <ConnectionLine place={place} sends={sends} />,
-                            }
-                      }
-                    />
+                            },
+                    }}
+                  >
                     <Writing
                       chat={sessionId}
                       unsentIn={writingIn}
@@ -309,7 +313,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       onOpen={openUnsent}
                       drawPoster={parts.drawPoster}
                     />
-                  </div>
+                  </ChatFoot>
                 }
               >
                 {showsTalk ? (

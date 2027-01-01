@@ -36,6 +36,19 @@ import { VideoInPlace } from "./VideoInPlace"
 const wholeReader = (queries: QueryClient, sessionId: string, _status: string) => (call: ToolItem) =>
   queries.fetchQuery(wholeQuery(sessionId, call))
 
+/** What is drawn of pictures and videos in a message. Also in a chat that only begins, whose id is `NEW_CHAT`. */
+export function useSentParts(chat: string) {
+  const drawPicture = useCallback<DrawPicture>(
+    (named, room) => <NamedPicture {...room} chat={chat} named={named} />,
+    [chat],
+  )
+  const drawPoster = useCallback<DrawPoster>(
+    ({ path, name, size }) => <Poster chat={chat} path={path} name={name} size={size} />,
+    [chat],
+  )
+  return { drawPicture, drawPoster }
+}
+
 /** What the rows of a session need of this page, in its talk and in the dialog of a line of steps. */
 export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Session): RowParts {
   const navigator = useAppNavigator()
@@ -84,15 +97,11 @@ export function useRowParts({ id: sessionId, cwd, agent, parentSessionId }: Sess
           },
     [there, sessionId, goesOnAt],
   )
-  const drawPicture = useCallback<DrawPicture>(
-    (named, room) => <NamedPicture {...room} chat={sessionId} named={named} />,
-    [sessionId],
-  )
+  const { drawPicture, drawPoster } = useSentParts(sessionId)
   const drawLinked = useCallback<DrawLinkedPicture>(
     (picture) => <LinkedPicture {...picture} chat={sessionId} />,
     [sessionId],
   )
-  const drawPoster = useCallback<DrawPoster>((path) => <Poster key={path} chat={sessionId} path={path} />, [sessionId])
   const drawVideo = useCallback<DrawVideo>(
     (path, pressed) => <VideoInPlace key={path} chat={sessionId} path={path} pressed={pressed} />,
     [sessionId],

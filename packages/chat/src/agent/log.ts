@@ -1,5 +1,6 @@
 /** What a page knows of its chats while none is on it: an entry of its own, so that the first page draws without the rest. */
 export { attach, type Attachment, attachPath, attachPictured, attachSelection, MOST_BYTES, sizeOf } from "./attachments"
+export { filmOf } from "./film"
 export { copySize } from "./picture-size"
 export { appKey, withoutRepeats } from "./repeats"
 export { hasSteps } from "./rows"

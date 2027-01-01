@@ -1,5 +1,6 @@
 import {
   type FarMention,
+  mediaType,
   nameOfSelection,
   type PageSelection,
   type PromptContent,
@@ -53,13 +54,12 @@ async function attached(sent: Blob, name: string, picture: boolean): Promise<Att
   const { size, type } = sent
   // Fails for a folder that was dropped or pasted: it cannot be read.
   const data = new Uint8Array(await sent.arrayBuffer()).toBase64()
-  return {
-    name,
-    size,
-    content: picture
-      ? { type: "image", data, mimeType: type }
-      : { type: "file", name, data, ...(type && { mimeType: type }) },
-  }
+  const content: PromptContent = picture
+    ? { type: "image", data, mimeType: type }
+    : { type: "file", name, data, ...(type && { mimeType: type }) }
+  // By its name, as in the talk.
+  if (!picture && mediaType(name)?.startsWith("video/")) await (await import("./film")).keepFilm(content, sent)
+  return { name, size, content }
 }
 
 /** What was selected in a terminal, a file or the chat, to go with the next prompt. */

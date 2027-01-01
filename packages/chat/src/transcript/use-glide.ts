@@ -136,6 +136,12 @@ export function useOpening(box: RefObject<HTMLElement | null>, opens: boolean, o
   }, [box, opens])
 }
 
+/** Once the message that this is in has come out of the composer (`lift`). */
+export async function arrived(part: Element): Promise<void> {
+  const flights = part.closest('[data-slot="message-content"]')?.getAnimations({ subtree: true }) ?? []
+  await Promise.allSettled(flights.map(({ finished }) => finished))
+}
+
 /** How much lower it is drawn than where it is going. "none" when it is there. */
 export const leftOf = (el: Element | null) =>
   (el && Number.parseFloat(getComputedStyle(el).translate.split(" ")[1] ?? "")) || 0

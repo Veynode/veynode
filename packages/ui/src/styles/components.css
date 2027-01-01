@@ -1043,13 +1043,14 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   width: calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--edge-room));
 }
 /* A list alone under the title scrolls under it. One that is longer opens half as high as the screen, and a finger pulls
-   it up from there (`lib/pull-up.ts`), to the screen's edges. */
+   it up from there (`lib/pull-up.ts`), to the screen's edges. One on a page that is turned away (`data-leaves`) no longer
+   counts: the drawer would be cut to half the screen at once, and leap again when that page is gone. */
 [data-slot="dialog-body"]:has(> [data-slot="dialog-scroll"]:not([data-tall])) {
   grid-template-rows: auto minmax(0, 1fr);
 }
-[data-slot="drawer-popup"][data-dialog]:not([data-tall]):has([data-slot="dialog-scroll"]:not([data-tall])):not(
-    :has([data-slot="steps"][data-tall])
-  ) {
+[data-slot="drawer-popup"][data-dialog]:not([data-tall]):has(
+    [data-slot="dialog-scroll"]:not([data-tall], [data-leaves])
+  ):not(:has([data-slot="steps"][data-tall])) {
   --opens-half: 1;
   &:not([data-up]) {
     max-height: min(

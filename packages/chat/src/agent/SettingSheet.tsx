@@ -4,6 +4,7 @@ import {
   Actions,
   ActionsRow,
   AnimatePresence,
+  awaitOwnKeyboard,
   Button,
   type CardPart,
   Dialog,
@@ -170,6 +171,7 @@ function useTurn(shown: string) {
   const [gone] = useState((): Gone => new Map())
   const left = useRef<{ height: number; bodyHeight: number; scrolled: number; pageHeight: number }>(undefined)
   const stop = useRef<() => void>(undefined)
+  const keyboard = useRef<() => void>(undefined)
   const still = useReducedMotion()
   const body = () => frame.current?.closest<HTMLElement>('[data-slot="dialog-body"]')
   const leave = () => {
@@ -206,8 +208,18 @@ function useTurn(shown: string) {
         height: leaves ? height : "",
         translate: leaves && from ? `0 ${-from.scrolled}px` : "",
       })
+      // The drawer takes its shape from the page that comes alone.
+      for (const list of page.querySelectorAll('[data-slot="dialog-scroll"]'))
+        list.toggleAttribute("data-leaves", leaves)
     }
     inside.scrollTo({ top: 0, behavior: "instant" })
+    // The keyboard of a field on the page that leaves goes now, and the drawer does not stand on it meanwhile.
+    const field = document.activeElement
+    if (pages.some((page) => page.dataset["page"] !== shown && page.contains(field))) {
+      popup.current.focus({ preventScroll: true })
+      keyboard.current?.()
+      keyboard.current = awaitOwnKeyboard(popup.current)
+    }
     const takeOut = () => {
       for (const remove of [...gone.values()]) remove()
     }
@@ -218,7 +230,12 @@ function useTurn(shown: string) {
     const height = popup.current.offsetHeight
     const bodyHeight = Math.max(from.bodyHeight, inside.offsetHeight)
     Object.assign(inside.style, { flex: "none", height: `${bodyHeight}px` })
-    const growing = popup.current.animate({ height: [`${from.height}px`, `${height}px`] }, TURN)
+    // The page that comes may allow less than the one that leaves had: the drawer would be cut to that at once.
+    const most = `${Math.max(from.height, height)}px`
+    const growing = popup.current.animate(
+      { height: [`${from.height}px`, `${height}px`], maxHeight: [most, most] },
+      TURN,
+    )
     const ways = [growing, name.current?.animate({ opacity: [0, 1] }, TURN)]
     const leaving: Animation[] = []
     for (const page of pages) {
@@ -248,7 +265,13 @@ function useTurn(shown: string) {
       takeOut()
     }
   }, [shown, still, gone])
-  useLayoutEffect(() => () => stop.current?.(), [])
+  useLayoutEffect(
+    () => () => {
+      stop.current?.()
+      keyboard.current?.()
+    },
+    [],
+  )
   return { popup, frame, name, gone, leave }
 }
 

@@ -87,6 +87,7 @@ export { highlightInWorker } from "./diff/highlight-in-worker"
 // The input of a chat.
 export * from "./composer/Composer"
 export { enterSends } from "./composer/enter-sends"
+export { awaitOwnKeyboard } from "./lib/own-keyboard"
 export { DeferredRow, scrollAreaOf, useDeferredRowRef } from "./lib/stretch"
 
 // Motion: layout, exits and gestures (the rest of the motion language is CSS).

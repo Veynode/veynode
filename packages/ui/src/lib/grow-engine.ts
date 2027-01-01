@@ -16,9 +16,10 @@ const isMoving = (dialog: HTMLElement) =>
  * skeleton, the dialog goes to its new height instead of being there at once. `auto` to `auto` is no transition to CSS.
  * When it becomes another meanwhile, it turns to that from where it is.
  *
- * It does not where something else has changed it: the keyboard, by the greatest height there is, the window, or a drawer
- * over it. Nor on a phone with a field over a list (`data-tall`), which is as high as it can be from the start: iOS
- * would bring the keyboard up for a field that is still on its way.
+ * It does not where something else has changed it: the keyboard, the window, a finger that pulls it up (`pull-up.ts`), or
+ * a drawer over it. That it may be less high than before, as with a long list now in it, is no such thing. Nor on a phone
+ * with a field over a list (`data-tall`), which is as high as it can be from the start: iOS would bring the keyboard up
+ * for a field that is still on its way.
  *
  * Called with the dialog in the page, answers with what ends it.
  */
@@ -27,7 +28,7 @@ export function growSmoothly(dialog: HTMLElement): () => void {
   const look = () => ({
     height: dialog.offsetHeight,
     width: dialog.offsetWidth,
-    most: getComputedStyle(dialog).maxHeight,
+    keyboard: parseFloat(getComputedStyle(dialog).getPropertyValue("--keyboard-inset")) || 0,
     window: innerHeight,
   })
   /** As it was seen last, or as it will be at the end of the way it is on. */
@@ -74,10 +75,13 @@ export function growSmoothly(dialog: HTMLElement): () => void {
     // It is measured before the dialog sets off, and is less high then.
     const most = `${body?.offsetHeight}px`
     const held = body && body.scrollHeight > body.clientHeight && { maxHeight: [most, most] }
+    // It may have been higher than it may be now, and would be cut to that at once.
+    const isOver = from > parseFloat(getComputedStyle(dialog).maxHeight)
     // Its rows keep their height, and no scrollbar shows.
     const way = dialog.animate(
       {
         height: [`${from}px`, `${last.height}px`],
+        ...(isOver && { maxHeight: [`${from}px`, `${from}px`] }),
         alignContent: ["start", "start"],
         overflowY: ["hidden", "hidden"],
       },
@@ -111,9 +115,9 @@ export function growSmoothly(dialog: HTMLElement): () => void {
     const from = last
     const now = (last = look())
     if (!from?.height || !now.height || Math.abs(from.height - now.height) < 2) return
-    if (from.width !== now.width || from.most !== now.most || from.window !== now.window) return
+    if (from.width !== now.width || from.keyboard !== now.keyboard || from.window !== now.window) return
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    if (isUnder || dialog.matches("[data-ending-style]")) return
+    if (dialog.style.height || isUnder || dialog.matches("[data-ending-style]")) return
     // What has moved while the dialog did is made up for now, or it would jump by all of that.
     if (arrived !== document.timeline.currentTime && isMoving(dialog)) return
     const body = bodyOf()

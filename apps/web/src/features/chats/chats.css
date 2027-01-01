@@ -153,6 +153,13 @@
   flex: none;
   min-width: 0;
   padding-top: 8px;
+  /* The way to the first computer lies over the picture of that, in the same place. */
+  &[data-adds] {
+    position: relative;
+    > [data-over] {
+      top: 8px;
+    }
+  }
 }
 [data-slot="dock"] {
   position: absolute;

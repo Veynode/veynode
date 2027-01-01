@@ -15,6 +15,7 @@
 }
 [data-slot="overview-stage"] {
   --gap: 24px;
+  position: relative; /* for first-computer.css */
   max-width: 48rem;
   margin: 0 auto;
 
@@ -32,6 +33,10 @@
   /* In a low window smaller, so that the Apps are seen too. */
   [data-slot="computer"] {
     width: clamp(140px, (100% - (var(--across) - 1) * var(--gap)) / var(--across), 56vh);
+  }
+  /* One alone is the page's, and yet not as wide as the composer. */
+  [data-slot="computer"]:only-child {
+    width: clamp(140px, 100%, min(35rem, 72vh));
   }
   [data-part="screen"] {
     margin-bottom: 10px;
@@ -317,53 +322,5 @@
     height: 40px;
     margin: 12px 0 0;
     font-size: 16px;
-  }
-}
-
-/* Until there is a chat, over the computers: how to begin one. */
-[data-slot="first-start"] {
-  display: grid;
-  gap: 20px;
-  margin-bottom: 36px;
-
-  > header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 0 4px;
-  }
-  h2 {
-    font-size: 24px;
-    line-height: 32px;
-    font-weight: 600;
-  }
-  h3 {
-    margin-bottom: 10px;
-    padding: 0 4px;
-    font-weight: 600;
-  }
-  section {
-    min-width: 0;
-  }
-  p {
-    display: grid;
-    height: 136px;
-    padding: 0 24px;
-    place-items: center;
-    border: 1px dashed color-mix(in srgb, var(--foreground) 9%, transparent);
-    border-radius: var(--corner-panel);
-    color: var(--muted-foreground);
-    text-align: center;
-    text-wrap: balance;
-  }
-}
-
-@container (width >= 56rem) {
-  [data-slot="first-start"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    > header {
-      grid-column: 1 / -1;
-    }
   }
 }

@@ -1,11 +1,11 @@
 import { useMode } from "@veynode/navigation/react"
-import { Button, SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
+import { SidebarContent, SidebarGroup, SidebarMenu, Sticker } from "@veynode/ui"
 import { useAtomValue, useSetAtom } from "jotai"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { usePageIsOld } from "../../data/new-page"
 import { nodes, useNode, useOfNodes, usePlaces } from "../../data/node"
-import { hasUpdate, type Place, tooOld } from "../../data/nodes"
+import { hasUpdate, tooOld } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { unsavedCode } from "../../shell/account"
 import { computerUsers } from "../../shell/computer-use"
@@ -13,9 +13,8 @@ import { installOffered } from "../../shell/install"
 import { hasMouse } from "../../shell/keys-free"
 import { COMES, later } from "../../shell/later"
 import { NavRow } from "../../shell/NavRow"
-import { Empty } from "../../shell/Page"
 import { writesAtOnceAtom } from "../../shell/new-chat"
-import { newsOf, useWayBack } from "../../shell/reach"
+import { newsOf } from "../../shell/reach"
 import { hasScheduled, useScheduledMark } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
@@ -23,10 +22,13 @@ import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 import { MOVED_TO } from "../../data/hosted"
 import { movedSeen } from "./moved-seen"
+import { useFirstComputer } from "./overview/use-first-computer"
 import { phoneOffered } from "./phone-offered"
 import { useDeepFoot } from "./use-deep-foot"
 import { useSideStrip } from "./use-side-strip"
 import "./chats.css"
+
+const CARD_COMES = <i hidden {...COMES} />
 
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
@@ -34,10 +36,14 @@ const SessionList = later(getSessionList, <SessionListSkeleton />)
 
 const PhoneWaiting = later(async () => (await import("./overview/PhoneWaiting")).PhoneWaiting, null)
 
+/** Seldom there: until the first chat, and before that until the first computer. */
+const PhoneFirst = later(async () => (await import("./overview/PhoneFirst")).PhoneFirst, CARD_COMES)
+const FirstComputer = later(async () => (await import("./overview/FirstComputer")).FirstComputer, CARD_COMES)
+const NoComputer = later(async () => (await import("./NoComputer")).NoComputer, CARD_COMES)
+
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
-const CARD_COMES = <i hidden {...COMES} />
 const CodeNotice = later(async () => (await import("./CodeNotice")).CodeNotice, CARD_COMES)
 /** Counts what runs. Until then its place is there. */
 const RunningRow = later(async () => (await import("./RunningRow")).RunningRow, <li className="h-8" {...COMES} />)
@@ -60,6 +66,8 @@ export function ChatsPage() {
   const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
   const { status } = useNode()
   const places = usePlaces()
+  const hasNone = places.length === 0
+  const first = useFirstComputer(places)
   const hasChats = useOfNodes(() => nodes.view().sessions.length > 0)
   const saysWhatRuns = useOfNodes(() => nodes.view().live.some(({ view }) => view.running !== undefined))
   const pageIsOld = usePageIsOld()
@@ -72,6 +80,8 @@ export function ChatsPage() {
   useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
+  // There the page beside the list has the way to the first computer, and sees it to its end.
+  const adds = phone ? first.adds : hasNone ? "waits" : undefined
   const [probe, deep] = useDeepFoot()
   const list = useRef<HTMLDivElement>(null)
   const [sides, side] = useSideStrip()
@@ -83,6 +93,10 @@ export function ChatsPage() {
     status === "connecting" ||
     (status === "online" && places.some(({ view }) => view.status === "connecting")) ||
     places.some(({ reach }) => reach === "lapse" || reach === "reconnecting")
+  // Once it was told that there are none, a connection that breaks for a moment changes nothing.
+  const [knowsNone, setKnowsNone] = useState(false)
+  const toldNone = !hasNone && !hasChats && (knowsNone || (status === "online" && !coming))
+  if (toldNone !== knowsNone) setKnowsNone(toldNone)
   // The chats are in the list as they were last. That one computer of several is away, New and its chats say.
   const offline = places.every(({ view }) => view.status !== "online" && view.status !== "connecting")
   const lost = offline
@@ -123,7 +137,7 @@ export function ChatsPage() {
             icon={<Sticker kind="newChat" size={24} />}
             label="New"
           />
-          <GlobalRow />
+          {!hasNone && <GlobalRow />}
           {saysWhatRuns && <RunningRow />}
           {hasScheduled(places) && (
             <NavRow
@@ -162,31 +176,20 @@ export function ChatsPage() {
         className="pt-(--head) pb-(--foot) md:scroll-fade-t md:[--scroll-fade-reveal:1.5rem] md:[--scroll-fade-t-size:1.5rem]"
       >
         {!phone && <SidebarGroup className="pt-1.5">{pages}</SidebarGroup>}
-        {phone && !start && places.length > 0 && (
-          <div data-slot="phone-top">
-            <Computers places={places} marked />
+        {phone && !start && (
+          <div data-slot="phone-top" data-adds={adds}>
+            {!hasNone && <Computers places={places} marked />}
+            {adds && <FirstComputer {...first} />}
           </div>
         )}
-        {hasChats ? (
+        {adds === "waits" ? null : hasChats ? (
           <SessionList />
         ) : start ? (
           <StartVeynode />
-        ) : coming ? (
+        ) : coming && !knowsNone ? (
           <SessionListSkeleton />
         ) : phone ? (
-          <Empty
-            title={offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
-            detail={offline ? undefined : "Start one here, and go on with it on any computer"}
-            sticker={offline ? "laptop" : "newChat"}
-            state={offline ? "gone" : undefined}
-            main
-          >
-            {!offline ? (
-              <Button onClick={() => navigator.to("/new")}>New chat</Button>
-            ) : (
-              lost && <WayBack place={lost} />
-            )}
-          </Empty>
+          <PhoneFirst places={places} lost={lost} isOffline={offline} />
         ) : (
           <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground">
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
@@ -203,25 +206,14 @@ export function ChatsPage() {
       {!hasUpdates && !isMoved && phone && !wasInstallOffered && !start && status === "online" && <InstallNotice />}
       {/* One that is too old has the notice above. */}
       {lost && hasChats && tooOld(lost.view) !== "computer" && <LostNotice place={lost} canTry={phone} />}
-      {phone && (
-        <nav data-slot="dock">
+      {hasNone && <NoComputer />}
+      {phone && adds !== "waits" && (
+        <nav data-slot="dock" data-rises={adds ? "" : undefined}>
           <i ref={probe} aria-hidden />
           <i ref={sides} data-part="sides" aria-hidden />
           {pages}
         </nav>
       )}
     </div>
-  )
-}
-
-/** Nothing for a computer that is known to be off. */
-function WayBack({ place }: { place: Place }) {
-  const back = useWayBack(place)
-  return (
-    back && (
-      <Button variant="outline" onClick={back.act}>
-        {back.label}
-      </Button>
-    )
   )
 }

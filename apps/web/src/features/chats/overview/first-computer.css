@@ -1,0 +1,300 @@
+/* The way to the first computer: a dark screen where the picture of that one will be, and under it what there is to choose.
+   It stands in the page while there is no computer. Once there is one it lies over that, and fades. */
+[data-slot="first-computer"] {
+  --screen-width: min(35rem, 72vh);
+  width: 100%;
+
+  &[data-over] {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+  }
+  [data-part="dark"] {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    width: clamp(140px, 100%, var(--screen-width));
+    /* As high whatever is in it: a long text scrolls in the window. */
+    min-height: 0;
+    aspect-ratio: 16 / 10;
+    margin: 0 auto 10px;
+    place-items: center;
+    border-radius: var(--corner-card);
+    background: #19191b;
+    box-shadow:
+      0 0 0 1px rgb(from var(--foreground) r g b / 0.08),
+      0 10px 28px -12px rgb(0 0 0 / 0.28);
+  }
+  /* A window on that computer, dark in either theme. As high whatever is in it. */
+  [data-part="window"] {
+    display: grid;
+    grid-template: 32px minmax(0, 1fr) / minmax(0, 1fr);
+    width: 78%;
+    height: 62%;
+    overflow: hidden;
+    border-radius: 12px;
+    background: #29292c;
+    color: #f1f1f3;
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.09),
+      0 18px 40px rgb(0 0 0 / 0.4);
+  }
+  [data-part="bar"] {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    background: #353539;
+    > i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgb(255 255 255 / 0.18);
+    }
+    > b {
+      position: absolute;
+      inset: 0;
+      color: #b9b9bf;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 32px;
+      text-align: center;
+    }
+  }
+  [data-part="inside"] {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+    line-height: 20px;
+
+    > code {
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      font-family: var(--font-mono);
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      user-select: all;
+      &[data-prompt]::before {
+        color: #8fd3a0;
+        content: attr(data-prompt) " ";
+      }
+    }
+    > [data-part="steps"] {
+      padding: 0;
+      color: #b9b9bf;
+      font-size: 14px;
+      b {
+        color: #f1f1f3;
+      }
+    }
+  }
+  [data-part="news"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    color: #b9b9bf;
+    overflow-wrap: anywhere;
+    b {
+      color: #f1f1f3;
+      font-weight: 500;
+    }
+    > svg {
+      flex: none;
+    }
+  }
+  h2 {
+    font-weight: 600;
+    text-align: center;
+  }
+  [data-part="controls"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding-top: 22px;
+
+    /* As wide whatever it says. */
+    > [data-slot="button"] {
+      min-width: 176px;
+    }
+    > [data-slot="collapsible-content"] {
+      width: 100%;
+      max-width: 24rem;
+    }
+  }
+  [data-part="more"] {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    min-height: 32px;
+    > a {
+      color: var(--muted-foreground);
+    }
+  }
+  /* The page is as dark as the screen there, which has to be darker to be seen. */
+  @media (width >= 744px) {
+    .dark & [data-part="dark"] {
+      background: #09090a;
+    }
+  }
+
+  @media (width < 744px) {
+    --screen-width: 420px;
+    padding: 0 max(16px, var(--stack-inset-right, 0px)) 0 max(16px, var(--stack-inset-left, 0px));
+    [data-part="dark"] {
+      margin: 0 0 8px;
+      box-shadow: none;
+    }
+    [data-part="window"] {
+      width: 92%;
+      height: 86%;
+    }
+    [data-part="inside"] {
+      gap: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 18px;
+    }
+    h2 {
+      padding-left: 4px;
+      font-size: 16px;
+      line-height: 24px;
+      text-align: left;
+    }
+    [data-part="controls"] {
+      flex-direction: column;
+      padding-top: 20px;
+    }
+    [data-part="more"] {
+      flex: none;
+    }
+  }
+
+  /* The screen lights up: its picture is there already, under this. */
+  [data-part="dark"] {
+    transition: opacity 900ms ease;
+  }
+  :is(h2, [data-part="controls"]) {
+    transition: opacity 350ms var(--ease-out);
+  }
+  &[data-leaves] :is([data-part="dark"], h2, [data-part="controls"]) {
+    opacity: 0;
+  }
+}
+/* What is under it waits until this goes. */
+[data-adds="waits"] > [data-slot="computers"] {
+  opacity: 0;
+}
+[data-adds="leaves"] > [data-slot="computers"] :is([data-part="name"], [data-part="status"]) {
+  animation: first-rises 400ms 300ms var(--ease-out) backwards;
+  --from: 0;
+}
+[data-adds="leaves"] > [data-slot="first-agents"],
+[data-adds="leaves"] ~ [data-slot="first-agents"] {
+  animation: first-rises 500ms 550ms var(--ease-out) backwards;
+}
+[data-rises] {
+  animation: first-rises 600ms 750ms var(--ease-out) backwards;
+  --from: 24px;
+}
+@keyframes first-rises {
+  from {
+    opacity: 0;
+    translate: 0 var(--from, 14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="first-computer"] :is([data-part="dark"], h2, [data-part="controls"]) {
+    transition: none;
+  }
+  [data-rises],
+  [data-adds="leaves"] > [data-slot="first-agents"],
+  [data-adds="leaves"] ~ [data-slot="first-agents"],
+  [data-adds="leaves"] > [data-slot="computers"] :is([data-part="name"], [data-part="status"]) {
+    animation: none;
+  }
+}
+
+/* Its agents, as large as the Apps that will be there. */
+[data-slot="first-agents"] {
+  display: flex;
+  justify-content: center;
+  min-height: 100px;
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 18px;
+
+  button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    width: 104px;
+    height: 100px;
+    padding: 8px 4px;
+    border-radius: var(--corner-panel);
+    transition: background-color var(--dur-tint) var(--ease-out);
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    @media (hover: hover) {
+      &:hover {
+        background: var(--surface);
+      }
+    }
+  }
+  /* The icon, alone or with the sign that it is at work. */
+  button > div {
+    display: grid;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+  [data-lacks] > :first-child,
+  [data-opening] > :first-child {
+    opacity: 0.45;
+  }
+  button > span {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-part="does"] {
+    color: var(--primary);
+  }
+  [data-part="add"] {
+    border-radius: 13px;
+    background: rgb(from var(--foreground) r g b / 0.05);
+    color: var(--muted-foreground);
+    > svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+  /* Four, with the one that leads to the others. */
+  @media (width < 744px) {
+    padding: 0 8px;
+    > li {
+      min-width: 0;
+      flex: 1;
+    }
+    > li:nth-last-child(2):nth-child(n + 4) {
+      display: none;
+    }
+    button {
+      width: 100%;
+    }
+  }
+}

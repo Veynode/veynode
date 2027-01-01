@@ -25,6 +25,12 @@ export const newRecoveryCode = atom(
   },
 )
 
+/**
+ * On a gateway's page: who is signed in, and has no computer yet. The gate says so once it knows, and the pages are there
+ * then, where New adds the first one. So the page stays as that computer joins.
+ */
+export const addsFirstAtom = atom(false)
+
 /** Said of a computer that the others can use, and that can use none of them. */
 export const ONLY_CONTROLLED = "Only controlled"
 

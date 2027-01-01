@@ -1,5 +1,4 @@
-import { queryOptions, useQuery } from "@tanstack/react-query"
-import { type ComputerLook, currentGateway, GATEWAY, type MyAccount, writeLook } from "@veynode/protocol"
+import type { ComputerLook } from "@veynode/protocol"
 import {
   Button,
   Collapsible,
@@ -15,191 +14,122 @@ import {
   useCopy,
 } from "@veynode/ui"
 import { ChevronDownIcon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import type { ReactNode } from "react"
 
-import { node } from "../data/node"
-import { accountQuery } from "./account"
 import { COMPUTERS, IconChoice, MACS } from "./IconChoice"
-import { type Guide, GuideLink, INSTALL, INSTALL_WINDOWS, OtherWay, StoreButton, unixGuide } from "./InstallSteps"
+import { type Guide, GuideLink, OtherWay, StoreButton, unixGuide } from "./InstallSteps"
 import { lookOf } from "./look"
 import { OnlyControlled } from "./OnlyControlled"
+import { type AddingComputer, type Line, useAddComputer, type Way } from "./use-add-computer"
 
-/** While somebody looks here, a computer that has just joined is soon in the account. */
-const LOOK_MS = 3000
-/** After a while less often: veynode.com counts what is asked in a row, and begins anew after ten seconds without. */
-const LATER_MS = 11_000
-const SOON_MS = 3 * 60_000
-/** Whoever copies the line at the last moment still has this long to paste it, and to wait for what it installs. */
-const SPARE_MS = 2 * 60_000
-
-const endOf = ({ until }: { until: number }) => until - SPARE_MS
-
-/** Who has copied it and still waits after this long is told where to look. */
-const LONG_MS = 60_000
-
-/**
- * In quotes only where a shell would make something else of it: of a gateway's address such as http://[::1], or of a name
- * with spaces. A `vn` from before does not know --icon, and in quotes it does not look at it.
- */
-const inShell = (code: string) => (/[[\]~]| --(icon|name) /.test(code) ? `'${code}'` : code)
-const onUnix = (code: string) => `${INSTALL} sh -s -- ${inShell(code)}`
-const onWindows = (code: string) => `$env:VEYNODE_LOGIN_CODE='${code}'; ${INSTALL_WINDOWS}`
-
-/** For a coding agent that runs on that computer. Its shell may have no terminal: then nobody is asked anything. */
-const forAgent = (code: string, email: string) => `Install Veynode on this computer and add it to my account, ${email}.
-
-On macOS or Linux, run:
-${onUnix(code)}
-
-On Windows, run in PowerShell:
-${onWindows(code)}
-
-- It needs the network and my home folder, but no sudo or administrator.
-- If it asks to add this computer to the account of ${email}, answer y. If this computer is in another account already, ask me first.
-- The code in it is good once and for a few minutes. If it has run out, ask me for a new one.
-- If it fails, tell me the error and help me fix it.
-- At the end run "vn status" (~/.local/bin/vn if vn is not found) and tell me if it worked.`
-
-/** A code is good for one computer: once that is in the account it takes another. The dialog may be opened again meanwhile. */
-const codeQuery = (account: MyAccount | null | undefined, controlled: boolean) =>
-  queryOptions({
-    queryKey: [
-      "login-code",
-      controlled,
-      account?.here,
-      account?.devices.filter(({ kind }) => kind === "computer").map(({ id }) => id),
-    ],
-    queryFn: () => node.request(controlled ? "account/controlled_code" : "account/login_code", {}),
-    enabled: !!account,
-    staleTime: ({ state }) => (state.data ? endOf(state.data) - state.dataUpdatedAt : 0),
-    // Not again and again when there is none to be had: then there is a button.
-    refetchInterval: ({ state }) =>
-      state.status !== "error" && !!state.data && Math.max(endOf(state.data) - Date.now(), 1000),
-    refetchOnWindowFocus: true,
-  })
-
-/** The ways to add a computer to the account, and the waiting for it. Whoever shows this sees it come. */
+/** The ways to add a computer to the account, in a dialog. */
 export function AddComputer() {
-  const [since] = useState(Date.now)
-  const [controlled, setControlled] = useState(false)
-  const { data: account } = useQuery({
-    ...accountQuery,
-    refetchInterval: () => (Date.now() - since < SOON_MS ? LOOK_MS : LATER_MS),
-  })
-  const { data, error, isFetching, refetch } = useQuery(codeQuery(account, controlled))
-  const [look, setLook] = useState<ComputerLook>({})
-  const [now, setNow] = useState(Date.now)
-  const [copiedAt, setCopiedAt] = useState<number>()
-  const [first] = useState(() => (/Windows/.test(navigator.userAgent) ? "windows" : "unix"))
-  const [system, setSystem] = useState<string>(first)
-  const [wantsLine, setWantsLine] = useState(false)
-  // What is from the Store asks for veynode.com, and a line says which gateway it is.
-  const isInStore = !!account && currentGateway(account.gateway) === GATEWAY
-  const hasLine = system !== "windows" || !isInStore || wantsLine
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const left = data ? Math.max(Math.ceil((endOf(data) - now) / 1000), 0) : 0
-  const code = left > 0 && data ? data.code + writeLook(look) : undefined
-  const way = { code, onCopied: () => setCopiedAt(Date.now()) }
+  const adding = useAddComputer()
+  const { way, setWay, email, lines, hasLine, isInStore, wantsLine, setWantsLine, failure, waits, onCopied } = adding
   return (
     <div className="flex w-full min-w-0 flex-col gap-4">
-      <Tabs value={system} onValueChange={setSystem} className="gap-4">
-        <TabsList className="w-full">
-          <TabsTrigger value="unix">Mac, Linux</TabsTrigger>
-          <TabsTrigger value="windows">Windows</TabsTrigger>
-          <TabsTrigger value="agent">With AI</TabsTrigger>
-        </TabsList>
+      <Tabs value={way} onValueChange={(value) => setWay(value as Way)} className="gap-4">
+        <WayTabs className="w-full" />
         <TabsContent value="unix">
-          <Way {...way} around={onUnix} guide={unixGuide()}>
+          <ByLine line={lines.unix} onCopied={onCopied} guide={unixGuide()}>
             In <b>Terminal</b> on that computer
-          </Way>
+          </ByLine>
         </TabsContent>
         <TabsContent value="windows">
           <div className="flex flex-col gap-3">
             {hasLine ? (
-              <Way {...way} around={onWindows} guide="windows">
+              <ByLine line={lines.windows} onCopied={onCopied} guide="windows">
                 In <b>PowerShell</b> on that computer
-              </Way>
+              </ByLine>
             ) : (
-              <FromStore email={account.email} />
+              <FromStore email={email} />
             )}
             {isInStore && <OtherWay wantsLine={wantsLine} onChange={setWantsLine} />}
           </div>
         </TabsContent>
         <TabsContent value="agent">
-          <Way {...way} button="Copy prompt" around={(it) => forAgent(it, account?.email ?? "")}>
+          <ByLine line={lines.agent} onCopied={onCopied} button="Copy prompt">
             For a coding agent on that computer
-          </Way>
+          </ByLine>
         </TabsContent>
       </Tabs>
-      {!hasLine ? null : error && code === undefined ? (
+      {!hasLine ? null : failure !== undefined ? (
         <div role="alert" className="flex items-center justify-between gap-3 pl-3 text-sm text-muted-foreground">
-          <p className="min-w-0 wrap-anywhere">{error.message}</p>
-          <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+          <p className="min-w-0 wrap-anywhere">{failure}</p>
+          <Button variant="outline" disabled={adding.isFetching} onClick={adding.retry}>
             Try again
           </Button>
         </div>
       ) : (
-        copiedAt !== undefined && (
+        waits && (
           <div
             role="status"
             className="flex items-center gap-2 px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:text-foreground"
           >
             <Spinner className="flex-none" />
-            {now - copiedAt > LONG_MS ? (
-              <p>
-                Still nothing? Look there: it may wait for your y, or say what went wrong. Then copy and run it again.
-              </p>
-            ) : (
-              <p>
-                Waiting for that computer. If it asks, type <b>y</b> there.
-              </p>
-            )}
+            <Waits for={waits} />
           </div>
         )
       )}
       {hasLine && (
         <Collapsible>
-          <CollapsibleTrigger render={<Button variant="ghost" className="w-full text-muted-foreground" />}>
-            Options
-            <ChevronDownIcon data-chevron />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="flex flex-col gap-3 pt-3">
-              <Look
-                look={look}
-                onChange={(changed) => {
-                  setLook(changed)
-                  // The line copied before does not say it.
-                  setCopiedAt(undefined)
-                }}
-              />
-              <OnlyControlled
-                checked={controlled}
-                onChange={(is) => {
-                  setControlled(is)
-                  // The line copied before is of the other kind.
-                  setCopiedAt(undefined)
-                }}
-              />
-            </div>
-          </CollapsibleContent>
+          <OptionsTrigger className="w-full" />
+          <AddOptions {...adding.options} />
         </Collapsible>
       )}
     </div>
   )
 }
 
+export const WayTabs = ({ className }: { className?: string }) => (
+  <TabsList className={className}>
+    <TabsTrigger value="unix">Mac, Linux</TabsTrigger>
+    <TabsTrigger value="windows">Windows</TabsTrigger>
+    <TabsTrigger value="agent">With AI</TabsTrigger>
+  </TabsList>
+)
+
+export const Waits = ({ for: how }: { for: NonNullable<AddingComputer["waits"]> }) =>
+  how === "long" ? (
+    <p>Still nothing? Look there: it may wait for your y, or say what went wrong. Then copy and run it again.</p>
+  ) : (
+    <p>
+      Waiting for that computer. If it asks, type <b>y</b> there.
+    </p>
+  )
+
+/** With `AddOptions` in a `Collapsible`. */
+export const OptionsTrigger = ({ className }: { className?: string }) => (
+  <CollapsibleTrigger render={<Button variant="ghost" className={`text-muted-foreground ${className ?? ""}`} />}>
+    Options
+    <ChevronDownIcon data-chevron />
+  </CollapsibleTrigger>
+)
+
+export const AddOptions = ({ look, controlled, setLook, setControlled }: AddingComputer["options"]) => (
+  <CollapsibleContent>
+    <div className="flex flex-col gap-3 pt-3">
+      <Look look={look} onChange={setLook} />
+      <OnlyControlled checked={controlled} onChange={setControlled} />
+    </div>
+  </CollapsibleContent>
+)
+
 /** Without a line there is no code: whoever signs in there has the computer in the account. */
 const FromStore = ({ email }: { email: string }) => (
   <>
     <StoreButton />
-    <p className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:wrap-anywhere [&_b]:text-foreground">
-      Install it on that computer. Then sign in there under <b>Settings, Account</b> as <b>{email}</b>.
-    </p>
+    <StoreSteps email={email} />
   </>
+)
+
+export const StoreSteps = ({ email }: { email: string }) => (
+  <p
+    data-part="steps"
+    className="px-3 text-sm text-muted-foreground [&_b]:font-medium [&_b]:wrap-anywhere [&_b]:text-foreground"
+  >
+    Install it on that computer. Then sign in there under <b>Settings, Account</b> as <b>{email}</b>.
+  </p>
 )
 
 /** What the computer is to be called and look like. Left alone, it is called as its system says. */
@@ -236,51 +166,69 @@ function Look({ look, onChange }: { look: ComputerLook; onChange: (look: Compute
   )
 }
 
-type WayProps = {
+/** `prompt`: what the shell has before it, which is not copied. */
+type CodeProps = { line: Line; onCopied: () => void; prompt?: string | undefined; className?: string }
+
+/** It is copied whole, also by hand. */
+export const Code = ({ line: { whole, shown }, onCopied, prompt, className }: CodeProps) => (
+  <code
+    data-prompt={prompt}
+    className={className}
+    onCopy={(event) => {
+      event.preventDefault()
+      if (whole === undefined) return
+      event.clipboardData.setData("text/plain", whole)
+      onCopied()
+    }}
+  >
+    {shown}
+  </code>
+)
+
+type CopyProps = { line: Line; onCopied: () => void; children: ReactNode; className?: string }
+
+export function CopyLine({ line: { whole }, onCopied, children, className }: CopyProps) {
+  const [copied, copy] = useCopy("Could not copy. Select the text instead")
+  return (
+    <Button
+      size="lg"
+      className={className}
+      disabled={whole === undefined}
+      onClick={() => {
+        if (whole === undefined) return
+        onCopied()
+        void copy(whole)
+      }}
+    >
+      {copied ? "Copied" : children}
+    </Button>
+  )
+}
+
+type ByLineProps = {
   /** What to do with it. */
   children: ReactNode
-  /** Undefined: it is not there yet, or not any more. */
-  code: string | undefined
-  around: (code: string) => string
+  line: Line
   button?: string
   guide?: Guide
   onCopied: () => void
 }
 
-/** One text to copy. Its code is shown shortened, and copied whole, also by hand. */
-function Way({ children, code, around, button = "Copy command", guide, onCopied }: WayProps) {
-  const [copied, copy] = useCopy("Could not copy. Select the text instead")
-  const whole = code === undefined ? undefined : around(code)
+function ByLine({ children, line, button = "Copy command", guide, onCopied }: ByLineProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3 px-3 text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
         <p className="min-w-0">{children}</p>
         {guide && <GuideLink guide={guide} />}
       </div>
-      <code
+      <Code
+        line={line}
+        onCopied={onCopied}
         className="max-h-56 overflow-y-auto overscroll-contain rounded-xl bg-muted p-3 font-mono text-sm wrap-anywhere whitespace-pre-wrap select-all"
-        onCopy={(event) => {
-          event.preventDefault()
-          if (whole === undefined) return
-          event.clipboardData.setData("text/plain", whole)
-          onCopied()
-        }}
-      >
-        {/* With a word joiner after each hyphen, or a line could end within `-s` or `--`. Copied is the text without. */}
-        {around(code?.replace(/^(vn_.{4})\S+/, "$1…") ?? "…").replace(/-(?=[\w-])/g, "-\u2060")}
-      </code>
-      <Button
-        size="lg"
-        className="w-full"
-        disabled={whole === undefined}
-        onClick={() => {
-          if (whole === undefined) return
-          onCopied()
-          void copy(whole)
-        }}
-      >
-        {copied ? "Copied" : button}
-      </Button>
+      />
+      <CopyLine line={line} onCopied={onCopied} className="w-full">
+        {button}
+      </CopyLine>
     </div>
   )
 }

@@ -1,20 +1,20 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { LonePage } from "@veynode/navigation/react"
-import { Button, Spinner, Sticker } from "@veynode/ui"
-import { useAtom, useAtomValue } from "jotai"
+import { useQuery } from "@tanstack/react-query"
+import { LonePage, useMode } from "@veynode/navigation/react"
+import { Button, Spinner } from "@veynode/ui"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import type { MyAccount } from "@veynode/protocol"
-import { type ReactNode, useState, useSyncExternalStore } from "react"
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react"
 
 import { kept } from "../../data/far/kept"
 import { MOVED_TO } from "../../data/hosted"
 import { mailedLink } from "../../data/mailed-link"
 import { loadAnew } from "../../data/new-page"
-import { nodeMutation } from "../../data/queries"
-import { accountQuery, newRecoveryCode, unsavedCode } from "../../shell/account"
-import { AddComputer } from "../../shell/AddComputer"
+import { HOME, useAppNavigator } from "../../navigation"
+import { accountQuery, addsFirstAtom, newRecoveryCode, unsavedCode } from "../../shell/account"
 import { Heading } from "../../shell/Heading"
 import { HomeScreenSteps } from "../../shell/HomeScreenSteps"
 import { installWay } from "../../shell/install"
+import { Leave } from "../../shell/Leave"
 import { Logo } from "../../shell/Logo"
 import { Lost, LostButton } from "../../shell/Lost"
 import { SignIn } from "../../shell/SignIn"
@@ -22,7 +22,7 @@ import { UnsavedCode } from "../../shell/UnsavedCode"
 import { LetIn } from "./LetIn"
 import { Scanned } from "./Scanned"
 
-/** On a gateway's page, in place of all others: what a link was for, or the way to the first computer. */
+/** On a gateway's page, in place of all others: the way into the account, or what a link was for. */
 export function Gate() {
   const [link, setLink] = useAtom(mailedLink)
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
@@ -47,7 +47,7 @@ export function Gate() {
                       <UnsavedCode email={email} />
                     </Entry>
                   ) : (
-                    <FirstComputer email={email} />
+                    <ToFirstComputer />
                   )
                 }
               </Account>
@@ -63,7 +63,7 @@ export function Gate() {
                   {({ email }) => (
                     <>
                       <LetIn asking={link.asking} email={email} onDone={() => setLink(undefined)} />
-                      <Leave email={email} />
+                      <Leave email={email} className="flex-col" />
                     </>
                   )}
                 </Account>
@@ -163,14 +163,17 @@ function Account({ children }: { children: (account: MyAccount) => ReactNode }) 
   return children(account)
 }
 
-const FirstComputer = ({ email }: { email: string }) => (
-  <>
-    <Sticker kind="laptop" size={88} />
-    <Heading title="Add your computer" />
-    <AddComputer />
-    <Leave email={email} />
-  </>
-)
+/** The pages are there from here on: New adds the first computer, and a phone's list does. No other page has anything yet. */
+function ToFirstComputer() {
+  const navigator = useAppNavigator()
+  const setAddsFirst = useSetAtom(addsFirstAtom)
+  const home = useMode() === "stack" ? "/" : HOME
+  useEffect(() => {
+    if (navigator.getState().path !== home) navigator.to(home, {}, { replace: true })
+    setAddsFirst(true)
+  }, [navigator, home, setAddsFirst])
+  return <div data-slot="waiting-page" />
+}
 
 /** Whoever has to sign in anyway does it best where Veynode is now. */
 const Moved = ({ to }: { to: string }) => (
@@ -186,23 +189,6 @@ const Entry = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 )
-
-/** Who is in the wrong account gets out of it here: there is no Settings yet. */
-function Leave({ email }: { email: string }) {
-  const queries = useQueryClient()
-  const leaving = useMutation({
-    ...nodeMutation("account/sign_out"),
-    onSuccess: () => queries.invalidateQueries(accountQuery),
-  })
-  return (
-    <div className="flex max-w-full flex-col items-center text-sm text-muted-foreground">
-      <p className="max-w-full truncate">{email}</p>
-      <Button variant="ghost" size="sm" disabled={leaving.isPending} onClick={() => leaving.mutate({})}>
-        Sign out
-      </Button>
-    </div>
-  )
-}
 
 /**
  * An app on an iPhone's Home Screen keeps nothing of what Safari has: who wants one signs in there and not here.

@@ -31,20 +31,27 @@ export const GuideLink = ({ guide }: { guide: Guide }) => (
   </a>
 )
 
-export const StoreButton = () => (
+type StoreButtonProps = { className?: string; children?: string }
+
+export const StoreButton = ({
+  className = "w-full",
+  children = "Get it from the Microsoft Store",
+}: StoreButtonProps) => (
   <Button
     size="lg"
-    className="w-full"
+    className={className}
     nativeButton={false}
     render={<a href={STORE} target="_blank" rel="noreferrer" />}
   >
-    Get it from the Microsoft Store
+    {children}
   </Button>
 )
 
+type OtherWayProps = { wantsLine: boolean; onChange: (wantsLine: boolean) => void; className?: string }
+
 /** Between the two ways for Windows. */
-export const OtherWay = ({ wantsLine, onChange }: { wantsLine: boolean; onChange: (wantsLine: boolean) => void }) => (
-  <Button variant="ghost" className="w-full text-muted-foreground" onClick={() => onChange(!wantsLine)}>
+export const OtherWay = ({ wantsLine, onChange, className = "w-full" }: OtherWayProps) => (
+  <Button variant="ghost" className={`text-muted-foreground ${className}`} onClick={() => onChange(!wantsLine)}>
     Use {wantsLine ? "the Microsoft Store" : "PowerShell"} instead
   </Button>
 )

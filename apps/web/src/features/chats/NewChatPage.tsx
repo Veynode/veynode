@@ -49,6 +49,7 @@ import { NewerNotice } from "./NewerNotice"
 import { OutdatedNotice, SetUpNotice } from "./SetUpNotice"
 import { SessionStart } from "./SessionStart"
 import { SpaceName } from "./SpaceName"
+import { useFirstComputer } from "./overview/use-first-computer"
 import { type First, StartingChat } from "./StartingChat"
 import { TerminalStart } from "./TerminalStart"
 import { type ChosenFolder, folderOf, lastOf, useFolder } from "./use-folder"
@@ -58,6 +59,11 @@ import "./new-chat.css"
 const Overview = later(
   async () => (await import("./overview/Overview")).Overview,
   <div {...COMES} className="min-h-0 flex-1" />,
+)
+/** A phone's list has it. This page is seldom opened there without a computer. */
+const FirstComputer = later(
+  async () => (await import("./overview/FirstComputer")).FirstComputer,
+  <i hidden {...COMES} />,
 )
 
 /** With the same script. */
@@ -84,6 +90,7 @@ export function NewChatPage() {
     // It was heard of, in another version. The others are only away.
     places.find(({ view }) => view.name !== "" && !view.understood) ??
     places[0]
+  const first = useFirstComputer(places)
   const asked = useAsked()
   const phone = useMode() === "stack"
   return (
@@ -91,11 +98,17 @@ export function NewChatPage() {
     <div data-chat={NEW_CHAT} className="relative flex h-full min-w-0 flex-1 flex-col bg-background">
       {!phone && (
         <Behind>
-          <Overview />
+          <Overview {...first} />
         </Behind>
       )}
-      {isThere ? (
-        <Start key={asked} />
+      {first.adds === "waits" ? (
+        phone && (
+          <Page>
+            <FirstComputer {...first} />
+          </Page>
+        )
+      ) : isThere ? (
+        <Start key={asked} rises={first.adds === "leaves"} />
       ) : (
         phone && (
           <Page>
@@ -129,8 +142,11 @@ function useAsked(): string {
   return asked
 }
 
-/** On which computer, where there are several. The words that are written stay when it is another one. */
-function Start() {
+/**
+ * On which computer, where there are several. The words that are written stay when it is another one. `rises`: the first
+ * computer has just joined.
+ */
+function Start({ rises }: { rises: boolean }) {
   const places = usePlaces()
   const { search } = useStackState()
   // The store leads here, for a chat with an agent of it, and the Explorer, for one in a folder.
@@ -177,6 +193,7 @@ function Start() {
       // A phone has a page for it, which nobody opens for anything else.
       isBegun={phone || begun || (wanted ?? like) !== undefined}
       onBegin={() => setBegun(true)}
+      rises={rises}
     >
       {places.length > 1 && <ComputerPicker places={places} value={place} onChange={setChosen} />}
     </StartOn>
@@ -199,6 +216,7 @@ type StartOnProps = {
    */
   isBegun: boolean
   onBegin: () => void
+  rises: boolean
   children: ReactNode
 }
 
@@ -209,7 +227,7 @@ type StartOnProps = {
  * the chat too.
  */
 function StartOn(props: StartOnProps) {
-  const { place, like, wanted, folder, chosen, onKind, onComputer, onBegin, children } = props
+  const { place, like, wanted, folder, chosen, onKind, onComputer, onBegin, rises, children } = props
   const { cwd, standIn, missing, outdated } = folder
   const { active } = usePage()
   const phone = useMode() === "stack"
@@ -481,6 +499,7 @@ function StartOn(props: StartOnProps) {
           data-slot="chat-start"
           data-dock=""
           data-leaves={starting ? "" : undefined}
+          data-rises={rises ? "" : undefined}
           inert={Boolean(starting)}
           style={starting ? { height: footHeight } : undefined}
           className="px-[max(1rem,calc(50%-24rem))] text-base"

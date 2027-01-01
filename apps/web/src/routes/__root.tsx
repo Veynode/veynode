@@ -7,7 +7,7 @@ import {
   useHydrated,
   useRouter,
 } from "@tanstack/react-router"
-import { useAtomValue, useSetAtom } from "jotai"
+import { useAtom, useAtomValue, useSetAtom } from "jotai"
 import { type ReactNode, useEffect, useState } from "react"
 import { StackProvider } from "@veynode/navigation/react"
 import { NO_ZOOM } from "@veynode/protocol"
@@ -24,7 +24,7 @@ import { createQueryClient } from "../data/queries"
 import { type AskedLink, askedLinkAtom } from "../features/bench/asked-link"
 import { createAppNavigator, HOME, NOT_FOUND } from "../navigation"
 import { overlays } from "../overlays"
-import { unsavedCode } from "../shell/account"
+import { addsFirstAtom, unsavedCode } from "../shell/account"
 import { useAppMicrophones } from "../shell/app-microphones"
 import { saveFromApp } from "../shell/save-from-app"
 import { AppError } from "../shell/Page"
@@ -123,7 +123,7 @@ function App() {
   )
 }
 
-/** Only a gateway's page has it: there the person may not be signed in, or have no computer yet. */
+/** Only a gateway's page has it: there the person may not be signed in. */
 const Gate = HOSTED && later(async () => (await import("../features/gate/Gate")).Gate, <div data-slot="waiting-page" />)
 
 /** A computer that is only controlled begins with this in place of the chats. */
@@ -193,7 +193,13 @@ function Live({ isSeen }: { isSeen: boolean }) {
   const isLed = useAtomValue(mailedLink) !== undefined
   // Shown now, or never seen to be saved.
   const hasUnsavedCode = useAtomValue(unsavedCode) !== undefined
-  const isAtGate = HOSTED && (computers.length === 0 || isLed || hasUnsavedCode)
+  const hasNone = computers.length === 0
+  const [addsFirst, setAddsFirst] = useAtom(addsFirstAtom)
+  // Once it is there. Without the last one the gate looks again who is signed in.
+  useEffect(() => {
+    if (!hasNone) setAddsFirst(false)
+  }, [hasNone, setAddsFirst])
+  const isAtGate = HOSTED && ((hasNone && !addsFirst) || isLed || hasUnsavedCode)
   // On a slow line the rest would hold up the sign-in, which needs none of it.
   const wantsRest = !isAtGate || isSeen
   // The font of code (`--font-mono`), before a talk is drawn: when it comes later, the heights of all rows are worked out

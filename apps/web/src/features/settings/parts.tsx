@@ -1,7 +1,7 @@
 import { Sticker, type StickerColor, type StickerKind } from "@veynode/ui"
 import type { ComponentType } from "react"
 
-import { useNode } from "../../data/node"
+import { useNode, usePlaces } from "../../data/node"
 import { isHeld } from "../../data/nodes"
 import type { SettingsPart } from "../../navigation"
 import { NotConnected } from "../../shell/NotConnected"
@@ -19,8 +19,11 @@ type Part = {
   View: ComponentType
   /** One button beside the title. */
   Action?: ComponentType
-  /** It is this browser's. Without a word it is the computer's, and without its node there is nothing to show. */
-  of?: "browser"
+  /**
+   * It is this browser's, or lists what is on the computers. Without a word it is the computer's the page comes from, and
+   * without its node there is nothing to show.
+   */
+  of?: "browser" | "computers"
 }
 
 /** What Settings has, in this order. */
@@ -29,9 +32,15 @@ export const parts: Record<SettingsPart, Part> = {
   notifications: { title: "Notifications", sticker: ["bell"], View: Notifications, of: "browser" },
   account: { title: "Account", sticker: ["person"], View: AccountView },
   computers: { title: "Computers", sticker: ["laptop", "steel"], View: ComputerList, Action: OpenAddComputer },
-  agents: { title: "Agents", sticker: ["robot"], View: AgentList, Action: OpenStore },
-  web: { title: "Browser", sticker: ["globe", "lagoon"], View: WebBrowser },
-  servers: { title: "MCP servers", sticker: ["plug", "sand"], View: ServerList, Action: OpenApps },
+  agents: { title: "Agents", sticker: ["robot"], View: AgentList, Action: OpenStore, of: "computers" },
+  web: { title: "Browser", sticker: ["globe", "lagoon"], View: WebBrowser, of: "computers" },
+  servers: {
+    title: "MCP servers",
+    sticker: ["plug", "sand"],
+    View: ServerList,
+    Action: OpenApps,
+    of: "computers",
+  },
 }
 export const partNames = Object.keys(parts) as SettingsPart[]
 
@@ -42,7 +51,8 @@ export function PartIcon({ part, size }: { part: SettingsPart; size: number | "r
 
 function useThere({ of }: Part): boolean {
   const own = useNode()
-  return of === "browser" || isHeld(own)
+  const hasNone = usePlaces().length === 0
+  return of === "browser" || (isHeld(own) && !(hasNone && of === "computers"))
 }
 
 export function PartView({ part }: { part: SettingsPart }) {

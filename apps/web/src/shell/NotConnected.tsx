@@ -43,6 +43,7 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
         {newsOf(at)}
       </div>
     )
+  if (places.length === 0) return <Empty title="No computer yet" detail="Add one on New first." sticker="laptop" />
   const old = tooOld(view)
   const [title, detail] =
     old === "computer"

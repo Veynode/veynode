@@ -42,7 +42,7 @@ Read this before you add a page, an overlay or a menu, or change this package. T
 
 ### D. The life of a page
 
-- **D1** On a phone every page in the stack stays mounted, out of sight and `inert` (from some frames after the move, a part with each; `aria-hidden` from its start). On a wide screen only the top page of each region is mounted. `stack`
+- **D1** On a phone every page in the stack stays mounted, out of sight and `inert` (from some frames after the move, a part with each, and off again the same way: what has the focus first, then what is on the screen; `aria-hidden` from its start). On a wide screen only the top page of each region is mounted. `stack`
 - **D2** A page unmounts when it is popped, when its tab is left, and when the layout changes between phone and wide. State that must outlive that is in a store keyed by id: chats, terminals, remote screens, unsent text. `page`
 - **D3** A page that is mounted is not always seen. Whatever should run only while it is seen (a video, a poll, a shortcut) asks `usePage().active`; what has to go on again as soon as a finger drags the page over it aside asks `usePageShown()`. `page`
 - **D4** Scroll inside `PageScroll`. It remembers its position per page; a chat uses `anchor="end"`. The document does not scroll. `page`

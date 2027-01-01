@@ -16,7 +16,7 @@ import { BARS_AWAY } from "../bleed";
 import { browserSwipesBack, swipesFromAnywhere } from "../browser";
 import { goesOn } from "../spring";
 import { useRunUnderBars } from "./bleed";
-import { inertByParts } from "./inert-by-parts";
+import { holdParts, inertByParts, releaseParts } from "./inert-by-parts";
 import { pastWindow } from "./LonePage";
 import { insetVars, raisedBy, type SafeArea } from "./safe-area";
 import { type Layers, place, type Slide, SHADE_AT_REST, slide, undress } from "./slide";
@@ -295,6 +295,12 @@ export function StackView(props: StackViewProps): ReactNode {
     /** The last places of the finger. */
     trail: { readonly t: number; readonly x: number }[];
   } | null>(null);
+  // Before the focus goes back into the page.
+  useLayoutEffect(() => {
+    const page = top && layers.current.get(top.key);
+    return page && releaseParts(page, focusBefore.current.get(top.key));
+  }, [state.seq]);
+
   useLayoutEffect(() => {
     const isBegun = inTransition && ahead.current?.(state) === true;
     ahead.current = undefined;
@@ -343,6 +349,9 @@ export function StackView(props: StackViewProps): ReactNode {
   // A move between pages that are there already, as on each Back, begins before React has drawn it.
   useLayoutEffect(() => {
     const begin = (next: StackState): number | undefined => {
+      const shown = next.stack.at(-1);
+      const page = shown && shown.key !== top?.key ? layers.current.get(shown.key) : undefined;
+      if (page) holdParts(page);
       if (held.current || !shouldAnimate(next, props.animateHistory ?? true)) return undefined;
       if (ahead.current?.(next)) return running.current?.ownFor() ?? 0;
       const goal = next.stack.at(-1);

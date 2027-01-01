@@ -3,28 +3,51 @@ const AT_ONCE = 120;
 /** Not "", which is what React writes: it may say so itself of an element that has a mark of ours. */
 const MARK = "part";
 
-/** The elements of a page in groups of about `most`, each for one frame. What is around them is in none. */
-export function partsOf(page: Element, most: number): Element[][] {
+const sizeOf = (el: Element): number => el.getElementsByTagName("*").length + 1;
+
+/** The elements of a page that are no larger than `most`, as large as they come. What is around them is not among them. */
+export function partsOf(page: Element, most = AT_ONCE): Element[] {
+  return [...page.children].flatMap((el) => {
+    if (el.hasAttribute("inert")) return [];
+    return sizeOf(el) > most && el.childElementCount > 0 ? partsOf(el, most) : [el];
+  });
+}
+
+/** Parts in groups of about `most` elements, in their order: each group is for one frame. */
+export function inGroups(parts: readonly Element[], most = AT_ONCE): Element[][] {
   const groups: Element[][] = [];
   let room = 0;
-  const walk = (parent: Element): void => {
-    for (const el of parent.children) {
-      if (el.hasAttribute("inert")) continue;
-      const size = el.getElementsByTagName("*").length + 1;
-      if (size > most && el.childElementCount > 0) {
-        walk(el);
-        continue;
-      }
-      if (size > room) {
-        groups.push([]);
-        room = most;
-      }
-      groups.at(-1)!.push(el);
-      room -= size;
+  for (const el of parts) {
+    const size = sizeOf(el);
+    if (size > room) {
+      groups.push([]);
+      room = most;
     }
-  };
-  walk(page);
+    groups.at(-1)!.push(el);
+    room -= size;
+  }
   return groups;
+}
+
+const mark = (el: Element): void => {
+  if (!el.hasAttribute("inert")) el.setAttribute("inert", MARK);
+};
+const unmark = (el: Element): void => {
+  if (el.getAttribute("inert") === MARK) el.removeAttribute("inert");
+};
+
+/** Does one group with each frame, and then `done`. Returns what stops it. */
+function eachFrame(groups: () => Element[][], act: (el: Element) => void, done?: () => void): () => void {
+  let left: Element[][] | undefined;
+  const next = (): void => {
+    left ??= groups();
+    const group = left.shift();
+    if (!group) return done?.();
+    group.forEach(act);
+    frame = requestAnimationFrame(next);
+  };
+  let frame = requestAnimationFrame(next);
+  return () => cancelAnimationFrame(frame);
 }
 
 /**
@@ -33,22 +56,39 @@ export function partsOf(page: Element, most: number): Element[][] {
  * `done` says it of the page. Returns what takes the marks off again: once the page has it, or needs it no more.
  */
 export function inertByParts(page: Element, done: () => void): () => void {
-  const groups = partsOf(page, AT_ONCE);
-  const marked: Element[] = [];
-  let frame = 0;
-  const next = (): void => {
-    const group = groups.shift();
-    if (!group) return done();
-    for (const el of group) {
-      if (el.hasAttribute("inert")) continue;
-      el.setAttribute("inert", MARK);
-      marked.push(el);
-    }
-    frame = requestAnimationFrame(next);
-  };
-  frame = requestAnimationFrame(next);
+  const parts = partsOf(page);
+  const stop = eachFrame(() => inGroups(parts), mark, done);
   return () => {
-    cancelAnimationFrame(frame);
-    for (const el of marked) if (el.getAttribute("inert") === MARK) el.removeAttribute("inert");
+    stop();
+    parts.forEach(unmark);
+  };
+}
+
+/** Before a page is `inert` no more: says it of its parts, which costs nothing while the page has it. */
+export function holdParts(page: Element): void {
+  if (page.hasAttribute("inert")) partsOf(page).forEach(mark);
+}
+
+/**
+ * Lets go of the parts that `holdParts` held: the one with `first` at once, as it is about to have the focus, then those
+ * on the screen, some with each frame, then the others. Returns what lets go of all that are left.
+ */
+export function releaseParts(page: Element, first: Element | undefined): () => void {
+  const held = [...page.querySelectorAll(`[inert="${MARK}"]`)];
+  if (held.length === 0) return () => {};
+  const atOnce = first && held.find((el) => el.contains(first));
+  if (atOnce) unmark(atOnce);
+  const isSeen = (el: Element): boolean => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return bottom > 0 && top < window.innerHeight;
+  };
+  const inOrder = (): Element[][] => {
+    const seen = new Set(held.filter(isSeen));
+    return inGroups([...seen, ...held.filter((el) => !seen.has(el))]);
+  };
+  const stop = eachFrame(inOrder, unmark);
+  return () => {
+    stop();
+    held.forEach(unmark);
   };
 }

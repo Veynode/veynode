@@ -2,6 +2,35 @@
 
 What changed for those who use Veynode, newest version first. What came before 0.2.14 is on [the releases page](https://github.com/Veynode/veynode/releases).
 
+## 0.2.18
+
+Your computers update themselves. Some new things work only once the computer they run on has 0.2.18.
+
+### New
+
+- Agents can run commands in a terminal beside the chat, on this computer or on another one of yours. They can also copy files between your computers and start chats there. You are asked before an agent uses another computer for the first time.
+- Open a terminal or a web page of another computer beside a chat. It runs on that computer.
+- A command can get a password or key that you type into a card. The agent does not see it, and it is no longer written into a file.
+- On phones, the Browser tab has a trackpad, a row of keys and Paste, as the remote desktop does. You can turn the phone on its side and choose the size of the page.
+- On a wide screen, New shows your computers as large screens, the Apps you pinned, and what waits for your answer. On phones, each folder is a card.
+- You add your first computer on New itself, and its agents appear there.
+
+### Changed
+
+- On phones, the tabs beside a chat open, switch and close faster, and so does the page with all tabs as cards.
+- Sending a message and going back from a chat are smoother on phones.
+- Cards in a chat keep their height while their state changes, and questions have a new look.
+- The button that goes to the end of a chat shows how many new messages there are.
+- Search in a chat or a web page is at the top right on wide screens. In the desktop app, ⌘F or Ctrl+F searches the web page you are in.
+- In the desktop app, a tab you drag out gets a window with only its own tabs. They return to the other windows when you close it.
+- The preview of a session in the list is simpler, and stays in place when you close a tab in it.
+
+### Fixed
+
+- A message that waited for the agent goes to the top of the chat when its turn begins.
+- The first message of a chat no longer comes from far below the screen in Safari.
+- After a restart, a chat says only once that work in the background was ended.
+
 ## 0.2.17
 
 Your computers update themselves. Some new things work only once the computer they run on has 0.2.17.

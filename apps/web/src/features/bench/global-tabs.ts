@@ -7,8 +7,10 @@ import { usePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
 import { nodeMutation } from "../../data/queries"
 import { GLOBAL, isGlobal, useAppNavigator } from "../../navigation"
+import { APART, isApart } from "../../data/apart"
 import { paramOf } from "../../shell/tab-param"
 import { recentOf } from "./recent-tabs"
+import { takeHere, useIsHere } from "./window-tabs"
 
 /** What the list of chats and the computers need of Global, without what its page does (use-global.ts). */
 
@@ -41,28 +43,30 @@ export const isBlank = (key: string | undefined): boolean => key === BLANK.key
 export const blankAtom = atom(false)
 
 /** What the split of this page is kept as, among those of the chats, and which of its tabs were in front last. */
-export const WHOLE = "global"
+export const WHOLE = isApart ? `global ${APART}` : "global"
 
 export const tabsOf = ({ view: { global } }: Place): GlobalTab[] =>
   global?.bench.tabs
     .filter(canMove)
     .map((tab) => ({ key: paramOf(global.session.id, tab.id), sessionId: global.session.id, tab })) ?? []
-/** The tabs of all computers, those of one together. */
+/** The tabs of all computers, those of one together, also those that another window shows. */
 export const allOf = (places: Place[]) => places.flatMap(tabsOf)
 
 export function useGlobalCount(): number {
-  const places = usePlaces()
-  let count = 0
-  for (const { view } of places) {
-    if (view.global) for (const tab of view.global.bench.tabs) if (canMove(tab)) count++
-  }
-  return count
+  const isHere = useIsHere()
+  return allOf(usePlaces()).filter(({ key }) => isHere(key)).length
 }
 
 /** The address of a tab, or of the page as it was last. */
 export function useGlobalHref(): (key?: string) => string {
   const navigator = useAppNavigator()
   return (key) => navigator.href(GLOBAL, {}, key === undefined ? undefined : { tab: key })
+}
+
+/** The address of a window of its own for a tab. */
+export function useApartHref(): (key: string) => string {
+  const navigator = useAppNavigator()
+  return (key) => navigator.href(GLOBAL, {}, { tab: key, [APART]: "1" })
 }
 
 /**
@@ -80,7 +84,9 @@ export function useBringGlobalTab() {
         if (stack.at(-1)?.key !== from) return
         const isHere = stack.some(isGlobal)
         if (isHere && isBlank(new URLSearchParams(search).get("tab") ?? recentOf(WHOLE)[0])) setBlank(false)
-        navigator.to(GLOBAL, {}, { search: { tab: paramOf(sessionId, tabId) }, replace: isHere })
+        const key = paramOf(sessionId, tabId)
+        takeHere(key)
+        navigator.to(GLOBAL, {}, { search: { tab: key }, replace: isHere })
       }
     },
     [navigator, setBlank],

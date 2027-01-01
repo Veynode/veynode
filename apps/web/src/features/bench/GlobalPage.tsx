@@ -13,6 +13,7 @@ import { useRoom } from "../../shell/Sheet"
 import { useFullScreen } from "../../shell/use-full-screen"
 import { tell } from "../../shell/tell"
 import { useOpenTabThere } from "../../shell/server-sign-in"
+import { isApart } from "../../data/apart"
 import { useTabKeys } from "../../shell/use-shortcuts"
 import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
@@ -57,6 +58,8 @@ export function GlobalPage(fromAbove: FromAbove) {
   useBenchZone({
     joins: ({ sessionId, tab }) => {
       const to = globalOf(sessionId, tab)
+      // Another window has it, and this one is to.
+      if (to === sessionId) return () => bring(to)(tab.id)
       if (to === undefined || !canTake(sessionId, tab, to)) return null
       return () => void sendTab(sessionId, tab, to).then(bring(to)).catch(tell)
     },
@@ -137,7 +140,14 @@ export function GlobalPage(fromAbove: FromAbove) {
                 }
                 onLand={() => {
                   const key = held.current
-                  return land(() => key !== undefined && global.letGo(key))
+                  let isElsewhere = false
+                  const landed = land(() => {
+                    if (key !== undefined) global.letGo(key)
+                    // As in a browser: a window for tabs goes with its last one, which another window has now.
+                    if (isElsewhere && isApart && tabs.length === 1) window.close()
+                  })
+                  isElsewhere = true
+                  return landed
                 }}
               />
               <div data-content="" className="flex min-h-0 flex-1 flex-col">

@@ -4,9 +4,11 @@ import { atom, useAtom, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
 import { isBench } from "../navigation"
+import { isApart } from "../data/apart"
 import { orElse, savedAtom } from "./use-saved"
 
-const sidebarOpenAtom = savedAtom("sidebar-open", orElse<boolean>(true))
+/** What is chosen in a window for one tab is not for the others. */
+const sidebarOpenAtom = isApart ? atom(false) : savedAtom("sidebar-open", orElse<boolean>(true))
 /** Over the page it is there for a moment, not from one time to the next. */
 const overPageAtom = atom(false)
 

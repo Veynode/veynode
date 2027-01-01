@@ -1,7 +1,7 @@
 import { type BenchTab } from "@veynode/protocol"
 import { useMode, useStackState } from "@veynode/navigation/react"
 import { useAtom, useSetAtom } from "jotai"
-import { useEffect, useMemo } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 
 import { usePlaces } from "../../data/node"
 import type { Place } from "../../data/nodes"
@@ -29,6 +29,7 @@ import {
 } from "./split"
 import { tabIn } from "./tab-menu"
 import { keepSplit, useSplit } from "./use-split"
+import { takeHere, useIsHere } from "./window-tabs"
 
 /** Where one was last closed. */
 let lastClosed: string | undefined
@@ -55,7 +56,7 @@ export function useAddGlobalBlank() {
   }
 }
 
-/** The tabs of Global as one strip, and the one in front: the address says which. */
+/** The tabs of Global that this window shows as one strip, and the one in front: the address says which. */
 export function useGlobalTabs() {
   const navigator = useAppNavigator()
   const places = usePlaces()
@@ -66,7 +67,11 @@ export function useGlobalTabs() {
   // While its page slides away the address is another's.
   const named = stack.some(isGlobal) ? (new URLSearchParams(search).get("tab") ?? undefined) : undefined
   const blank = hasBlank || isBlank(named)
-  const tabs = useMemo(() => (blank ? [...allOf(places), BLANK] : allOf(places)), [places, blank])
+  const isInWindow = useIsHere()
+  const tabs = useMemo(() => {
+    const here = allOf(places).filter(({ key }) => isInWindow(key))
+    return blank ? [...here, BLANK] : here
+  }, [places, blank, isInWindow])
   const phone = useMode() === "stack"
   const isHere = stack.some(isGlobal)
   const kept = useSplit(WHOLE)
@@ -104,6 +109,15 @@ export function useGlobalTabs() {
 
   const go = (key: string | undefined) =>
     navigator.to(GLOBAL, {}, { ...(key !== undefined && { search: { tab: key } }), replace: true })
+  /** The one the address named while this window had it. */
+  const had = useRef<string>(undefined)
+  // A link may lead to a tab that another window has. One that was taken from here is not taken back.
+  useLayoutEffect(() => {
+    if (named === undefined || isBlank(named)) return
+    if (isInWindow(named)) had.current = named
+    else if (had.current === named) go(frontKey)
+    else takeHere(named)
+  })
   const keysOf = (all: GlobalTab[]) => all.map(({ key }) => key)
   /** Another tab comes to the front, where one of these was. */
   const goOnWithout = (removed: string[]) => {
@@ -191,7 +205,7 @@ export function useGlobalTabs() {
       const place = places.find((one) => tabsOf(one).some((tab) => tab.key === key))
       if (!place?.view.global || !connected(place.node)) return
       const { session, bench } = place.view.global
-      const own = tabsOf(place)
+      const own = tabsOf(place).filter((tab) => isInWindow(tab.key))
       const strip = placeAmongAll(keys, paneWith(now, key)?.tabs ?? keys, key, to)
       const at = placeAmongOwn(keys, keysOf(own), key, strip)
       const { id } = byKey(key)!.tab

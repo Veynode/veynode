@@ -2810,35 +2810,12 @@ describe("drawn by the browser", () => {
       expect(movedTo).toBeCloseTo(slide!.hold);
     });
 
-    /** What Safari tells of the place under the finger. */
-    const tells = (told: () => { offsetNode: Node; offset: number } | null): void => {
-      Object.assign(document, { caretPositionFromPoint: told });
-    };
-    afterEach(() => void Reflect.deleteProperty(document, "caretPositionFromPoint"));
-
-    test("with text the page puts the caret where the finger was, and is on its way as with none", async () => {
-      const { field } = await known();
-      field.value = "Tide and time";
-      field.setSelectionRange(0, 0);
-      tells(() => ({ offsetNode: field, offset: 11 }));
-      expect(tap(field)).toBe("page");
-      expect([field.selectionStart, field.selectionEnd]).toEqual([13, 13]);
-      advance(16);
-      expect(slides.map((s) => s.el.id)).toEqual(["rows", "bar"]);
-    });
-
-    test("with text it is left to iOS where Safari does not tell the place", async () => {
+    test("with text it is left to iOS, which alone knows where the caret goes", async () => {
       const { field } = await known();
       field.value = "Tide";
-      for (const told of [null, { offsetNode: document.body, offset: 1 }]) {
-        tells(() => told);
-        expect(tap(field)).toBe("iOS");
-        advance(32);
-        expect(slides).toEqual([]);
-        field.blur();
-        advance(600);
-        slides = [];
-      }
+      expect(tap(field)).toBe("iOS");
+      advance(32);
+      expect(slides).toEqual([]);
     });
 
     test("an editor with text is not looked at before the tap has put its caret", async () => {

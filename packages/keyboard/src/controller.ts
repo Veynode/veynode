@@ -23,7 +23,7 @@
  * (`interactive-widget=resizes-content`): the layout is then already smaller, the lift is 0, and the
  * browser scrolls to the field. Only the state is published there.
  */
-import { caretForTap, caretLine, scrollToCaret } from "./caret";
+import { caretLine, scrollToCaret } from "./caret";
 import type { Part, Places, Slide } from "./glide";
 import {
   cubicBezier,
@@ -2133,10 +2133,10 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
   let noneCame = false;
   let takingBack: ReturnType<typeof setTimeout> | undefined;
   /**
-   * A tap on a field: the page gives it the focus itself. After a tap of its own iOS draws no frame of the page
+   * A tap on an empty field: the page gives it the focus itself. After a tap of its own iOS draws no frame of the page
    * for some 110 ms, and the keyboard is on its way by the next. After this one the page is laid out and handed to the
-   * browser before the keyboard sets off, and stands at its start until iOS tells of it. In a field with text the page
-   * puts the caret where iOS would have.
+   * browser before the keyboard sets off, and stands at its start until iOS tells of it. In a field with text the tap
+   * also says where the caret goes, which only iOS knows.
    */
   const give = (e: TouchEvent): void => {
     const el = ahead?.el;
@@ -2147,14 +2147,8 @@ export function installKeyboard(options: KeyboardOptions = {}): () => void {
     if (!isTap({ dx: at.clientX - touch.x, dy: at.clientY - touch.y })) return;
     // An editor may be more than its text, and a number field shows what is no number without telling.
     if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
-    if (el.validity.badInput || el.closest("[data-keyboard-own-tap]")) return;
-    const caret = el.value === "" ? 0 : caretForTap(el, at.clientX, at.clientY);
-    if (caret === undefined) return;
+    if (el.value !== "" || el.validity.badInput || el.closest("[data-keyboard-own-tap]")) return;
     e.preventDefault();
-    if (el.value !== "" && (el.selectionStart !== caret || el.selectionEnd !== caret)) {
-      el.setSelectionRange(caret, caret);
-      ahead = undefined; // it was looked at with the caret elsewhere
-    }
     const now = performance.now();
     el.focus({ preventScroll: true });
     el.click();

@@ -5,12 +5,18 @@
  * What is there already is left alone, as each deployment of the gateway ends all connections. The version that is live
  * says what is in it by its tag: so also after a rollback, or a deployment by hand, which has none, it is known.
  *
+ * Bing and the others of indexnow.org hear which pages of the website are new or changed.
+ *
  * With GOES_OUT=false nothing goes out: it is only packed.
  */
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { $ } from "bun";
+
+const SITEMAP = "https://veynode.com/sitemap.xml";
+/** No secret: the file of this name in apps/website/public shows that the address is ours. */
+const INDEXNOW_KEY = "19203890bf494d0414cdd2a351f13d8a";
 
 const [place = "", environment = ""] = process.argv.slice(2);
 const app = resolve(import.meta.dir, "../apps", place);
@@ -52,8 +58,30 @@ if (GOES_OUT === "false") console.log(`${name} is ${tag}, and stays here`);
 // A run that is repeated may have broken off after the version was live, and before its routes were.
 else if (GITHUB_RUN_ATTEMPT === "1" && (await liveTag()) === tag) console.log(`${name} is live already: ${tag}`);
 else {
+  const before = place === "website" ? await pagesOf(fetch(SITEMAP).then((it) => (it.ok ? it.text() : ""))) : undefined;
   for (const { binding } of databases) await wrangler("d1", "migrations", "apply", binding, "--remote");
   await wrangler("deploy", "--tag", tag, ...(GITHUB_SHA ? ["--message", GITHUB_SHA] : []));
+  if (before?.size) await tellOfChanges(before);
+}
+
+/** Each address in a sitemap with the day it was changed on. Empty when it cannot be read. */
+async function pagesOf(sitemap: Promise<string>): Promise<Map<string, string>> {
+  const text = await sitemap.catch(() => "");
+  return new Map([...text.matchAll(/<loc>(.*?)<\/loc><lastmod>(.*?)<\/lastmod>/g)].map(([, at, day]) => [at!, day!]));
+}
+
+/** The website is out by then, so nothing here makes the deployment fail. */
+async function tellOfChanges(before: Map<string, string>) {
+  const now = await pagesOf(Bun.file(join(app, "public/sitemap.xml")).text());
+  const urlList = [...now].filter(([at, day]) => before.get(at) !== day).map(([at]) => at);
+  if (!urlList.length) return;
+  const answer = await fetch("https://api.indexnow.org/indexnow", {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ host: "veynode.com", key: INDEXNOW_KEY, urlList }),
+    signal: AbortSignal.timeout(20_000),
+  }).catch(String);
+  console.log(`IndexNow, ${urlList.length} pages: ${typeof answer === "string" ? answer : answer.status}`);
 }
 
 /** Of all files in these, by their names in them. Short enough for a tag. */

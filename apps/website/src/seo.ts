@@ -144,6 +144,7 @@ export const homeHead = (lang: keyof typeof HOMES) => {
       { rel: "alternate", hrefLang: LOCALE_INFO.zh.hreflang, href: HOMES.zh.url },
       { rel: "alternate", hrefLang: "x-default", href: HOMES.en.url },
       { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
+      { rel: "alternate", type: "text/markdown", href: url === HOMES.en.url ? `${url}index.md` : `${url}.md` },
     ],
     scripts: [{ type: "application/ld+json", children: JSON.stringify(about) }],
   };
@@ -228,6 +229,7 @@ export const topicHead = ({
     links: [
       { rel: "canonical", href: url },
       { rel: "alternate", type: "text/plain", href: `${ORIGIN}/llms.txt`, title: "LLMs summary" },
+      { rel: "alternate", type: "text/markdown", href: `${url}.md` },
       ...(alternates
         ? alternatesFor(alternates).map(({ hreflang, href }) => ({ rel: "alternate", hrefLang: hreflang, href }))
         : []),

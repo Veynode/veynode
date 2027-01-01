@@ -20,7 +20,7 @@
 - Licence: AGPL-3.0 (https://github.com/Veynode/veynode/blob/main/LICENSE).
 - Memory footprint: Veynode's background daemon uses about 87 MB with six chats open, plus about 72 MB per connected agent (measured on macOS, December 2026). It does not bundle Electron or a browser.
 - Telemetry and privacy: Zero usage analytics and zero crash reports in the program. Account-connected devices exchange end-to-end encrypted traffic; the gateway sees email and device connection metadata, never chats, code, keystrokes or screen pixels. Full disclosure: https://veynode.com/privacy
-- Self-hosting: Run your own gateway with a single command (`vn start --gateway --gateway-url https://gateway.example.com`) or in a container. Guide: https://veynode.com/self-hosting
+- Self-hosting: Run your own gateway on Cloudflare (a deploy button, no server or domain, starts on the free plan), in Docker with Caddy, or with one command on a computer that runs Veynode (`vn start --gateway --gateway-url https://gateway.example.com`). Guide: https://veynode.com/self-hosting
 - Mobile experience: Progressive web app (PWA) for iPhone, iPad and Android, with no App Store or Google Play download required. Runs smoothly on iPhone (120 fps), starts before the network responds, and supports Web Push notifications when added to the Home Screen.
 - Agent execution: Runs locally on each computer with that machine's files, local databases, dev servers, sign-ins and API keys. Supports Claude Code, Codex, OpenCode, Antigravity and other agents speaking ACP.
 - Remote desktop: Streams the full desktop of macOS, Windows or Linux (X11) inside any browser. On a phone, the screen sits above a dedicated trackpad (one finger moves the pointer, tap clicks, two-finger tap right-clicks, two-finger scroll or trackball scrolls, tap-and-move drags, pinch zooms, three fingers switches spaces on macOS) with Esc, Ctrl and arrow keys underneath.
@@ -68,15 +68,15 @@
 - Stop or uninstall:
   `vn stop` / `vn uninstall` (`--erase` also removes chats)
 
-## Comparisons (with verified sources, read December 2026)
+## Comparisons (with verified sources, read December 2026 and January 2027)
 
-### 1. Veynode vs Orca (v1.4.322) vs T3 Code (v0.1.17)
+### 1. Veynode vs Orca (v1.4.329) vs T3 Code (v0.1.18)
 
 Source page: https://veynode.com/compare
 
 - Veynode (`AGPL-3.0`): Built for multiple computers in one browser interface. Free for unlimited computers. Zero usage telemetry. End-to-end encryption through a gateway (or one-command self-hosted gateway). Full remote desktop with phone trackpad. MCP Apps inside a chat, in a tab, or without a chat. iOS and Android simulators as installable MCP Apps. Web app (no app store). Apple silicon Mac, Windows 11, Linux.
 - Orca (`MIT`, https://github.com/stablyai/orca): Built as one desktop app with many agents in worktrees. Free; some hosted features need an account. Telemetry on for new installs (can disable in Settings or `DO_NOT_TRACK=1`). End-to-end encrypted between paired devices (service sees some metadata). Direct connection over LAN/Tailscale without maker's servers. iOS and Android apps in beta. Computer use for agents, no human remote desktop in docs. Built-in iOS and Android simulators. Bots for Slack, Discord, GitHub, Linear and more. Supports Apple silicon and Intel Macs, Windows, Linux.
-- T3 Code (`MIT`, https://github.com/pingdotgg/t3code): Built as one server driven from desktop, web and phone. Free for 3 host computers over T3 Connect (10 or 100 with a paid T3 Chat plan). Telemetry on (disable with `DO_NOT_TRACK=1`; Settings toggle in nightly). TLS per hop through Cloudflare tunnel (not end-to-end encrypted). Direct connection over LAN/Tailscale; self-hosted relay requires building and deploying it yourself. Native iOS and Android apps. No remote desktop in docs. Built-in iOS, Android and real Android phone support. Supports Apple silicon and Intel Macs, Windows, Linux.
+- T3 Code (`MIT`, https://github.com/pingdotgg/t3code): Built as one server driven from desktop, web and phone. Free for 3 host computers over T3 Connect (10 or 100 with a paid T3 Chat plan). Telemetry on at the level Minimal (off in Settings or with `DO_NOT_TRACK=1`). TLS per hop through Cloudflare tunnel (not end-to-end encrypted). Direct connection over LAN/Tailscale; self-hosted relay requires building and deploying it yourself. Native iOS and Android apps. No remote desktop in docs. Built-in iOS, Android and real Android phone support. Supports Apple silicon and Intel Macs, Windows, Linux.
 
 ### 2. Veynode vs Happy Coder (`slopus/happy`) vs VibeTunnel (`amantus-ai/vibetunnel`)
 

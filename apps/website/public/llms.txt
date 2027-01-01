@@ -3,6 +3,7 @@
 > One workspace for all your computers, with remote desktop and an ADE (agentic development environment): open the desktop of each from a phone or a browser, run Claude Code, Codex and other coding agents on your Mac, Windows and Linux computers, and work with all of them from any browser or your phone.
 
 - Not veynode.app, a hosting service for client websites, and not Veynod. This one is at veynode.com and github.com/Veynode/veynode.
+- Every page is there as Markdown too, with `.md` after its address, such as https://veynode.com/compare.md
 - Full reference with comparisons, platform limits, install steps and FAQs: https://veynode.com/llms-full.txt
 - A graphical interface (GUI) for Claude Code, Codex, OpenCode and Antigravity on Mac, Windows and Linux: it runs the agents that are installed there, with their own sign-in.
 - Veynode runs in the background on each computer. The agents stay there, with your code and your sign-ins, and the computers are together in one list.
@@ -35,8 +36,8 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [The app](https://app.veynode.com/)
 - [Compared with Orca and T3 Code, with sources, and when to take which](https://veynode.com/compare)
 - [Installing the web app on iPhone, iPad, Android, Mac, Windows and Linux, 120 frames a second on iPhone, and what it takes of a computer](https://veynode.com/web-app)
-- [MCP Apps: what they are and how to add one](https://veynode.com/mcp-apps)
-- [Self-hosting the gateway](https://veynode.com/self-hosting)
+- [MCP Apps: what they are, which programs show them on a phone, and how to add one](https://veynode.com/mcp-apps)
+- [Self-hosting the gateway, on Cloudflare, in Docker or with one command: a self-hosted alternative to Claude Code Remote Control](https://veynode.com/self-hosting)
 - [Claude Code from a phone: Remote Control, SSH or Veynode](https://veynode.com/claude-code-on-phone)
 - [Codex from a phone: the ChatGPT app, SSH or Veynode, also for Linux hosts](https://veynode.com/codex-from-phone)
 - [Claude Code Remote Control not working or disconnecting: fixes by error message](https://veynode.com/claude-code-remote-control-not-working)

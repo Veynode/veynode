@@ -7,7 +7,9 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 
+import { ORIGIN } from "./src/links";
 import { LOCALES, LOCALIZED_SLUGS, localesOf } from "./src/parts/locales";
+import { markdownOfPage } from "./src/parts/markdown";
 
 const DEMO = fileURLToPath(new URL("dist/demo", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -124,6 +126,18 @@ async function policiesOf(out: string, appPolicy: string): Promise<string> {
   return rules.join("");
 }
 
+/** Each page once more as Markdown, `/compare.md` beside `/compare`: what reads for an AI often asks for that. */
+async function asMarkdown(out: string) {
+  const folders = ["", ...LOCALES].filter((name) => existsSync(join(out, name)));
+  for (const folder of folders)
+    for (const name of await readdir(join(out, folder))) {
+      if (!name.endsWith(".html")) continue;
+      const page = await readFile(join(out, folder, name), "utf8");
+      const text = markdownOfPage(page, ORIGIN);
+      if (text) await writeFile(join(out, folder, name.replace(/html$/, "md")), text);
+    }
+}
+
 /** After the pages are written: each has a script of its own, which the policy names by its hash. */
 const policy: Plugin = {
   name: "veynode:policy",
@@ -134,6 +148,7 @@ const policy: Plugin = {
     async handler({ environments }) {
       const out = environments.client!.config.build.outDir;
       await withoutHydration(out);
+      await asMarkdown(out);
       await appendFile(join(out, "_headers"), await policiesOf(out, `${DEMO}-app-policy`));
     },
   },

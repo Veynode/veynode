@@ -101,7 +101,9 @@ function lateHistory(initial: string) {
 function Agents(): ReactNode {
   return (
     <>
-      <button id="open">open</button>
+      <button id="open" data-covered={ui.usePageCovered()}>
+        open
+      </button>
       <ui.Link id="link" to="/agents/s/1" prepare>
         one
       </ui.Link>
@@ -112,7 +114,7 @@ function Session(): ReactNode {
   return (
     <>
       <ui.PageScroll id="rows" anchor="end" />
-      <textarea id="composer" data-ahead={ui.usePageAhead()} />
+      <textarea id="composer" data-ahead={ui.usePageAhead()} data-covered={ui.usePageCovered()} />
     </>
   );
 }
@@ -365,6 +367,23 @@ describe("StackView", () => {
     expect(start("session")).toBeGreaterThan(30);
     expect(start("session")).toBeLessThan(60);
     expect(start("agents")).toBeCloseTo(-0.3 * (100 - start("session")), 1);
+  });
+
+  test("a page is covered until the one over it has gone, and never while it comes in itself", async () => {
+    const { navigator, land } = await mount();
+    const covered = (name: string, id: string) =>
+      page(name).querySelector<HTMLElement>(id)?.dataset["covered"] === "true";
+    expect(covered("agents", "#open")).toBe(false);
+    await go(() => navigator.to("session", { id: "1" }));
+    expect(covered("agents", "#open")).toBe(true);
+    expect(covered("session", "#composer")).toBe(false);
+    await settle();
+    expect(covered("agents", "#open")).toBe(true);
+    await go(() => navigator.back());
+    await land();
+    expect(covered("agents", "#open")).toBe(true); // seen, but the other is still on its way off
+    await settle();
+    expect(covered("agents", "#open")).toBe(false);
   });
 
   test("a Back moves before React draws it, and is not begun again when it does", async () => {

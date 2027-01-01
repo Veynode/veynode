@@ -42,9 +42,9 @@ export const notLoaded: SessionView = {
 
 /**
  * What an agent does is drawn some fifteen times a second, and most of what a phone has to do meanwhile is that. This
- * often will do on a page under another one, and for a reader who does not see the end: for the bar at the side, and the
- * count of what is new. So it will in a page that the browser does not show. With the draw that shows it again it is up
- * to date.
+ * often will do for a reader who does not see the end: for the bar at the side, and the count of what is new. So it will
+ * in a page that the browser does not show. With the draw that shows it again it
+ * is up to date.
  */
 export const UNSEEN_MS = 3000
 

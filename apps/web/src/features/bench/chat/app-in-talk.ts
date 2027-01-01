@@ -5,6 +5,7 @@ import { atom, useAtomValue } from "jotai"
 import { createContext, use, useEffect, useState, useSyncExternalStore } from "react"
 
 import { useAnySession, usePlace } from "../../../data/node"
+import type { SessionView } from "../../../data/session-view"
 import { useOfSession } from "../../../data/use-session"
 import { savedAtom, strings } from "../../../shell/use-saved"
 import { useBenchTabs } from "../use-tabs"
@@ -60,6 +61,15 @@ export function useAppInTalk(sessionId: string, timeline: Timeline | undefined):
   const isBeside = useLeaving(panes.some(({ front }) => front?.kind === "app" && front.appId === app?.id))
   if (!app || !seen || isBeside) return undefined
   return { app, host: apps.host(AppHost, sessionId, app), height: height ?? undefined }
+}
+
+/**
+ * Whether the agent has brought an App that is not drawn yet, or its tool is done: it runs also in a chat that is covered,
+ * for the agent may use it.
+ */
+export function bringsAnotherApp(drawn: SessionView, now: SessionView): boolean {
+  const [before, after] = [lastApp(drawn.timeline), lastApp(now.timeline)]
+  return before?.id !== after?.id || (before?.result === undefined) !== (after?.result === undefined)
 }
 
 /** The bench slides away. Until then the App is in it, and would be gone from there. */

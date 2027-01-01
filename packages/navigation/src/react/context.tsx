@@ -38,6 +38,7 @@ const StackContext = createContext<StackContextValue | null>(null);
 const PageContext = createContext<Entry | null>(null);
 /** Said by the view that places the pages. */
 export const PageShownContext = createContext(true);
+export const PageCoveredContext = createContext(false);
 
 export interface StackProviderProps {
   readonly navigator: Navigator;
@@ -161,6 +162,12 @@ export function usePage(): PageInfo {
  * has to be there again by then.
  */
 export const usePageShown = (): boolean => useContext(PageShownContext);
+
+/**
+ * Whether another page is over this one, or was until now and is still on its way off. On the way off this one is seen, but
+ * what takes long to draw would hold up the move: it waits until this says no. Never on a wide screen.
+ */
+export const usePageCovered = (): boolean => useContext(PageCoveredContext);
 
 /**
  * Whether this page is only built ahead, while its link is pressed: nobody has gone there yet. It changes in the click

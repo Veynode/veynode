@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChatRoom, SubagentContext, TaskDetailContext, wordsThatShine } from "@veynode/chat"
 import type { ToolItem } from "@veynode/chat/log"
-import { usePage } from "@veynode/navigation/react"
+import { usePage, usePageCovered } from "@veynode/navigation/react"
 import { type BenchTab, type Session, SUBAGENT_TABS_SINCE } from "@veynode/protocol"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { useAnySession, usePlace } from "../../../data/node"
-import { useOfSession, useSession } from "../../../data/use-session"
+import { useOfSession, useSessionAtRest } from "../../../data/use-session"
 import { useFinder } from "../../../shell/finders"
 import { NotConnected } from "../../../shell/NotConnected"
 import { Empty } from "../../../shell/Page"
@@ -81,7 +81,7 @@ function Talking({ session, tab, kept, error }: TalkingProps) {
   const openSubagent = useOpenSubagent(sessionId)
   const { onStop } = useTaskActions(sessionId)
   const state = useOfSession(sessionId, (view) => view.state)
-  const { timeline: log } = useSession(sessionId, active)
+  const { timeline: log } = useSessionAtRest(sessionId, usePageCovered())
 
   const timeline = withAsks(drawn(kept), log, agent === undefined ? call : undefined)
   const openPicture = useOpenPicture(sessionId)

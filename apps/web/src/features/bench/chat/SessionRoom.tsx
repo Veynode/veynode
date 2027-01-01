@@ -21,7 +21,7 @@ import {
   SubagentContext,
 } from "@veynode/chat"
 import { atRest, withAppsComing, withComing } from "@veynode/chat/log"
-import { usePage, useStackState } from "@veynode/navigation/react"
+import { usePage, usePageCovered, useStackState } from "@veynode/navigation/react"
 import {
   type BenchTab,
   chatTabId,
@@ -35,11 +35,11 @@ import {
 } from "@veynode/protocol"
 import { toast } from "@veynode/ui"
 import { useAtom } from "jotai"
-import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type ComponentProps, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 
 import { Disconnected } from "../../../data/link"
 import { useAnySession, usePlace, usePlaces } from "../../../data/node"
-import { useOfSession, useSession } from "../../../data/use-session"
+import { useOfSession, useSessionAtRest } from "../../../data/use-session"
 import { isGone, type Place, placeKey } from "../../../data/nodes"
 import { allowComputerUse } from "../../../shell/computer-use"
 import { handOver } from "../../../data/hand-over"
@@ -64,7 +64,7 @@ import { useUsing } from "./use-using"
 import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
 import { AppLooks } from "./AppLooks"
-import { AppInTalkContext, useAppInTalk } from "./app-in-talk"
+import { AppInTalkContext, bringsAnotherApp, useAppInTalk } from "./app-in-talk"
 import { useOpenSteps } from "./StepsOverlay"
 import { useBenchTabs } from "../use-tabs"
 import { FloatingWindow } from "./FloatingWindow"
@@ -408,6 +408,8 @@ function SessionTalk({
   ComponentProps<typeof Talk>,
   "timeline" | "readable" | "history" | "onEarlier" | "onLater" | "onToEnd" | "onReadAt" | "earlierComes" | "inline"
 >) {
+  // The page over it goes first, in a draw of its own, and then comes all that was missed.
+  const isCovered = useDeferredValue(usePageCovered())
   const {
     timeline: written,
     coming,
@@ -416,7 +418,7 @@ function SessionTalk({
     current,
     readable,
     history,
-  } = useSession(sessionId, usePage().active)
+  } = useSessionAtRest(sessionId, isCovered, bringsAnotherApp)
   const { appsComing } = state
   const timeline = useMemo(() => withAppsComing(written, appsComing), [written, appsComing])
   const place = usePlace(sessionId)
@@ -443,7 +445,7 @@ function SessionTalk({
   useAtWorkBeside(sessionId)
   useHost(sessionId, session?.parentSessionId !== undefined)
   const height = inTalk?.height
-  const watched = useWatchedCards(sessionId, loaded ? timeline : undefined)
+  const watched = useWatchedCards(sessionId, loaded && !isCovered ? timeline : undefined)
   const drawWatched = useCallback(({ id }: Watched) => <WatchedCard sessionId={sessionId} id={id} />, [sessionId])
   const { open, front: beside } = useBenchTabs(sessionId)
   const plan = { open: () => open({ kind: "plan" }), isShown: beside?.kind === "plan" }

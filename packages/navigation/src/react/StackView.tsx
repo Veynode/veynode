@@ -9,7 +9,16 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Entry } from "../match";
 import type { StackState } from "../navigator";
-import { PageShownContext, renderPage, useNavigator, useMoves, usePreparedStack, Page, useStackState } from "./context";
+import {
+  PageCoveredContext,
+  PageShownContext,
+  renderPage,
+  useNavigator,
+  useMoves,
+  usePreparedStack,
+  Page,
+  useStackState,
+} from "./context";
 import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from "@veynode/keyboard";
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
@@ -520,6 +529,9 @@ export function StackView(props: StackViewProps): ReactNode {
    */
   const isShielded = (entry: Entry): boolean =>
     entry.key !== top?.key && (entry.key === covered?.key || entry.key === leavingTop?.key);
+  /** One that leaves has nothing more to draw either. One that is built ahead does, and one that comes in. */
+  const isCovered = (entry: Entry): boolean =>
+    entry.key === top?.key ? inTransition && state.transition.kind === "pop" : entry !== prepared;
   const rootEntry = state.stack[0];
 
   return (
@@ -567,7 +579,9 @@ export function StackView(props: StackViewProps): ReactNode {
               }}
             >
               <PageShownContext value={isVisible(entry)}>
-                <Page entry={entry} render={props.renderPage ?? renderPage} />
+                <PageCoveredContext value={isCovered(entry)}>
+                  <Page entry={entry} render={props.renderPage ?? renderPage} />
+                </PageCoveredContext>
               </PageShownContext>
               <div style={{ ...SHIELD, display: isShielded(entry) ? "block" : "none" }} />
             </div>

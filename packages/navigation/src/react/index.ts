@@ -10,6 +10,7 @@ export {
   useNavigator,
   usePage,
   usePageAhead,
+  usePageCovered,
   usePageShown,
   useStackState,
 } from "./context";

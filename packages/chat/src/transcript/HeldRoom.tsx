@@ -24,6 +24,8 @@ export type HeldRoomProps = {
  *
  * It never takes all of what nothing covers: a card higher than the view would else leave nothing to see.
  *
+ * A message that was sent has a whole view of room, for its answer (`data-screenful`, by MessageList). That stays.
+ *
  * It is given back at another width, when the turn itself is gone, as after a change of its message, and with the next
  * turn if it is so high that nothing of the talk would be seen above it.
  *
@@ -90,6 +92,7 @@ export function HeldRoom({ content, start, end, turn, by, has, still }: HeldRoom
 // Out here: React Compiler skips a component that writes to an element it was given.
 function hold(content: HTMLElement, minHeight: string) {
   content.style.minHeight = minHeight
+  if (!minHeight) delete content.dataset.screenful
 }
 
 /** So much of the talk stays in sight above the room. */
@@ -101,7 +104,8 @@ function limit(content: HTMLElement, start: HTMLElement | null, end: HTMLElement
   if (!held || !end) return
   const over = roomIn(content, end) - (uncovered(content, start, end) - IN_SIGHT)
   // A page under another one has no size.
-  if (over > 0 && content.offsetHeight) content.style.minHeight = `${held - over}px`
+  if (over <= 0 || !content.offsetHeight) return
+  content.style.minHeight = `${Math.max(held - over, Math.min(held, Number(content.dataset.screenful ?? 0)))}px`
 }
 
 const roomIn = (content: HTMLElement, end: HTMLElement) =>

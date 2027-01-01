@@ -56,11 +56,12 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
     return {
       stop,
       isOn: () => leftOf(content.current) !== 0,
+      left: () => leftOf(content.current),
       /**
        * `rests`: what grew is above `low`, which stays where it is on the screen. `grows`: it is an answer that is being
-       * written, line after line.
+       * written, line after line. `lasts`: so many ms, as something else that goes along.
        */
-      by(px: number, most: number, { rests = false, inFrame = false, grows = false } = {}) {
+      by(px: number, most: number, { rests = false, inFrame = false, grows = false, lasts = GLIDE_MS } = {}) {
         const el = content.current
         if (!el || still()) return
         const lowLeft = leftOf(low.current)
@@ -72,7 +73,7 @@ export function useGlide(content: RefObject<HTMLElement | null>, low: RefObject<
         const from = Math.max(-most, Math.min(most, left + px))
         const lowFrom = lowLeft + (rests ? left - from : 0)
         const steady = grows && px > 0 ? lines.next(performance.now()) : undefined
-        const ms = steady ?? GLIDE_MS
+        const ms = steady ?? lasts
         const easing = steady === undefined || from <= 0 ? ease.out : goingOn((was * ms) / from)
         for (const [what, by] of [[el, from] as const, [low.current, lowFrom] as const])
           if (what && Math.abs(by) >= 1) {

@@ -25,16 +25,18 @@ export const duration = {
   glide: 0.26,
   travel: 0.38,
   detail: 0.48,
+  /** What is thrown across the whole page. */
+  flight: 0.56,
 } as const
 
-/** As far as a message goes that is sent in a talk that fills the view, and as far as one goes up a whole one, in px. */
+/** As far as a message goes that is sent in a narrow talk that fills the view, and as far as one goes across a whole page, in px. */
 const NEAR = 120
-const FAR = 600
+const FAR = 800
 
-/** In ms: what goes far takes longer than `least`, up to `travel`, or it would be there before the eye has followed it. */
+/** In ms: what goes far takes longer than `least`, up to `flight`, or it would be there before the eye has followed it. */
 export function wayMs(px: number, least: number): number {
   const far = Math.min(1, Math.max(0, (px - NEAR) / (FAR - NEAR)))
-  return (least + (duration.travel - least) * far) * 1000
+  return (least + (duration.flight - least) * far) * 1000
 }
 
 export const transitions = {

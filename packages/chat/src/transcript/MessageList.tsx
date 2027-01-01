@@ -1,4 +1,4 @@
-import { SelectedText, Spinner } from "@veynode/ui"
+import { duration, SelectedText, Spinner, wayMs } from "@veynode/ui"
 import {
   type Readings,
   type Samples,
@@ -12,6 +12,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -23,7 +24,7 @@ import { type Kept, KeptContext } from "../parts/kept"
 import { useChatRoom } from "../room/context"
 import { FromWaiting } from "./FromWaiting"
 import { HeldRoom } from "./HeldRoom"
-import { lift } from "./lift"
+import { type Glide, lift } from "./lift"
 import { grow, useGlide } from "./use-glide"
 import { type GoTo, useGoTo } from "./use-go-to"
 import { completedSince, type Reply, type Seen, seenIn, newsSince } from "./news"
@@ -188,6 +189,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
     const box = content.current
     if (!box?.style.minHeight) return
     box.style.minHeight = Number.parseFloat(box.style.minHeight) + px + "px"
+    if (box.dataset.screenful) box.dataset.screenful = `${Number(box.dataset.screenful) + px}`
   }, [])
   const keepField = (target: EventTarget) => {
     if (target instanceof HTMLElement && target.matches(QUESTION_FIELD)) {
@@ -267,6 +269,21 @@ export function MessageList<T extends ListRow, S extends Samples>({
   })
 
   const [shown] = useState(() => new Set<string>())
+  /** The last message that was sent. It has the view to itself, and its answer the rest of that. */
+  const topmost = useRef<string>(undefined)
+  const makeRoom = useEffectEvent(() => {
+    const view = area.current
+    const row = topmost.current && view?.querySelector(`[data-row="${CSS.escape(topmost.current)}"]`)
+    if (!view || !row || !content.current) return undefined
+    return roomUnder(row, content.current, view, start.current, end.current)
+  })
+  useEffect(() => {
+    if (!area.current) return
+    // The keyboard goes, or the window gets another size. It is after that of HeldRoom, which gives the room back.
+    const sizes = new ResizeObserver(() => void makeRoom())
+    sizes.observe(area.current)
+    return () => sizes.disconnect()
+  }, [])
   useLayoutEffect(() => {
     const view = area.current
     const fresh = arrivals.filter(({ id }) => !shown.has(id))
@@ -275,9 +292,30 @@ export function MessageList<T extends ListRow, S extends Samples>({
     // For these only, and not for one that comes next, as a command.
     const left = room?.leaving.current
     if (room) room.leaving.current = undefined
+    let up: Glide | undefined
     if (fresh.some(({ how }) => how === "sent")) {
       going.stop()
-      list.current?.scrollToEnd({ onJump: (px) => glide.by(px, view.clientHeight) })
+      // One that waits is no row yet, and stays where it is when it becomes one: the agent is at something else.
+      const alone = fresh.find(({ id, how }) => how === "sent" && last.current.rows.some((row) => row.id === id))?.id
+      if (alone) topmost.current = alone
+      const top = alone === undefined ? undefined : makeRoom()
+      list.current?.scrollToEnd({
+        onJump: (px) => {
+          // The talk takes as long as what rises out of the composer, or that would not go in an arc.
+          const from = room?.editor.current?.getBoundingClientRect().top
+          const lasts =
+            top === undefined || from === undefined
+              ? undefined
+              : wayMs(from - view.getBoundingClientRect().top - top, duration.glide)
+          glide.by(px, view.clientHeight, { lasts })
+          if (lasts !== undefined) up = { px: glide.left(), ms: lasts }
+        },
+      })
+      // From far away its row is not drawn yet.
+      if (alone !== undefined && top === undefined)
+        requestAnimationFrame(() => {
+          if (makeRoom() !== undefined) list.current?.scrollToEnd()
+        })
       // What was sent left the composer, which is lower by the next frame. The browser goes back by as much as that gave
       // way, and it is a part of the glide too: the room would hear of it only after this.
       requestAnimationFrame(() => {
@@ -286,7 +324,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
         const px = view.scrollTop - before
         // Not from far away: there it was just at the end.
         // Else it begins with this frame, as what rises out of the composer does.
-        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrame: true })
+        if (px !== 0 && glide.isOn()) glide.by(px, view.clientHeight, { inFrame: true, lasts: up?.ms })
       })
     }
     /** Returns those that are not drawn. */
@@ -295,7 +333,7 @@ export function MessageList<T extends ListRow, S extends Samples>({
       return some.filter(({ id, how }) => {
         const row = drawn.get(id)
         if (row && how === "received") grow(row, inFrame)
-        else if (row && room?.editor.current) lift(row, room.editor.current, left, inFrame)
+        else if (row && room?.editor.current) lift(row, room.editor.current, left, inFrame, up)
         return !row
       })
     }
@@ -498,4 +536,27 @@ function useKeptRows() {
     [all],
   )
   return { keptOf, touched }
+}
+
+/** So much of what was before stays in sight over it. */
+const BEFORE = 72
+/** And so much of the view a long message takes at most: of a longer one the end is seen. */
+const MOST = 0.5
+
+/** As high as it takes for the row to be at the top when the talk is at its end. Returns how far down the view that is. */
+function roomUnder(
+  row: Element,
+  content: HTMLElement,
+  view: HTMLElement,
+  start: HTMLElement | null,
+  end: HTMLElement | null,
+) {
+  const said = (row.querySelector('[data-slot="message-content"]') ?? row).getBoundingClientRect()
+  const covered = start?.offsetHeight ?? 0
+  const free = view.clientHeight - covered - (end?.offsetHeight ?? 0)
+  const top = covered + Math.min(BEFORE, BEFORE + free * MOST - said.height)
+  const high = said.top - content.getBoundingClientRect().top - top + view.clientHeight
+  content.dataset.screenful = `${high}`
+  content.style.minHeight = `${high}px`
+  return top
 }

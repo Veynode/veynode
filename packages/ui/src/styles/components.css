@@ -757,6 +757,14 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
 [data-slot="switch-track"] {
   --io: 5px;
 }
+/* White on their track in the light, also on a phone, where the page is not. */
+:root:not(.dark)
+  :is(
+    [data-slot="switch-thumb"],
+    [data-slot="tabs-list"][data-variant="default"] > [data-slot="tabs-trigger"][data-active]
+  ) {
+  background: #fff;
+}
 /* In the dark the fields' grey is that of the track: the tab one is on has to be lighter to show. */
 .dark [data-slot="tabs-list"][data-variant="default"][data-orientation="horizontal"] > [data-active] {
   background: color-mix(in oklab, var(--foreground) 16%, transparent);

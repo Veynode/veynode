@@ -2327,6 +2327,16 @@ button[data-slot="workflow-agent"] {
     visibility: hidden;
   }
 }
+/* In the light a card on a phone's page is white, and what stands out from it has the grey of the page. In what floats it
+   is the other way round: there the card is grey, and this stays white. */
+:root:not(.dark)
+  :is([data-slot="confirmation"], [data-slot="question"], [data-slot="takeover"]):not(
+    :is([data-slot="dialog-content"], [data-slot="drawer-popup"], [data-slot="panel"]) *
+  ) {
+  @variant max-md {
+    --raised: #f2f2f3;
+  }
+}
 /* On the card's grey a white field needs no line, as the choices above it have none. */
 [data-slot="question"] [data-slot="input"] {
   border-color: transparent;

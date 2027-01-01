@@ -773,7 +773,8 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   border-radius: var(--corner-dialog);
   box-shadow: var(--shadow-dialog);
 }
-/* What floats is white in the light. On a phone the cards of a page are too, so those on it take the grey of the page. */
+/* What floats is white in the light. On a phone the cards of a page are too, so those on it take the grey of the page,
+   and what has the page's ground on them, such as code or a terminal, is white. */
 :root:not(.dark)
   :is(
     [data-slot="dialog-content"],
@@ -783,6 +784,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
     [data-slot="tooltip-content"][data-card]
   ) {
   @variant max-md {
+    --background: #fff;
     --surface: #f2f2f3;
   }
 }

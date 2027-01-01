@@ -24,7 +24,7 @@ import { Logo } from "./Logo"
 
 /** What to press. */
 const HERE = "outline-2 outline-offset-2 outline-primary"
-const CARD = "bg-background shadow-sm dark:bg-white/10"
+const CARD = "bg-white shadow-sm dark:bg-white/10"
 
 const Bar = ({ children }: { children: ReactNode }) => (
   <div className="flex w-full items-center gap-2 px-4 text-sm">{children}</div>

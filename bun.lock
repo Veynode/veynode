@@ -16,7 +16,7 @@
     },
     "apps/git": {
       "name": "@veynode/git",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "dependencies": {
         "@modelcontextprotocol/server": "2.6.0",
         "@veynode/ui": "workspace:*",
@@ -39,7 +39,7 @@
     },
     "apps/node": {
       "name": "@veynode/node",
-      "version": "0.2.18",
+      "version": "0.2.19",
       "dependencies": {
         "@agentclientprotocol/claude-agent-acp": "0.120.1",
         "@agentclientprotocol/codex-acp": "2.18.0",

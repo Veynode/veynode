@@ -2,6 +2,30 @@
 
 What changed for those who use Veynode, newest version first. What came before 0.2.14 is on [the releases page](https://github.com/Veynode/veynode/releases).
 
+## 0.2.19
+
+Your computers update themselves. Some new things work only once the computer they run on has 0.2.19.
+
+### New
+
+- Pin what you use to New: chats, Apps, and the Files, Terminal and Browser of a computer. On a wide screen they are cards that you drag into your own order. On phones, Apps and tools are icons beside the pinned chats.
+- Foldable phones: when the phone is half open, the list and a chat, or a chat and its tabs, have one half of the screen each, and dialogs keep off the fold. On an iPhone Duo, first turn on Device Posture and Viewport Segments in Settings > Apps > Safari > Advanced > Feature Flags.
+- You can edit any text file you open in a chat, also one outside the folder of the chat.
+
+### Changed
+
+- When a phone changes between Wi-Fi and mobile data, Veynode connects again sooner. It then loads only the chats that have changed.
+- In the lists, a chat at work shows the star of its agent.
+- A video you send appears at its full size at once, as a picture does.
+- Going back from a chat, the cards of the tabs and the folders of the list move more smoothly on phones.
+- The buttons at the top and bottom of the screen are larger on phones.
+
+### Fixed
+
+- The first message of a chat stays in its place when the agent begins.
+- After a pause, what was said before stays in sight above your new message.
+- The text in the message field no longer jumps when the field grows by a line.
+
 ## 0.2.18
 
 Your computers update themselves. Some new things work only once the computer they run on has 0.2.18.

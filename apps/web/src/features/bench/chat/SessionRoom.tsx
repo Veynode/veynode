@@ -106,7 +106,6 @@ type SessionRoomProps = {
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, modelInside = false, other }: SessionRoomProps) {
   const { id: sessionId } = session
-  useHandedOver(session)
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
@@ -236,6 +235,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   )
   return (
     <AppLooks sessionId={sessionId}>
+      <HandedOver session={session} />
       <TaskDetailContext value={openTask}>
         <MentionIconContext value={drawMention}>
           <MentionTintContext value={tintMention}>
@@ -375,9 +375,10 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
 
 /**
  * What was not sent in the chat this one was continued from, at another computer, comes here. Also for one that went by
- * itself once its agent was done: no page was there to hand it over.
+ * itself once its agent was done: no page was there to hand it over. Alone, or the whole room would be drawn again as its
+ * page leaves the front, in the midst of the move.
  */
-function useHandedOver({ id, cwd, archivedAt }: Session) {
+function HandedOver({ session: { id, cwd, archivedAt } }: { session: Session }) {
   const from = useOfSession(id, ({ timeline }) => {
     // Only until the person goes on here, or the chat goes on from here: a later draft stays where it is written.
     const item = timeline.items.findLast(
@@ -394,6 +395,7 @@ function useHandedOver({ id, cwd, archivedAt }: Session) {
   useEffect(() => {
     if (from !== undefined && was !== undefined) handOver(from, id, [was, cwd])
   }, [from, was, cwd, id, written])
+  return null
 }
 
 type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "mentions"> & {

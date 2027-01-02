@@ -41,7 +41,7 @@ type Result = Count & { longest: number; wait: number; byName: Record<string, nu
  */
 const MOST: Record<Scene, Count> = {
   open: { commits: 40, components: 1650 },
-  back: { commits: 9, components: 300 },
+  back: { commits: 9, components: 60 },
   again: { commits: 29, components: 1350 },
   another: { commits: 33, components: 1500 },
   writing: { commits: 80, components: 1300 },

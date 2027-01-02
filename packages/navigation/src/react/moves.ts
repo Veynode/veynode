@@ -21,12 +21,29 @@ export class Moves {
   #state: StackState | undefined;
   #unlisten = (): void => {};
   #drop: (() => void) | undefined;
+  #leaving: string | undefined;
 
   constructor(navigator: Navigator) {
     this.#navigator = navigator;
   }
 
   get = (): StackState => this.#state ?? this.#navigator.getState();
+
+  /**
+   * The key of the page that was in front and is on its way off the screen. For itself it is in front until it is gone: to
+   * draw it anew would take the time of the move, and only for that.
+   */
+  get leaving(): string | undefined {
+    return this.#leaving;
+  }
+
+  /** From the view: as such a move begins, before the others hear of it, and with `undefined` once the page is gone. */
+  leaves(key: string | undefined): void {
+    if (key === this.#leaving) return;
+    this.#leaving = key;
+    // As a page begins to leave nothing is another for it yet. One that stays after all has to hear that it is not in front.
+    if (key === undefined) for (const listener of [...this.#listeners]) listener();
+  }
 
   /** For the view that moves the pages, until what it gives is called. */
   beginWith(begin: Begin): () => void {

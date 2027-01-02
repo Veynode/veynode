@@ -151,6 +151,8 @@ export function SessionList() {
   const sessions = useSessions(isShown)
   const wide = useMode() !== "stack"
   const open = useOfStack(({ stack }) => stack.find(isSession)?.params.sessionId)
+  /** Only beside its page. On a phone all folders would be drawn again with each Back, just as the pages move. */
+  const marked = wide ? open : undefined
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
   const [closed, setClosed] = useAtom(closedAtom)
@@ -371,7 +373,7 @@ export function SessionList() {
           place: folder.placeOf(id)!,
           showComputer,
           started: folder.started.get(id)?.length ?? 0,
-          open: open === id,
+          open: marked === id,
           pull: pulls[id],
         }
     }
@@ -391,7 +393,7 @@ export function SessionList() {
               shown={rows[index]!.shown}
               ids={rows[index]!.ids}
               unfolded={expanded}
-              open={wide && open !== undefined && folder.byId.has(open) ? open : undefined}
+              open={marked !== undefined && folder.byId.has(marked) ? marked : undefined}
               closed={folded.has(folder.key)}
               hasOthers={showComputer}
               list={list}

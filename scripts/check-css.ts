@@ -123,9 +123,16 @@ function isByPlace(whole: string): boolean {
     /[+~]\s*$/.test(selector.trimEnd().slice(0, -subject.length)) &&
     !/[.#[]/.test(bare(before)) &&
     !isNamed(subject);
+  // After just anything, also what has a slot or a part: the browser looks for it by that, which nearly all have.
+  const isAfterAny =
+    before !== undefined &&
+    /[+~]\s*$/.test(selector.trimEnd().slice(0, -subject.length)) &&
+    !isNamed(before) &&
+    /\[\s*data-(?:slot|part)\b/.test(bare(subject));
   const isNth = (compound: string) => compound.includes(":nth-");
   const isWide =
     isBeside ||
+    isAfterAny ||
     [...compounds, subject].some((one) => isNth(one) && !isNamed(one)) ||
     (compounds.some(isNth) && !isMarked(subject));
   return isWide || choices(subject).some((options) => options.some((one) => /[\s>+~]/.test(one) && isByPlace(one)));

@@ -1,12 +1,12 @@
 import { linkedPicture, mediaType } from "@veynode/protocol"
 import { Bubble, BubbleContent, Message, MessageContent } from "@veynode/ui"
 import { type DrawLinked, DrawLinkedContext, MessageResponse } from "@veynode/ui/markdown"
-import { createContext, memo, type ReactNode, use, useCallback, useRef, useState } from "react"
+import { createContext, memo, type ReactNode, use, useCallback, useEffect, useRef, useState } from "react"
 
 import { LongText } from "../parts/LongText"
 import { ThinkingLine } from "../parts/ThinkingLine"
 import { TimeMark } from "../parts/TimeMark"
-import { useOpening } from "../transcript/use-glide"
+import { arrived, useOpening } from "../transcript/use-glide"
 import { AskedCard } from "./AskedCard"
 import { AttachedFile } from "./AttachedFile"
 import { SaidText } from "./mentions"
@@ -54,7 +54,7 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
   fails?: Row["fails"]
   pictures?: Row["pictures"]
   time?: string | undefined
-  /** A message that the agent has not read yet: it has no time and no place in the log, so nothing is under it. */
+  /** A message that the agent has not read yet: it has no place in the log, so nothing is under it. */
   unsent?: boolean | undefined
   cwd: string
   onAnswer: OnAnswer
@@ -206,28 +206,43 @@ function SentFileCard({ picture, ...file }: SentFileCardProps) {
   return <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
 }
 
+/** Videos that are cards in a message, as nobody here could tell how large they are: its page may change meanwhile. */
+const cards = new Set<string>()
+
 /**
- * A video or a sound that was sent. A press plays it. How large a video is the node says a little after it was sent: its
- * card opens to it then.
+ * A video or a sound that was sent. A press plays it. A video that this browser cannot read is a card until the node has
+ * said how large it is, and opens to that once the message is in its place.
  */
-function SentMedia({ id, at, video, ...sent }: Omit<SentFileCardProps, "picture">) {
+function SentMedia({ id, at, video: film, ...sent }: Omit<SentFileCardProps, "picture">) {
   const open = use(OpenMediaContext)
   const box = useRef<HTMLDivElement>(null)
-  const film = at === undefined ? undefined : video
-  const [wasCard, setWasCard] = useState(film === undefined)
+  const [isCard, setIsCard] = useState(film === undefined || cards.has(id))
   const [opens, setOpens] = useState(false)
-  if (film && wasCard) {
-    setWasCard(false)
-    setOpens(true)
-  }
+  const waits = film === undefined && at === undefined
+  useEffect(() => {
+    if (waits) cards.add(id)
+  }, [waits, id])
+  useEffect(() => {
+    if (!isCard || !film) return
+    let isHere = true
+    void arrived(box.current!).then(() => {
+      cards.delete(id)
+      if (!isHere) return
+      setIsCard(false)
+      setOpens(true)
+    })
+    return () => {
+      isHere = false
+    }
+  }, [isCard, film, id])
   useOpening(box, opens, () => setOpens(false))
   const card = <AttachedFile {...sent} className="bg-muted py-2 pr-4 pl-2.5" />
   const play = open && at !== undefined ? () => open(at) : undefined
   return (
     <div ref={box} data-slot="sent-media" data-opens={opens ? "" : undefined}>
-      {film ? (
+      {film && !isCard ? (
         <>
-          <VideoTile id={id} name={sent.name} path={at} video={film} onOpen={play} />
+          <VideoTile id={id} name={sent.name} size={sent.size} path={at} video={film} onOpen={play} />
           {opens && (
             <div data-slot="sent-was" aria-hidden>
               {card}

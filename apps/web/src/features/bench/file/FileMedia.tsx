@@ -3,6 +3,7 @@ import type { OverlayComponent } from "@veynode/navigation/react"
 import { MediaPlayer, MediaViewer, Spinner } from "@veynode/ui"
 import { type ComponentProps, useCallback, useState } from "react"
 
+import { tabIn } from "../tab-menu"
 import { mediaQuery, mediaShareQuery, streamQuery } from "../../../data/media"
 import { usePlace } from "../../../data/node"
 import { didNotCome } from "../../../data/streams"
@@ -76,7 +77,7 @@ export function GoesOn({ at, ...media }: ComponentProps<typeof MediaPlayer> & { 
 export function FileMedia({ sessionId, path, file }: { sessionId: string; path: string; file: MediaFile }) {
   const at = `${sessionId}:${path}:${file.version}`
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="flex min-h-0 flex-middle flex-col items-center justify-center gap-4 p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       <GoesOn key={at} at={at} {...useMedia(sessionId, path, file)} />
     </div>
   )
@@ -84,10 +85,7 @@ export function FileMedia({ sessionId, path, file }: { sessionId: string; path: 
 
 /** One on the whole screen. The overlay is about `<session>:<path>`. */
 export const FileMediaOverlay: OverlayComponent = ({ overlay, close, closing, onGone }) => {
-  const id = overlay.param ?? ""
-  const cut = id.indexOf(":")
-  const sessionId = id.slice(0, cut)
-  const path = id.slice(cut + 1)
+  const { sessionId, tabId: path } = tabIn(overlay.param)
   // After a reload it is not known at once on which computer the chat is.
   const enabled = usePlace(sessionId).node.has(sessionId)
   const { data, error } = useQuery({ ...fileQuery(sessionId, path), enabled })

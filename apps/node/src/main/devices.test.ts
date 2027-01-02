@@ -135,8 +135,9 @@ function computer(more: Partial<ServerOptions> = {}) {
 }
 
 /** A page of this computer, that shows it or another one. */
-function page(node: ReturnType<typeof serve>, of?: string) {
-  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link${of ? `?computer=${of}` : ""}`, {
+function page(node: ReturnType<typeof serve>, of?: string, since?: string) {
+  const query = new URLSearchParams({ ...(of && { computer: of }), ...(since && { since }) });
+  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link?${query}`, {
     headers: { origin: ORIGIN },
   } as unknown as string[]);
   const messages: NodeMessage[] = [];
@@ -206,7 +207,11 @@ test("the computers of an account show each other from anywhere, until one is re
   await atMini.ask("config/set", { name: "Studio" });
   const [studio] = await atMac.others(([one]) => one?.name === "Studio");
   const there = page(mac, studio!.id);
-  expect(await there.hello()).toMatchObject({ config: { name: "Studio" }, computers: [] });
+  const hello = await there.hello();
+  expect(hello).toMatchObject({ config: { name: "Studio" }, computers: [] });
+  const { toldAs } = hello as Extract<NodeMessage, { event: "hello" }>;
+  // What it had last goes along to there.
+  expect(await page(mac, studio!.id, toldAs).hello()).toMatchObject({ sessions: [], gone: [] });
   await there.ask("config/set", { name: "Mini" });
   await atMac.others(([one]) => one?.name === "Mini");
   await expect(there.ask("account/read", {})).rejects.toThrow("Only Veynode on that computer");

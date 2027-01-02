@@ -1,11 +1,11 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
+import { srcOf } from "@veynode/protocol"
 
-import { nodes, useAnySession, usePlaces } from "../../../data/node"
-import { unsent } from "../../../data/unsent"
+import { nodes, usePlaces } from "../../../data/node"
 import { useAppNavigator } from "../../../navigation"
-import { srcOf } from "../file/FilePicture"
+import { usePictureAdds } from "../file/use-picture-adds"
 import { tabIn } from "../tab-menu"
 import { aboutIn, diskParam } from "./dialogs"
 import { LARGE } from "./Preview"
@@ -21,7 +21,6 @@ export const DiskPictureOverlay: OverlayComponent = ({ overlay, close, closing, 
   const id = overlay.param ?? ""
   const { tab, spot, place } = aboutIn(id)
   const { sessionId } = tabIn(tab)
-  const session = useAnySession(sessionId)
   const { on, path } = spot
   const folder = parentOf(path) ?? "/"
   // Without a computer nothing is asked, whichever stands for it.
@@ -55,9 +54,7 @@ export const DiskPictureOverlay: OverlayComponent = ({ overlay, close, closing, 
     if (data?.kind === "picture") return [{ ...its, src: srcOf(data), isCopy: true, ...data.of }]
     return [{ ...its, src: data || isError ? null : undefined, isCopy: true }]
   })
-  const add = (file: File, from: DOMRect) => unsent.addMade(sessionId, file, from)
-  // A session that is a terminal has nobody to tell.
-  const isTalk = session?.agent !== undefined
+  const adds = usePictureAdds(sessionId)
   const why = place ? (gone ?? error)?.message : "This computer is not connected"
   return (
     <PictureViewer
@@ -71,8 +68,7 @@ export const DiskPictureOverlay: OverlayComponent = ({ overlay, close, closing, 
           .findLast((img) => img && img.offsetWidth > 0)
       }
       onTurn={(to) => navigator.openOverlay("disk-picture", { param: to, replace: true })}
-      onAdd={isTalk ? add : undefined}
-      marked={isTalk ? { word: "Add to Context", take: (file, _, from) => add(file, from) } : undefined}
+      {...adds}
       onClose={close}
       closing={closing}
       onGone={onGone}

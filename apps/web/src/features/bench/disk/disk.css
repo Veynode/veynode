@@ -1149,7 +1149,7 @@
       gap: 8px;
       height: calc(48px + var(--rest));
       margin-top: calc(-48px - var(--rest));
-      padding: 0 12px var(--rest);
+      padding: 0 16px var(--rest); /* as far in as the capsules of a chat */
       border: 0;
       pointer-events: none;
     }
@@ -1179,16 +1179,17 @@
         --pressed: color-mix(in srgb, var(--foreground) 6%, transparent);
         background: linear-gradient(var(--pressed), var(--pressed)), var(--glass);
       }
-      /* Drawn as fine as those of Safari's bar. */
+      /* As large and as strong as those of Safari's bar. */
       > svg {
-        width: 23px;
-        height: 23px;
-        stroke-width: 1.9;
-        --icon-stroke: 1.9;
+        width: 24px;
+        height: 24px;
+        stroke-width: 2;
+        --icon-stroke: 2;
       }
-      > .lucide-ellipsis {
-        width: 21px;
-        height: 21px;
+      /* Its box is emptier than that of the others. */
+      > .lucide-arrow-up {
+        width: 27px;
+        height: 27px;
       }
       &:disabled > svg {
         opacity: 0.35;
@@ -1219,36 +1220,45 @@
       flex: 1;
       align-items: center;
       min-width: 0;
-      padding: 0 4px;
+      padding: 0 4px 0 7px; /* the first icon and the last are as far from the ends */
       > button:last-child {
         width: 40px;
         height: 40px;
         border-radius: var(--corner-round);
         > svg {
-          width: 20px;
-          height: 20px;
-          stroke-width: 1.9;
-          --icon-stroke: 1.9;
+          width: 22px;
+          height: 22px;
+          stroke-width: 2;
+          --icon-stroke: 2;
         }
       }
     }
     [data-part="foot"] {
-      gap: 4px;
-      padding-right: 16px;
-      padding-left: 28px;
+      gap: 0;
+      padding-right: 20px;
+      padding-left: 32px;
+      > [data-part="all"] {
+        min-width: max-content;
+      }
+      /* The icons. On a narrow phone they give way, and the words do not. */
+      > [aria-label] {
+        flex: 0 1 40px;
+        min-width: 0;
+        height: 40px;
+      }
       > button {
         border-radius: var(--corner-round);
         > svg {
-          width: 20px;
-          height: 20px;
-          stroke-width: 1.9;
-          --icon-stroke: 1.9;
+          width: 22px;
+          height: 22px;
+          stroke-width: 2;
+          --icon-stroke: 2;
         }
       }
       > [data-part="glass"] {
         position: absolute;
         z-index: -1;
-        inset: 0 12px auto;
+        inset: 0 16px auto;
       }
       > :not([data-part="glass"]) {
         pointer-events: auto;

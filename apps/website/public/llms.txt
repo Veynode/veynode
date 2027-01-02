@@ -57,6 +57,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [Use Claude Code and Codex on multiple computers and devices: what syncs, Remote Control, Codex Hand off, sync tools or Veynode](https://veynode.com/several-computers)
 - [Browser remote desktop with a live phone trackpad demo: how it works, compared, and its limits](https://veynode.com/remote-desktop)
 - [Files on all your computers from a browser or phone: copying between Mac, Windows and Linux, previews, and its limits](https://veynode.com/files)
+- [Claude Code and Codex on iPhone Duo and other foldable phones: the layouts of a half-folded screen, what each browser needs, and the limits](https://veynode.com/foldable-phones)
 - [Privacy: the program collects no usage data](https://veynode.com/privacy)
 - [Source](https://github.com/Veynode/veynode)
 - [X](https://x.com/veynode)

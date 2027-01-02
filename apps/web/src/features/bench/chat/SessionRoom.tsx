@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   AgentComposer,
-  BackgroundShelf,
   TaskDetailContext,
   EditingLine,
   ChatRoom,
@@ -74,6 +73,7 @@ import { useAtWorkBeside } from "./use-at-work"
 import { useHost } from "./use-host"
 import { AppLooks } from "./AppLooks"
 import { AppInTalkContext, bringsAnotherApp, useAppInTalk } from "./app-in-talk"
+import { ChatFoot } from "./ChatFoot"
 import { useOpenSteps } from "./StepsOverlay"
 import { useBenchTabs } from "../use-tabs"
 import { FloatingWindow } from "./FloatingWindow"
@@ -106,7 +106,6 @@ type SessionRoomProps = {
 /** The talk of a session, and where the person writes. */
 export function SessionRoom({ session, modelInside = false, other }: SessionRoomProps) {
   const { id: sessionId } = session
-  useHandedOver(session)
   const place = usePlace(sessionId)
   const { node: there } = place
   const { status, agents, removedAgents } = place.view
@@ -236,6 +235,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
   )
   return (
     <AppLooks sessionId={sessionId}>
+      <HandedOver session={session} />
       <TaskDetailContext value={openTask}>
         <MentionIconContext value={drawMention}>
           <MentionTintContext value={tintMention}>
@@ -243,32 +243,36 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
               <ChatRoom
                 chat={sessionId}
                 composer={
-                  // Where nothing of it is, such as the room of the shelf, the talk can be touched.
-                  <div ref={composer} className="pointer-events-none! *:pointer-events-auto">
-                    <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
-                    {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
-                    <FindInstead session={session} />
-                    <BackgroundShelf
-                      tasks={loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined}
-                      endedTasks={loaded ? state.endedTasks : undefined}
-                      works={works}
-                      agentIcon={<AgentIcon agent={agentId} />}
-                      onStop={onStopTask}
-                      onSee={onSeeTasks}
-                      onWorkflow={(id) => show({ sessionId, id })}
-                      goal={loaded && !gone ? state.goal : undefined}
-                      onGoal={onGoal}
-                      wakes={loaded && !gone ? state.wakes : undefined}
-                      using={using}
-                      instead={
+                  <ChatFoot
+                    ref={composer}
+                    notices={
+                      <>
+                        <ComputersNotAllowed sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />
+                        {!isInTab && <SideChatNotice sessionId={sessionId} className="mx-auto mb-2 w-full max-w-3xl" />}
+                        <FindInstead session={session} />
+                      </>
+                    }
+                    shelf={{
+                      tasks: loaded && !gone ? [...chats, ...(state.tasks ?? [])] : undefined,
+                      endedTasks: loaded ? state.endedTasks : undefined,
+                      works,
+                      agentIcon: <AgentIcon agent={agentId} />,
+                      onStop: onStopTask,
+                      onSee: onSeeTasks,
+                      onWorkflow: (id) => show({ sessionId, id }),
+                      goal: loaded && !gone ? state.goal : undefined,
+                      onGoal,
+                      wakes: loaded && !gone ? state.wakes : undefined,
+                      using,
+                      instead:
                         editing !== undefined && newsOf(place) === undefined
                           ? { isShown: true, line: <EditingLine onCancel={edit.onCancel} /> }
                           : {
                               isShown: newsOf(place) !== undefined || (sends && status === "connecting"),
                               line: <ConnectionLine place={place} sends={sends} />,
-                            }
-                      }
-                    />
+                            },
+                    }}
+                  >
                     <Writing
                       chat={sessionId}
                       unsentIn={writingIn}
@@ -309,7 +313,7 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
                       onOpen={openUnsent}
                       drawPoster={parts.drawPoster}
                     />
-                  </div>
+                  </ChatFoot>
                 }
               >
                 {showsTalk ? (
@@ -371,9 +375,10 @@ export function SessionRoom({ session, modelInside = false, other }: SessionRoom
 
 /**
  * What was not sent in the chat this one was continued from, at another computer, comes here. Also for one that went by
- * itself once its agent was done: no page was there to hand it over.
+ * itself once its agent was done: no page was there to hand it over. Alone, or the whole room would be drawn again as its
+ * page leaves the front, in the midst of the move.
  */
-function useHandedOver({ id, cwd, archivedAt }: Session) {
+function HandedOver({ session: { id, cwd, archivedAt } }: { session: Session }) {
   const from = useOfSession(id, ({ timeline }) => {
     // Only until the person goes on here, or the chat goes on from here: a later draft stays where it is written.
     const item = timeline.items.findLast(
@@ -390,6 +395,7 @@ function useHandedOver({ id, cwd, archivedAt }: Session) {
   useEffect(() => {
     if (from !== undefined && was !== undefined) handOver(from, id, [was, cwd])
   }, [from, was, cwd, id, written])
+  return null
 }
 
 type WritingProps = Omit<ComponentProps<typeof AgentComposer>, "unsent" | "mentions"> & {

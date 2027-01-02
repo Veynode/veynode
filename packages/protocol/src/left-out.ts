@@ -1,5 +1,6 @@
 import type { ToolCallContent, ToolCallUpdate, ToolKind } from "./acp";
 import { stepPictureOf } from "./pictures";
+import { record } from "./values";
 
 /**
  * What a tool brought back can be a whole file, and is seldom looked at. Once a call has ended a page gets and keeps
@@ -59,9 +60,6 @@ export function beforePatch(now: string, patch: string): string | undefined {
   }
   return [...before, ...lines.slice(at)].join("\n");
 }
-
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
 /** What a page reads of what an agent gave its tool. A page that is to read more of it finds it only once it is here. */
 export function inputOf(rawInput: unknown): { command?: string; description?: string; content?: string } {
@@ -225,6 +223,20 @@ function linesOf(text: string): string[] {
   return lines;
 }
 
+/** How many lines are the same in both, from the first on and up to the last. */
+export function inCommon(before: string[], after: string[]): { start: number; end: number } {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end++;
+  return { start, end };
+}
+
 /** Past this many changed lines that only moved, counting them exactly takes too long: all of them count. */
 const MOST_MOVED = 3000;
 
@@ -237,15 +249,7 @@ export function linesChanged(
   if (!oldText) return { added: lineCount(newText), removed: 0 };
   if (!newText) return { added: 0, removed: lineCount(oldText) };
   const [before, after] = [linesOf(oldText), linesOf(newText)];
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start++;
-  let end = 0;
-  while (
-    end < before.length - start &&
-    end < after.length - start &&
-    before[before.length - 1 - end] === after[after.length - 1 - end]
-  )
-    end++;
+  const { start, end } = inCommon(before, after);
   const shared = start + end;
   if (shared === before.length || shared === after.length)
     return { added: after.length - shared, removed: before.length - shared };

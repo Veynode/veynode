@@ -1,4 +1,4 @@
-import type { Setup, SetupStep } from "@veynode/protocol"
+import { homely, type Setup, type SetupStep } from "@veynode/protocol"
 
 import { spent } from "../parts/Elapsed"
 
@@ -53,7 +53,6 @@ export type SetupWords = {
   note?: string | undefined
 }
 
-const homely = (path: string) => path.replace(/^(?:[a-z]:)?\/(Users|home)\/[^/]+/i, "~")
 const capital = (words: string) => words[0]!.toUpperCase() + words.slice(1)
 
 const STOP: SetupWayOn = { to: "stop", name: "Stop" }

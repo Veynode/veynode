@@ -1,9 +1,9 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query"
 import { PROJECT_STATE_SINCE } from "@veynode/protocol"
-import { getDefaultStore } from "jotai"
 
 import { type Place, placeKey } from "../../data/nodes"
-import { savedAtom } from "../../shell/use-saved"
+import { within } from "../../data/within"
+import { knownProjects } from "./known-projects"
 import type { Seen } from "./project-state"
 import { projectQuery, sameQuery } from "./same-project"
 
@@ -14,23 +14,15 @@ const MOST_KEPT = 200
 
 /** How a project was on a computer when that was asked last, for as long as it is not connected. */
 export type Known = { at: number; changes: number }
-const readKnown = (saved: unknown): Record<string, Known> => {
-  if (typeof saved !== "object" || saved === null) return {}
-  const isKnown = ([, one]: [string, Partial<Known> | null]) =>
-    typeof one?.at === "number" && typeof one.changes === "number"
-  return Object.fromEntries(Object.entries(saved as Record<string, Known>).filter(isKnown))
-}
-const knownAtom = savedAtom("projects-seen", readKnown)
+const known = knownProjects<Known>("projects-seen", MOST_KEPT, ({ changes }) => typeof changes === "number")
 const knownKey = (key: string, roots: string[]) => `${key} ${roots[0]?.slice(0, 12)}`
 
 function remember(roots: string[], all: Record<string, Seen>): void {
-  const store = getDefaultStore()
   const at = Date.now()
   const now = Object.entries(all).map(
     ([key, { state }]) => [knownKey(key, roots), { at, changes: state.changes }] as const,
   )
-  const known = Object.entries({ ...store.get(knownAtom), ...Object.fromEntries(now) })
-  store.set(knownAtom, Object.fromEntries(known.toSorted(([, a], [, b]) => b.at - a.at).slice(0, MOST_KEPT)))
+  known.remember(Object.fromEntries(now))
 }
 
 /**
@@ -41,18 +33,11 @@ export type OnComputers = { seen: Record<string, Seen>; absent: string[]; known:
 
 export const canSay = ({ view }: Place): boolean => view.status === "online" && view.protocol >= PROJECT_STATE_SINCE
 
-/** Undefined when it fails, or takes longer than that. */
-async function within<T>(ms: number, what: Promise<T>): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)))
-  return await Promise.race([what.catch(() => undefined), late]).finally(() => clearTimeout(timer))
-}
-
 async function look(
   queries: QueryClient,
   { places, here, path, ms }: { places: Place[]; here: Place; path: string; ms: number },
 ): Promise<OnComputers | null> {
-  const project = await within(ms, queries.fetchQuery(projectQuery(here, path)))
+  const project = await within(queries.fetchQuery(projectQuery(here, path)), ms)
   if (project === undefined) throw new Error("It took too long to look at this project")
   if (project === null) return null
   const absent: string[] = []
@@ -62,23 +47,23 @@ async function look(
     if (state === null || folder === null) return void absent.push(placeKey(place))
     return { place, folder, state }
   }
-  const asked = await Promise.all(places.filter(canSay).map((place) => within(ms, stateAt(place))))
+  const asked = await Promise.all(places.filter(canSay).map((place) => within(stateAt(place), ms)))
   const found = asked.filter((one) => one !== undefined)
   const seen = await Promise.all(
     found.map(async ({ place, folder, state }) => {
       const others = found.filter((one) => one.place !== place)
       const asks = { path: folder, head: state.head, others: others.map((one) => one.state) }
-      const said = others.length === 0 ? [] : ((await within(ms, place.node.request("folder/compare", asks))) ?? [])
+      const said = others.length === 0 ? [] : ((await within(place.node.request("folder/compare", asks), ms)) ?? [])
       const to = Object.fromEntries(others.map((one, i) => [placeKey(one.place), said[i] ?? {}]))
       return [placeKey(place), { state, to }] as const
     }),
   )
   const all = Object.fromEntries(seen)
   remember(project.roots, all)
-  const known = getDefaultStore().get(knownAtom)
+  const last = known.all()
   const away = places.flatMap((place) => {
-    const last = place.view.status === "online" ? undefined : known[knownKey(placeKey(place), project.roots)]
-    return last ? [[placeKey(place), last] as const] : []
+    const one = place.view.status === "online" ? undefined : last[knownKey(placeKey(place), project.roots)]
+    return one ? [[placeKey(place), one] as const] : []
   })
   return { seen: all, absent, known: Object.fromEntries(away) }
 }

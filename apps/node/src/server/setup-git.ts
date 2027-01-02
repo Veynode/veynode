@@ -4,14 +4,14 @@ import { mkdir, rename, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { versionOf } from "../bench/file";
+import { linesOf } from "../bench/git";
 import { plainPath } from "../programs";
-import { ask, branchOf, git, hiddenIn, mustFit, pointersIn, withSnapshot } from "./moving-git";
+import { ask, branchOf, git, hiddenIn, mustFit, pointersLeft, someOf, withSnapshot } from "./moving-git";
 
 /** A repository of many GB takes its time. */
 const LONG_MS = 60 * 60_000;
 /** Of the list of what Git is not to look at. */
 const MOST_EXCLUDE = 64 * 1024;
-const MOST_NAMED = 20;
 
 /** So nothing runs that a repository, or this computer for all of them, has for such a time. */
 const QUIET = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.logAllRefUpdates=false"];
@@ -19,8 +19,6 @@ const QUIET = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "
 const ENV = { GIT_LFS_SKIP_SMUDGE: "1" };
 const quiet = (top: string, args: string[], input?: string) =>
   git(top, [...QUIET, ...args], { env: ENV, ms: LONG_MS, ...(input !== undefined && { input }) });
-
-const linesOf = (text: string) => text.split("\n").filter(Boolean);
 
 /** The settings that stand in a repository itself, not those that this computer has for all. */
 async function settingsOf(top: string, names: string): Promise<[string, string][]> {
@@ -174,11 +172,6 @@ async function leftBehind(top: string): Promise<string[]> {
   return [...someOf(await hiddenIn(top)), ...stashed];
 }
 
-function someOf(all: string[]): string[] {
-  const more = all.length - MOST_NAMED;
-  return more > 1 ? [...all.slice(0, MOST_NAMED), `${more} more like these`] : all;
-}
-
 /** By which a folder is known that was laid out, but of which that is not written down yet. */
 const MARK = "veynode.setup";
 
@@ -210,7 +203,7 @@ export async function layOut(place: Place, packed: PackedProject): Promise<{ lef
     rmSync(coming, { recursive: true, force: true });
     throw error;
   }
-  return { left: someOf((await pointersIn(folder)).map((path) => `${path} (which Git LFS keeps)`)) };
+  return { left: await pointersLeft(folder) };
 }
 
 async function make({ coming, file, id }: Place, packed: PackedProject): Promise<void> {

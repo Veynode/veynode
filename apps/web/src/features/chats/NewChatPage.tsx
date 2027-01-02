@@ -17,6 +17,7 @@ import { madeId, nodes, useNode, usePlaces } from "../../data/node"
 import { useDraft } from "../../data/use-session"
 import { type Place, placeKey } from "../../data/nodes"
 import { keepSent } from "../../data/pictures"
+import { goOnReading } from "../../data/reading"
 import { AFTER_FIRST, NEW_CHAT, unsent, useStarting, useUnsent } from "../../data/unsent"
 import { useAppNavigator, sessionPages } from "../../navigation"
 import { AgentPicker, type Without } from "../../shell/AgentPicker"
@@ -352,6 +353,7 @@ function StartOn(props: StartOnProps) {
         unsent.drop(NEW_CHAT)
         unsent.drop(AFTER_FIRST)
       }
+      goOnReading(NEW_CHAT, sessionId)
       // Who has gone elsewhere meanwhile stays there. It is in the list.
       if (navigator.getState().stack.at(-1)?.key !== from) return drop()
       // In place of this page: going back leads to the list.
@@ -539,7 +541,7 @@ function StartOn(props: StartOnProps) {
           data-settings={floats && agent ? "inside" : undefined}
           className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]"
         >
-          <div className="flex flex-1 flex-col items-start justify-center gap-4 py-4 in-data-keyboard-tight:not-focus-within:hidden">
+          <div className="flex flex-middle flex-col items-start justify-center gap-4 py-4 in-data-keyboard-tight:not-focus-within:hidden">
             {sentence}
             {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
             {space && <div className="mt-2 flex flex-col gap-3 self-stretch">{space}</div>}

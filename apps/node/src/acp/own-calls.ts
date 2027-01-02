@@ -1,10 +1,11 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/client";
-import { type ContentBlock, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
+import { type ContentBlock, record, stepPicture, type ToolCallContent, type ToolCallUpdate } from "@veynode/protocol";
 
 import { VEYNODE } from "../mcp/servers";
 import { COMMAND_SAID, type CommandShown, RUN_IN_TERMINAL } from "../mcp/command-tool";
 import { RECORD_PAGE } from "../mcp/film-tool";
 import { USE_OPEN_APP } from "../mcp/open-app-tool";
+import { fenced } from "../mcp/fence";
 import { LIST_REMOTE_TOOLS, USE_REMOTE_TOOL } from "../mcp/remote-tools";
 import { SHOW_RESULT } from "../mcp/show-tool";
 import type { OwnServer } from "../mcp/veynode";
@@ -209,9 +210,6 @@ function aboutOpenApp(rawInput: unknown): string | undefined {
   return typeof tool === "string" && tool ? `: ${tool}` : undefined;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
-
 type PicturePart = { type: "content"; content: Extract<ContentBlock, { type: "image" }> };
 
 const isPicture = (part: ToolCallContent): part is PicturePart =>
@@ -234,13 +232,7 @@ const linkOf = ({ uri, name, title, size, _meta }: Extract<Block, { type: "resou
 ];
 
 function partOf(block: Block): ToolCallContent[] {
+  // The chat takes a text for Markdown, which has no lines, and what is on a page may look like some.
   if (block.type === "image") return pictureOf(block).map(stepPicture);
-  return block.type === "text" ? [{ type: "content", content: { type: "text", text: asItIs(block.text) } }] : [];
-}
-
-/** The chat takes a text for Markdown, which has no lines, and what is on a page may look like some. */
-function asItIs(text: string): string {
-  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map(({ length }) => length));
-  const fence = "`".repeat(longest + 1);
-  return `${fence}\n${text}\n${fence}`;
+  return block.type === "text" ? [{ type: "content", content: { type: "text", text: fenced(block.text) } }] : [];
 }

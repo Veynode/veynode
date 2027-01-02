@@ -1,4 +1,5 @@
 import { type BenchTab, isLocalAddress } from "@veynode/protocol";
+import { beginning } from "@veynode/protocol/printed";
 
 import type { Bench } from "../bench";
 import type { PageLook } from "../bench/web/look";
@@ -162,7 +163,7 @@ const controlling = (site: string, isYours: boolean): Need => ({
   text: `The agent wants to do anything in the pages of ${nameOf(site)} that are open in the tabs here: read all of them, run scripts, click and type, as you ${isYours ? "in your own browser, with your accounts" : "when you are signed in there"}. It does not ask you again before it buys, sends or deletes something.`,
   bypassed: true,
 });
-export const nameOf = (site: string): string => (site.length > 100 ? `${site.slice(0, 100)}…` : site);
+export const nameOf = (site: string): string => (site.length > 100 ? `${beginning(site, 100)}…` : site);
 
 export function webTabOf(bench: Bench, id: string, isTaken = (_id: string) => false): BenchTab & { kind: "web" } {
   const tab = bench.state.tabs.find((one) => one.id === id);

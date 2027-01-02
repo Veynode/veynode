@@ -4,6 +4,7 @@ import type { Params } from "@veynode/protocol"
 import { DialogDescription, DialogHeader, DialogSave, DialogTitle, Input, Textarea, shake, toast } from "@veynode/ui"
 import { useRef } from "react"
 
+import { AS_WRITTEN } from "../../shell/as-written"
 import { usePlaces } from "../../data/node"
 import { type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
@@ -14,8 +15,6 @@ import { useDraft } from "../../shell/use-draft"
 import { useShake } from "../../shell/use-shake"
 import { agentsQuery, signInParam } from "../../shell/agent-sign-in"
 import { pairsOf } from "../../shell/pairs"
-
-const field = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const
 
 /** Adds a program of the person's own that is an agent, to the computer `overlay.param`. */
 export const AddAgentDialog: OverlayComponent = ({ overlay, close }) => {
@@ -78,13 +77,19 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
     >
       <Labeled label="Name">
         {(id) => (
-          <Input {...field} ref={nameField} id={id} value={name} onChange={(e) => change({ name: e.target.value })} />
+          <Input
+            {...AS_WRITTEN}
+            ref={nameField}
+            id={id}
+            value={name}
+            onChange={(e) => change({ name: e.target.value })}
+          />
         )}
       </Labeled>
       <Labeled label="Command">
         {(id) => (
           <Input
-            {...field}
+            {...AS_WRITTEN}
             id={id}
             placeholder="node /path/to/bridge.js"
             value={command}
@@ -95,7 +100,7 @@ function AgentForm({ place, close }: { place: Place; close: () => void }) {
       <Labeled label="Variables">
         {(id) => (
           <Textarea
-            {...field}
+            {...AS_WRITTEN}
             ref={variablesField}
             id={id}
             placeholder="API_KEY=…"

@@ -17,6 +17,8 @@ import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:pa
 import { COMING, type Piece } from "../bench/disk";
 import { GUARDED } from "../bench/files";
 import { runOnce } from "../bench/run-once";
+import { untilAborted } from "../bench/waiting";
+import { fenced } from "../mcp/fence";
 import { answerOf, find, isWindows, plainPath } from "../programs";
 import { readJson, replaceFile } from "../store/json-file";
 import { installOf, keepLock, putEnv } from "./moving-env";
@@ -278,11 +280,9 @@ export class SettingUp {
     if (job?.setup.why?.kind !== "install") throw new Error("There is nothing to fix any more");
     const { command } = job.setup;
     const said = job.output?.trim();
-    // A longer fence than any in it.
-    const fence = "`".repeat(Math.max(3, ...[...(said ?? "").matchAll(/`+/g)].map(([one]) => one.length + 1)));
     return [
       `The dependencies of this project could not be installed on this computer: \`${command}\` failed. Find out why, fix it, and install them.`,
-      ...(said ? [`It said:\n${fence}\n${said}\n${fence}`] : []),
+      ...(said ? [`It said:\n${fenced(said)}`] : []),
     ].join("\n\n");
   }
 
@@ -603,10 +603,3 @@ const wordsOf = (error: unknown) => (error instanceof Error ? error.message : St
 
 const isFull = (error: unknown): boolean =>
   (error as NodeJS.ErrnoException).code === "ENOSPC" || /no space left|disk full/i.test(wordsOf(error));
-
-function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  const { promise, reject } = Promise.withResolvers<never>();
-  const stop = () => reject(signal.reason);
-  signal.addEventListener("abort", stop, { once: true });
-  return Promise.race([work, promise]).finally(() => signal.removeEventListener("abort", stop));
-}

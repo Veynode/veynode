@@ -18,6 +18,7 @@ import {
   speaksWith,
 } from "@veynode/protocol";
 
+import { untilAborted } from "../bench/waiting";
 import { ANSWER_MS } from "../mcp/consent";
 import type { Offers, OtherComputer } from "../mcp/other-computer";
 
@@ -276,17 +277,6 @@ export class Others {
     this.#lines.set(id, line);
     return line;
   }
-}
-
-/** Fails at once when it is given up, and has that one told. */
-async function untilAborted<T>(answer: Promise<T>, signal: AbortSignal | undefined, tell: () => void): Promise<T> {
-  const stopped = Promise.withResolvers<never>();
-  const stop = () => {
-    tell();
-    stopped.reject(signal?.reason);
-  };
-  signal?.addEventListener("abort", stop, { once: true });
-  return await Promise.race([answer, stopped.promise]).finally(() => signal?.removeEventListener("abort", stop));
 }
 
 const GONE = "That computer went away";

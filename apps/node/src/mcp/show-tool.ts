@@ -1,12 +1,11 @@
 import { mediaType, withShownLines } from "@veynode/protocol";
-import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 
 import { isElsewhere } from "../bench/elsewhere";
 import { readFile } from "../bench/file";
-import { plainPath } from "../programs";
+import { fromHome, plainPath } from "../programs";
 import { define, type OwnTool, words } from "./tool";
 
 export const SHOW_RESULT = "show_result";
@@ -51,7 +50,7 @@ export function showTool(folder: string): OwnTool {
       if ((file === undefined) === (url === undefined)) throw new Error("Give either a file or a url");
       if (lines !== undefined && file === undefined) throw new Error("Only a file has lines");
       if (url !== undefined) return [{ type: "resource_link", uri: url, name: title ?? new URL(url).host }, said(HOW)];
-      const path = resolve(folder, plainPath(file!).replace(/^~(?=\/)/, homedir()));
+      const path = resolve(folder, fromHome(plainPath(file!)));
       if (isElsewhere(path)) throw new Error("This is on another computer. Copy it here first");
       if (/\.x?html?$/i.test(path))
         throw new Error("The person would see its code. Serve it at localhost and give the url");

@@ -4,9 +4,17 @@
  */
 export type Leaving = {
   at: number
-  parts: { box: DOMRect; name: string | undefined; picture: HTMLCanvasElement | undefined }[]
+  parts: LeavingPart[]
   /** The lines about what Apps tell with it. They go a little later, once the node has taken them, and say so then. */
   notes: LeavingNote[]
+}
+
+/** `film`: where the picture of a video was in its card. */
+type LeavingPart = {
+  box: DOMRect
+  name: string | undefined
+  picture: HTMLCanvasElement | undefined
+  film: DOMRect | undefined
 }
 
 /** `line`: a copy of it. */
@@ -25,7 +33,8 @@ export function leavingFrom(composer: Element): Leaving {
     const picture = part.querySelector<HTMLImageElement>(":scope > [data-picture] > img")
     const hasTime = performance.now() - at < DECODES_MS
     const copy = picture ? copyOf(picture, hasTime) : undefined
-    return { box: part.getBoundingClientRect(), name: cardName(part), picture: copy }
+    const film = part.querySelector('[data-slot="card-video"]:has(> img)')?.getBoundingClientRect()
+    return { box: part.getBoundingClientRect(), name: cardName(part), picture: copy, film }
   })
   return { at, parts, notes: [] }
 }
@@ -50,6 +59,7 @@ function copyOf(picture: HTMLImageElement, decodes: boolean): HTMLCanvasElement 
   return copy
 }
 
-/** What the card of a file or a text says that it is called, in the composer and in the talk. */
+/** What the card of a file or a text, or a video, says that it is called, in the composer and in the talk. */
 export const cardName = (card: Element): string | undefined =>
-  card.querySelector('[data-slot="attached-file"] [title]')?.getAttribute("title") ?? undefined
+  card.querySelector(':is([data-slot="attached-file"], [data-slot="video-name"]) [title]')?.getAttribute("title") ??
+  undefined

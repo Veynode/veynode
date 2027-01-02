@@ -1,12 +1,11 @@
 import { type BenchTab, OWN_APPS, type Config, type OwnApp, type Session } from "@veynode/protocol"
-import { Spinner, type StickerKind } from "@veynode/ui"
+import { Spinner } from "@veynode/ui"
 import type { ComponentType, ReactNode } from "react"
 
 import { later } from "../../shell/later"
 import { Empty } from "../../shell/Page"
 import { AppTab, OwnTab } from "./AppTab"
 import { ChatTab } from "./chat/ChatTab"
-import { homeOf } from "./disk/where"
 import { DiskTab } from "./disk/DiskTab"
 import { FarTab } from "./FarTab"
 import { DetailsTab } from "./details/DetailsTab"
@@ -15,9 +14,8 @@ import { SubagentTab } from "./chat/SubagentTab"
 import { FileTab } from "./file/FileTab"
 import { KeepsChanged } from "./file/KeepsChanged"
 import { FilesTab } from "./files/FilesTab"
-import type { Place } from "../../data/nodes"
-import { canBrowse } from "./disk/queries"
 import { ownApps, type Tab } from "./look"
+import { desktop, type Offer, terminal, web } from "./offers"
 import { SignInTab } from "./SignInTab"
 import { TabTakeover } from "./TabTakeover"
 import { BackToTerminal, PageToSignIn } from "./terminal/PageToSignIn"
@@ -25,7 +23,7 @@ import { TerminalTab } from "./terminal/TerminalTab"
 
 const WebTab = later(
   async () => (await import("./web/WebTab")).WebTab,
-  <div className="grid flex-1 place-items-center">
+  <div className="grid flex-middle place-items-center">
     <Spinner />
   </div>,
 )
@@ -88,76 +86,7 @@ export const contentOf = (tab: BenchTab, session: Session, fromAbove: FromAbove)
     <Empty title="This tab needs a newer Veynode" />
   )
 
-export type Offer = {
-  what:
-    | { kind: "terminal" | "chat" | "details" | "files" | "desktop" | "web" }
-    | { kind: "own"; app: OwnApp }
-    | { kind: "screen"; of: string; name: string }
-    | { kind: "far"; of: string; name: string; what: { kind: "terminal" | "web" } }
-    | { kind: "disk"; path: string; of?: string | undefined }
-  title: string
-  sticker: StickerKind
-}
-
 const sideChat: Offer = { what: { kind: "chat" }, title: "Side chat", sticker: "newChat" }
-
-/** What shows or asks about the conversation or its folder, and is not a thing of a computer. */
-export const isOfSession = ({ what }: Offer): boolean =>
-  what.kind === "details" || what.kind === "own" || what.kind === "chat"
-
-const desktop: Offer = {
-  what: { kind: "desktop" },
-  title: "Desktop",
-  sticker: "monitor",
-}
-
-const web: Offer = {
-  what: { kind: "web" },
-  title: "Browser",
-  sticker: "globe",
-}
-
-const terminal: Offer = {
-  what: { kind: "terminal" },
-  title: "Terminal",
-  sticker: "terminal",
-}
-
-/** The screen of another computer beside a chat. `of`: its Global. */
-export const screenOf = (of: string, name: string): Offer => ({ ...desktop, what: { kind: "screen", of, name } })
-
-/** What runs on another computer, beside a chat. `place`: that one, which has said what its Global is. */
-export function farFrom({ name, view: { global, webEngines } }: Place): Offer[] {
-  if (!global) return []
-  const of = global.session.id
-  return [terminal, ...(webEngines === undefined ? [] : [web])].map((offer) => ({
-    ...offer,
-    what: { kind: "far", of, name, what: { kind: offer === web ? "web" : "terminal" } },
-  }))
-}
-
-/**
- * The files of a whole computer, for the person only. `beside`: the chat's computer, where it is beside a chat, and the
- * folder it begins with there. Nothing where one of them is too old.
- */
-export function diskOf(place: Place, beside?: { own: Place; path: string }): Offer[] {
-  const path = beside?.own === place ? beside.path : homeOf(place)
-  if (path === undefined || !canBrowse(place) || (beside && !canBrowse(beside.own))) return []
-  if (beside && beside.own !== place && place.device === undefined) return []
-  const of = beside && beside.own !== place ? { of: place.device } : {}
-  return [{ what: { kind: "disk", path, ...of }, title: "Files", sticker: "folder" }]
-}
-
-/** What a blank page of Global can become, besides an App. */
-export const offeredAlone = ({
-  disk,
-  hasDesktop,
-  hasWeb,
-}: {
-  disk: Offer[]
-  hasDesktop: boolean
-  hasWeb: boolean
-}): Offer[] => [...disk, terminal, ...(hasWeb ? [web] : []), ...(hasDesktop ? [desktop] : [])]
 
 /**
  * What a blank page can become. A side chat needs an agent, a desktop one that can be shown here, and pages something

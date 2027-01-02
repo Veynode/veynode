@@ -2,10 +2,7 @@
  * Builds the program through which a page speaks into Windows, by Zig. `bring-for-windows.ts` puts it beside the node,
  * whose `src/bench/microphone.ts` starts it. It only plays.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-
-import { targetOf, zig } from "./build-store-starter";
+import { compileForWindows } from "./compile";
 
 const WINDOWS = String.raw`
 /*
@@ -88,11 +85,5 @@ int main(int argc, char **argv) {
 
 /** `kind`: win32-x64 or win32-arm64. */
 export async function buildVoiceForWindows(program: string, kind: string): Promise<void> {
-  const source = `${program}.c`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, WINDOWS);
-  const target = targetOf(kind === "win32-x64" ? "x64" : "arm64");
-  await Bun.$`${zig()} cc -target ${target} -Os -s -Wall -Werror -o ${program} ${source} -lwinmm`;
-  rmSync(source);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  await compileForWindows(program, WINDOWS, kind, { libraries: ["winmm"] });
 }

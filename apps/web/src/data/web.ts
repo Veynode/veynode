@@ -1,7 +1,6 @@
-import { type BenchTab, type Method, type Params, type Results, tabOf, WEB, type WindowBridge } from "@veynode/protocol"
+import { type BenchTab, tabOf, WEB, type WindowBridge } from "@veynode/protocol"
 
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
-type Send = (channel: number, payload: Uint8Array) => void
+import type { Request, Send } from "./link"
 
 /** What shows the page of a tab. */
 export type WebViewer = {

@@ -64,8 +64,8 @@ div:has(> div > [data-slot="tab-grid"]) {
   position: relative;
   min-width: 0;
 
-  /* Over the others while it is held. */
-  &[data-lifted] {
+  /* Over the others while it is held, and on its way from there. */
+  &:is([data-lifted], [data-moves]) {
     z-index: 1;
   }
 }
@@ -133,6 +133,7 @@ div:has(> div > [data-slot="tab-grid"]) {
   background: color-mix(in srgb, var(--tint) 14%, var(--raised));
   box-shadow: var(--shadow-small);
   transform-origin: 0 0;
+  transition: scale var(--dur-tint) var(--ease-out);
 
   /* Higher than the card, which it must not stretch. */
   > [data-sight] {
@@ -167,7 +168,6 @@ div:has(> div > [data-slot="tab-grid"]) {
   [data-lifted] & {
     box-shadow: var(--shadow-float);
     scale: 1.03;
-    transition: scale var(--dur-tint) var(--ease-out);
   }
 }
 

@@ -10,6 +10,8 @@ type VideoTileProps = {
   /** By it is kept that it plays here: the row leaves the page when it is scrolled away. */
   id: string
   name: string
+  size?: number | undefined
+  /** Undefined: it is on its way to the chat's computer. */
   path: string | undefined
   video: VideoLook
   /** Opens it by itself, larger. */
@@ -20,7 +22,7 @@ type VideoTileProps = {
  * A video in the talk: a picture out of it, and under that what it is called and how long it is. The room is there before
  * the picture, and stays when none comes. A press on the picture plays it in that room, and one on the name opens it.
  */
-export function VideoTile({ id, name, path, video, onOpen }: VideoTileProps) {
+export function VideoTile({ id, name, size, path, video, onOpen }: VideoTileProps) {
   const drawPoster = use(DrawPosterContext)
   const drawVideo = use(DrawVideoContext)
   const [plays, setPlays] = useKept(`${id} plays`, false)
@@ -46,7 +48,7 @@ export function VideoTile({ id, name, path, video, onOpen }: VideoTileProps) {
           disabled={!canPlay && !onOpen}
           onClick={canPlay ? play : onOpen}
         >
-          {path !== undefined && drawPoster?.(path)}
+          {drawPoster?.({ path, name, size })}
           <span data-slot="video-play">
             <PlayIcon />
           </span>
@@ -62,7 +64,9 @@ export function VideoTile({ id, name, path, video, onOpen }: VideoTileProps) {
           onOpen?.()
         }}
       >
-        <span className="min-w-0 truncate font-medium">{name}</span>
+        <span className="min-w-0 truncate font-medium" title={name}>
+          {name}
+        </span>
         {video.seconds !== undefined && (
           <span className="flex-none text-muted-foreground tabular-nums">{lengthOf(video.seconds)}</span>
         )}

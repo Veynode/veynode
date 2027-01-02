@@ -20,7 +20,7 @@ export function AllowBrowser({
 }) {
   const open = useOpenTab(sessionId)
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 pb-[var(--stack-inset-bottom,0px)] text-center">
+    <div className="flex flex-middle flex-col items-center justify-center gap-5 px-6 pb-[var(--stack-inset-bottom,0px)] text-center">
       <Sticker kind="globe" size={56} />
       <div className="flex max-w-sm flex-col gap-1.5">
         <h2 className="font-medium">

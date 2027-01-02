@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Project, projectOf, sameProject } from "./projects";
+import { inHome, type Project, projectOf, sameProject } from "./projects";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "veynode-projects-")));
 const [mac, mini] = [join(base, "mac"), join(base, "mini")];
@@ -87,4 +87,10 @@ test("no project: a folder without Git, one without a commit, one that is gone, 
   git(mini, "init", "--quiet");
   git(mini, "commit", "--quiet", "--allow-empty", "-m", "Settings");
   expect(await projectIn(join(mini, "loose"))).toBeNull();
+});
+
+test("a folder whose name begins with two dots is in the home folder, one beside it is not", () => {
+  expect(inHome(join(mini, "..old/shop"), mini)).toBe("..old/shop");
+  expect(inHome(mac, mini)).toBeUndefined();
+  expect(inHome(mini, mini)).toBeUndefined();
 });

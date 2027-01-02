@@ -41,7 +41,7 @@ type Result = Count & { longest: number; wait: number; byName: Record<string, nu
  */
 const MOST: Record<Scene, Count> = {
   open: { commits: 40, components: 1650 },
-  back: { commits: 9, components: 300 },
+  back: { commits: 9, components: 60 },
   again: { commits: 29, components: 1350 },
   another: { commits: 33, components: 1500 },
   writing: { commits: 80, components: 1300 },
@@ -208,6 +208,9 @@ async function round(page: Page, address: string): Promise<Record<Scene, Result>
   await until(page, row("long-a"));
   // What the app does once it has started.
   await Bun.sleep(2500);
+  // What waits for an answer lies over the foot of the list.
+  await run(`(${row("long-a")}).scrollIntoView({block:"center"})`);
+  await Bun.sleep(500);
   await send("Emulation.setCPUThrottlingRate", { rate: SLOWER });
   const results = {} as Record<Scene, Result>;
   const scene = async (name: Scene, act: () => Promise<() => Promise<number>>) => {

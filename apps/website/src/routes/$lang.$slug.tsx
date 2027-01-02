@@ -11,6 +11,7 @@ import { topicHead } from "../seo";
 /** Those that were changed since all of them were written. Also in public/sitemap.xml. */
 const CHANGED: Partial<Record<LocalizedSlug, string>> = {
   files: "2026-12-31",
+  "foldable-phones": "2027-01-02",
   "remote-desktop": "2026-12-31",
   "several-computers": "2026-12-31",
 };

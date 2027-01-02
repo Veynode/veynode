@@ -34,3 +34,4 @@ export {
 } from "./routes";
 export { classify, type TransitionKind } from "./transition";
 export { joinUrl, normalizePath, normalizeUrl, type SearchInit, splitUrl } from "./url";
+export { takesSideways } from "./takes-sideways";

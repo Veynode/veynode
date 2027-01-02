@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import type { DiskEntry } from "@veynode/protocol"
+import { type DiskEntry, srcOf } from "@veynode/protocol"
 import { fileSticker, Sticker, whenOf } from "@veynode/ui"
 
 import type { Place } from "../../../data/nodes"
@@ -20,8 +20,7 @@ export function Thumb({ place, path, entry: { name, folder, changed, away }, siz
     ...lookQuery(place, path, changed, THUMB),
     ...((folder || away || !PICTURE.test(name)) && { enabled: false }),
   })
-  if (data?.kind === "picture")
-    return <img data-part="thumb" src={`data:${data.mimeType};base64,${data.data}`} alt="" draggable={false} />
+  if (data?.kind === "picture") return <img data-part="thumb" src={srcOf(data)} alt="" draggable={false} />
   return <Sticker kind={folder ? "folder" : fileSticker(name)} size={size} flat={false} />
 }
 
@@ -37,7 +36,7 @@ export function Preview({ place, path, entry }: Props) {
     return (
       <div data-part="preview">
         <OpenPicture place={place} path={path} name={name}>
-          <img src={`data:${data.mimeType};base64,${data.data}`} alt={name} draggable={false} />
+          <img src={srcOf(data)} alt={name} draggable={false} />
         </OpenPicture>
       </div>
     )

@@ -1,0 +1,65 @@
+/* The Apps and tools that are pinned, on a phone: in the card of the pinned chats, over these. */
+[data-slot="pinned-icons"] {
+  position: relative; /* place-at.ts measures from here. */
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0 2px;
+
+  /* A line before the chats, where there are any. */
+  &:not(:last-child) {
+    margin-bottom: 6px;
+    &::after {
+      grid-column: 1 / -1;
+      height: 1px;
+      margin: 6px 14px 0;
+      background: var(--border);
+      content: "";
+    }
+  }
+  > li {
+    min-width: 0;
+    border-radius: var(--corner-panel);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+
+    &[data-lifted] {
+      z-index: 2;
+      background: var(--raised);
+      box-shadow: var(--shadow-float);
+    }
+    &[data-away] [data-part] {
+      opacity: 0.55;
+    }
+    > * {
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: 5px;
+      width: 100%;
+      padding: 6px 2px;
+      border-radius: inherit;
+      font-size: 13px;
+      line-height: 16px;
+    }
+  }
+  [data-part="picture"] {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+  }
+  [data-part="badge"] {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    filter: drop-shadow(0 0 1px var(--paper)); /* as on a folder; it stands still */
+  }
+  [data-part="name"] {
+    overflow: hidden;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

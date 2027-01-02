@@ -13,7 +13,7 @@ export function Pending({ sessionId, error }: { sessionId: string; error?: Error
   if (error && !(error instanceof Disconnected)) return <Empty title={error.message} state="failed" />
   return (
     // Mostly it is here in a moment: a spinner would only flash.
-    <div className="grid flex-1 animate-in place-items-center delay-300 fill-mode-both fade-in">
+    <div className="grid flex-middle animate-in place-items-center delay-300 fill-mode-both fade-in">
       <Spinner />
     </div>
   )

@@ -52,6 +52,9 @@ const MOST_AWAY = 5000
 /** Of these, on either side of the reader. More where all of them are only a few rows: what their list asks for. */
 const AROUND = MOST_AWAY / 2
 
+/** So many lists of commands are named to the node, which takes no more than 20. */
+const MOST_NAMED = 20
+
 /** A page that is hidden for this long does without what is said, until it is seen. Who only glances away misses nothing. */
 const REST_MS = 5000
 
@@ -192,6 +195,8 @@ export class OpenSessions {
   #opened = new Map<string, Opened>()
   /** The answers on their way, by question. */
   readonly #given = new Map<string, Given>()
+  /** The lists of commands by the names the node gave them, the one used last at the end. There are only a few. */
+  readonly #commands = new Map<string, SessionState["commands"]>()
   /** Nobody sees the page: when it does without what is said, or that it does. */
   #rest?: ReturnType<typeof setTimeout> | "rests" | undefined
 
@@ -708,15 +713,21 @@ export class OpenSessions {
       (from === undefined || from >= startOf(view.timeline))
     const before = isWhole ? view.timeline : emptyTimeline
     try {
-      const { state: told, ...part } = await this.needs.request("session/open", {
+      const {
+        state: told,
+        commandsAs,
+        ...part
+      } = await this.needs.request("session/open", {
         sessionId,
         after: before.seq,
         at: before.at,
         from,
         ...(target !== undefined && { windowed: true }),
+        ...(this.#commands.size > 0 && { knows: [...this.#commands.keys()].slice(-MOST_NAMED) }),
       })
+      const commands = this.#commandsOf(told.commands, commandsAs)
       if (going?.isOver) return
-      const state = { ...told, bench: putNewerIn(told.bench) }
+      const state = { ...told, commands, bench: putNewerIn(told.bench) }
       const { events, earlier } = part
       // It also begins anew when the log is shorter than what is here: it was put back to a day before.
       const isNew = before.seq === 0 || earlier !== undefined || (events[0]?.seq ?? Infinity) <= before.seq
@@ -781,6 +792,16 @@ export class OpenSessions {
     } catch {
       // The connection went, and the next one opens it again; or there is no such session, which the list tells.
     }
+  }
+
+  /** The same list for all sessions that have it. The node leaves out one that was named to it. */
+  #commandsOf(told: SessionState["commands"], name: string | undefined): SessionState["commands"] {
+    if (name === undefined) return told
+    const commands = this.#commands.get(name) ?? told
+    // None is ever let go: the node may just now be leaving it out.
+    this.#commands.delete(name)
+    this.#commands.set(name, commands)
+    return commands
   }
 
   /** Together with what else came at the same time. The node has waited for the words an agent says: see its LiveLog. */

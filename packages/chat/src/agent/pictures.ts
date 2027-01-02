@@ -26,8 +26,11 @@ export type DrawLinkedPicture = (picture: LinkedPicture) => ReactNode
 
 export const DrawLinkedPictureContext = createContext<DrawLinkedPicture | null>(null)
 
-/** Draws a picture out of a video on the disk, by its path, over all of the room it is in. Nothing while there is none. */
-export type DrawPoster = (path: string) => ReactNode
+/**
+ * Draws a picture out of a video, over all of the room it is in. Nothing while there is none. By its path on the disk,
+ * which one that was just sent does not have yet: then by its name and size.
+ */
+export type DrawPoster = (video: { path?: string | undefined; name: string; size?: number | undefined }) => ReactNode
 
 export const DrawPosterContext = createContext<DrawPoster | null>(null)
 

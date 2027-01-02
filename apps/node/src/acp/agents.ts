@@ -2,7 +2,7 @@ import { minimumClaudeCodeVersion } from "@agentclientprotocol/claude-agent-acp/
 import type { ClientContext } from "@agentclientprotocol/sdk";
 import type { Agent, ContextReport } from "@veynode/protocol";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { devNull, homedir } from "node:os";
+import { devNull } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,7 +26,7 @@ import { type ClaudeContext, readClaudeContext } from "./claude-context";
 import { claudeElsewhere, claudeSessions, type Elsewhere } from "./claude-elsewhere";
 import { claudeSdk, type Published } from "./claude-sdk";
 import { codexElsewhere } from "./codex-elsewhere";
-import { canShare, codexSocket, placeLine } from "./codex-server";
+import { canShare, codexHome, codexSocket, placeLine } from "./codex-server";
 import { SUBAGENTS } from "./codex-subagents";
 
 /** A session as its agent knows it, and the model it is set to. */
@@ -181,7 +181,7 @@ type CodexConfig = {
 
 /** Codex can be set to another provider, or a model on this computer. It asks for no sign-in then, but says there is none. */
 export function codexUsesOpenAi(): boolean {
-  const path = join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "config.toml");
+  const path = join(codexHome(), "config.toml");
   if (!existsSync(path)) return true;
   try {
     const { profile = "", profiles, model_provider } = Bun.TOML.parse(readFileSync(path, "utf8")) as CodexConfig;

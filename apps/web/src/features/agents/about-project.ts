@@ -1,9 +1,8 @@
 import { queryOptions } from "@tanstack/react-query"
 import { type ProjectAbout, SETS_UP_SINCE } from "@veynode/protocol"
-import { getDefaultStore } from "jotai"
 
 import { type Place, placeKey } from "../../data/nodes"
-import { savedAtom } from "../../shell/use-saved"
+import { knownProjects } from "./known-projects"
 
 /** What it says of the changes and the size may be as old. */
 const FRESH_MS = 20_000
@@ -35,19 +34,17 @@ export const tooOldToSetUp = (from: Place, to: Place): Place | undefined =>
   to.isControlled ? undefined : [to, from].find((place) => !speaks(place, SETS_UP_SINCE))
 
 type Known = { at: number; about: ProjectAbout }
-const readKnown = (saved: unknown): Record<string, Known> => {
-  if (typeof saved !== "object" || saved === null) return {}
-  const isKnown = ([, one]: [string, Partial<Known> | null]) =>
-    typeof one?.at === "number" && Array.isArray(one.about?.roots) && Array.isArray(one.about.env)
-  return Object.fromEntries(Object.entries(saved as Record<string, Known>).filter(isKnown))
-}
 /** So that a project can be named, and asked for, while the only computer that has it is away. */
-const knownAtom = savedAtom("projects-known", readKnown)
+const known = knownProjects<Known>(
+  "projects-known",
+  MOST_KEPT,
+  ({ about }) => Array.isArray(about?.roots) && Array.isArray(about.env),
+)
 const keyOf = (place: Place, path: string) => `${placeKey(place)} ${path}`
 
 /** How a project was when its computer was asked last. */
 export const knownAbout = (place: Place, path: string): ProjectAbout | undefined =>
-  getDefaultStore().get(knownAtom)[keyOf(place, path)]?.about
+  known.all()[keyOf(place, path)]?.about
 
 /** What there is to say of the project in a folder, before it is brought to another computer. */
 export const aboutQuery = (place: Place, path: string) =>
@@ -55,14 +52,7 @@ export const aboutQuery = (place: Place, path: string) =>
     queryKey: ["project-about", placeKey(place), path],
     queryFn: async () => {
       const about = await place.node.request("project/about", { path })
-      const store = getDefaultStore()
-      const { [keyOf(place, path)]: _, ...others } = store.get(knownAtom)
-      const all = Object.entries(others).toSorted(([, a], [, b]) => b.at - a.at)
-      if (about)
-        store.set(knownAtom, {
-          [keyOf(place, path)]: { at: Date.now(), about },
-          ...Object.fromEntries(all.slice(0, MOST_KEPT)),
-        })
+      if (about) known.remember({ [keyOf(place, path)]: { at: Date.now(), about } })
       return about
     },
     staleTime: FRESH_MS,

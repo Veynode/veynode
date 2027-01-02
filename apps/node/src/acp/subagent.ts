@@ -9,6 +9,7 @@ import {
   type ContentBlock,
   type Params,
   pictureName,
+  record,
   type SessionEvent,
   type SubagentTalk,
   type ToolCallUpdate,
@@ -18,8 +19,9 @@ import {
 } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
+import { isFolder } from "../bench/on-disk";
 import { claudeProject, claudeSessions } from "./claude-elsewhere";
-import { seqBefore, Transcript } from "./claude-transcript";
+import { seqBefore, text, Transcript } from "./claude-transcript";
 import { firstIndex } from "./first-index";
 import type { Log } from "./log";
 import { callIn, callOf, joined, outline, parentOf } from "./outline";
@@ -41,9 +43,6 @@ type State = SubagentTalk["state"];
 type Json = Record<string, unknown>;
 type Image = Extract<ContentBlock, { type: "image" }>;
 
-const record = (value: unknown): Json => (value !== null && typeof value === "object" ? (value as Json) : {});
-const text = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
-
 const LONGEST = 20_000;
 const cut = (said: string | undefined): string | undefined =>
   said && said.length > LONGEST ? `${beginning(said, LONGEST)}…` : said;
@@ -54,7 +53,6 @@ const LATELY_MS = 60_000;
 /** The ids of agents, runs and sessions that may be part of a path. */
 const NAME = /^[\w-]+$/;
 
-const isFolder = async (path: string) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 const isFile = async (path: string) => (await lstat(path).catch(() => undefined))?.isFile() === true;
 const namesIn = (path: string) => readdir(path).catch(() => [] as string[]);
 

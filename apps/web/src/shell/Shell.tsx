@@ -27,7 +27,7 @@ import { NotFound } from "./Lost"
 import { PageError } from "./Page"
 import { Sheet } from "./Sheet"
 import { SidebarToggle } from "./SidebarToggle"
-import { BENCH_BESIDE, useListOverPage, useSidebarOpen, useTouched } from "./sidebar-open"
+import { BENCH_BESIDE, useListOverPage, useListStays, useSidebarOpen, useTouched } from "./sidebar-open"
 import { useFit } from "./use-fit"
 import { orElse, savedAtom } from "./use-saved"
 import { useFlyIn } from "./use-fly-in"
@@ -142,6 +142,7 @@ function WideFrame({
   const { notFound, overlays } = useStackState()
   const isTouched = useTouched()
   const isOver = useListOverPage()
+  const stays = useListStays()
   const isAlone = isOver || !open
   const putAway = () => onOpenChange(false)
   const frame = useRef<HTMLDivElement>(null)
@@ -149,7 +150,7 @@ function WideFrame({
   const isInFront = isOver && open && overlays.length === 0
   useCloseRequest(isInFront, putAway)
   useEscape(frame, isInFront, putAway)
-  useSidebarSwipe(frame, { active: isTouched, isOver, open, onOpenChange })
+  useSidebarSwipe(frame, { active: isTouched && !stays, isOver, open, onOpenChange })
   return (
     <SplitView
       style={{ height: "var(--stack-window)" }}
@@ -161,6 +162,7 @@ function WideFrame({
           ref={frame}
           className="relative h-full min-h-0 bg-sidebar"
           data-over={isOver ? "" : undefined}
+          data-stays={stays ? "" : undefined}
           open={open}
           onOpenChange={onOpenChange}
         >

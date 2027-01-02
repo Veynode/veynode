@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link, usePage } from "@veynode/navigation/react"
 import { Spinner } from "@veynode/ui"
 import type { CSSProperties, ReactNode } from "react"
+import { srcOf } from "@veynode/protocol"
 
 import { isPlaceHeld, type Place, placeKey, showsDesktop } from "../../data/nodes"
 import { screenQuery } from "../../data/queries"
@@ -39,7 +40,7 @@ function Computer({ place, marked }: { place: Place; marked: boolean | undefined
   const picture = online && !isError ? data : undefined
   const paint = useComputerPaint(place)
   const screen = picture ? (
-    <img src={`data:${picture.mimeType};base64,${picture.data}`} alt="" decoding="sync" draggable={false} />
+    <img src={srcOf(picture)} alt="" decoding="sync" draggable={false} />
   ) : (
     <ComputerIcon place={place} size={56} />
   )

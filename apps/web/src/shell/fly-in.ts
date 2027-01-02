@@ -1,5 +1,6 @@
 import { type Attachment } from "@veynode/chat/log"
 import { settle } from "@veynode/ui"
+import { srcOf } from "@veynode/protocol"
 
 import { type AddedFrom, chatOf, unsent } from "../data/unsent"
 
@@ -135,7 +136,7 @@ export async function flyIn(chat: string, one: Attachment, from: AddedFrom | und
     // A picture is lifted at once from where the same is seen.
     if (picture && from && "width" in from) {
       const img = new Image()
-      img.src = `data:${picture.mimeType};base64,${picture.data}`
+      img.src = srcOf(picture)
       img.style.cssText =
         "object-fit:cover;object-position:center top;border-radius:8px;box-shadow:0 16px 40px rgb(0 0 0/.3)"
       await img.decode()

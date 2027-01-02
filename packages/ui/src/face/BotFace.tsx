@@ -1,7 +1,6 @@
-import { useId, useMemo } from "react"
-
-import { faceColor, faceTilt, stickerRing, type FaceLook, uniqueIds } from "./look"
-import { screenFace, type Mood } from "./screen-face"
+import { faceTilt, stickerRing, type FaceLook } from "./look"
+import type { Mood } from "./screen-face"
+import { useFace } from "./use-face"
 
 export type BotFaceProps = {
   look: FaceLook
@@ -15,23 +14,7 @@ export type BotFaceProps = {
  * up it is a round sticker (white ring, shadow, tilt); smaller ones are drawn flat, as stickers are.
  */
 export function BotFace({ look, mood = "idle", size = 40 }: BotFaceProps) {
-  const suffix = useId().replace(/[^\w-]/g, "")
-  const svg = useMemo(
-    () =>
-      uniqueIds(
-        screenFace({
-          head: look.head,
-          accessory: look.accessory,
-          color: faceColor(look.tone),
-          mood,
-          animated: size >= 18,
-          peek: true,
-          seed: look.seed,
-        }),
-        suffix,
-      ),
-    [suffix, look.head, look.accessory, look.tone, look.seed, mood, size],
-  )
+  const svg = useFace(look, { mood, animated: size >= 18, peek: true })
   const sticker = size >= 24 && {
     boxShadow: stickerRing(size),
     transform: `rotate(${faceTilt(look.seed)}deg) scale(.9)`,

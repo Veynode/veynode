@@ -111,8 +111,10 @@ function Agents(): ReactNode {
   );
 }
 function Session(): ReactNode {
+  const { active, backTo } = ui.usePage();
   return (
     <>
+      <i id="place" data-active={active} data-back={backTo?.name} />
       <ui.PageScroll id="rows" anchor="end" />
       <textarea id="composer" data-ahead={ui.usePageAhead()} data-covered={ui.usePageCovered()} />
     </>
@@ -169,6 +171,8 @@ const focused = (): string => {
   return el?.id || el?.getAttribute("data-stack-page") || el?.getAttribute("role") || el?.tagName || "nothing";
 };
 const page = (name: string): HTMLElement => $(`[data-stack-page="${name}"]`);
+/** What all pages are in, and ends at the keyboard. */
+const pagesBox = (): HTMLElement => $("[data-stack-view] > div");
 
 async function mount(mode: "stack" | "split" = "stack", initial = "/agents", host: OverlayHostProps = {}) {
   const late = lateHistory(initial);
@@ -568,6 +572,28 @@ describe("StackView", () => {
     }
   });
 
+  test("a page that slides off the screen stays as it is, and the same one built ahead is not in front", async () => {
+    const { navigator, land } = await mount();
+    await go(() => navigator.to("session", { id: "1" }));
+    await settle();
+    const place = () => ({ ...$("#place").dataset });
+    expect(place()).toEqual({ active: "true", back: "agents" });
+    await go(() => navigator.up());
+    await land();
+    expect(navigator.getState().stack.length).toBe(1);
+    expect(place()).toEqual({ active: "true", back: "agents" });
+    await settle();
+    expect(document.querySelector("#place") === null).toBe(true);
+    jest.useFakeTimers();
+    try {
+      await go(() => $("#link").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+      await go(() => jest.advanceTimersByTime(50));
+      expect(place()["active"]).toBe("false");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("the page behind stays put until it is out of view, and is then free for the finger", async () => {
     const { navigator } = await mount();
     await go(() => navigator.to("session", { id: "1" }));
@@ -689,8 +715,7 @@ describe("the keyboard", () => {
         viewport.height = 384;
         viewport.dispatchEvent(new Event("resize"));
         await act(() => new Promise((r) => setTimeout(r, 60)));
-        const given = (): string =>
-          mode === "stack" ? page("session").parentElement!.style.bottom : view.style.paddingBottom;
+        const given = (): string => (mode === "stack" ? pagesBox().style.bottom : view.style.paddingBottom);
         expect(given()).toBe("330px");
         // Not through a variable: that would restyle the whole app on every frame.
         expect(view.style.getPropertyValue("--keyboard-overlap")).toBe("");
@@ -935,7 +960,7 @@ describe("a tab bar", () => {
     const stop = installKeyboard({ motion: { rise: at, fall: at } });
     const search = document.createElement("input");
     document.body.append(search);
-    const pages = () => page("agents").parentElement!.style;
+    const pages = () => pagesBox().style;
     const move = async (height: number) => {
       viewport.height = height;
       viewport.dispatchEvent(new Event("resize"));
@@ -1010,7 +1035,7 @@ describe("under Safari's bars", () => {
 
   test("pages run past the window at both ends, keep clear by as much, and the window is held in between", async () => {
     await mount();
-    const pages = page("agents").parentElement as HTMLElement;
+    const pages = pagesBox();
     expect([pages.style.top, pages.style.bottom]).toEqual(["-72px", "-160px"]);
     expect(page("agents").style.getPropertyValue("--stack-inset-top")).toContain("72px");
     expect(page("agents").style.getPropertyValue("--stack-inset-bottom")).toContain("160px - var(--stack-bars-away");
@@ -1046,7 +1071,7 @@ describe("under Safari's bars", () => {
     expect(document.documentElement.hasAttribute("data-stack-bleed")).toBe(false);
     height = 714;
     await act(async () => void window.dispatchEvent(new Event("resize")));
-    expect((page("agents").parentElement as HTMLElement).style.bottom).toBe("-160px");
+    expect(pagesBox().style.bottom).toBe("-160px");
     expect(y).toBe(72);
   });
 
@@ -1081,7 +1106,7 @@ describe("under Safari's bars", () => {
       }) as DOMRect;
     // The probe for the window's height is a box like any other here, so the place alone tells.
     await mount();
-    const pages = page("agents").parentElement as HTMLElement;
+    const pages = pagesBox();
     expect([pages.style.top, pages.style.bottom].map((v) => Math.abs(parseFloat(v)))).toEqual([0, 0]);
     expect(document.documentElement.hasAttribute("data-stack-bleed")).toBe(false);
   });

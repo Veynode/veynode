@@ -1,20 +1,17 @@
 import { useQueries, useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { FileContent, Size } from "@veynode/protocol"
+import { type Size, srcOf } from "@veynode/protocol"
 import { fileSticker, PictureViewer, Spinner, type ViewerPicture } from "@veynode/ui"
 import { type MouseEvent, useState } from "react"
 
 import { useAnySession, usePlace } from "../../../data/node"
-import { unsent } from "../../../data/unsent"
 import { useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { splitPath } from "../paths"
 import { fileQuery, listingQuery } from "../queries"
+import { tabIn } from "../tab-menu"
 import { folderIn, picturesBeside } from "./beside"
-
-type PictureFile = Extract<FileContent, { kind: "picture" }>
-
-export const srcOf = ({ mimeType, data }: PictureFile) => `data:${mimeType};base64,${data}`
+import { usePictureAdds } from "./use-picture-adds"
 
 /** The one that was pressed last: the same file may be shown in several places. */
 let pressed: HTMLElement | undefined
@@ -52,7 +49,7 @@ export function FilePicture({ sessionId, path, src, isDraft = false }: FilePictu
   const [size, setSize] = useState<Size>()
   if (broken === src) return <Empty title="This picture cannot be shown" sticker={fileSticker(path)} state="failed" />
   return (
-    <div className="[container-type:size] grid min-h-0 flex-1 place-items-center overflow-hidden p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="[container-type:size] grid min-h-0 flex-middle place-items-center overflow-hidden p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       <button type="button" className="block rounded-lg outline-none" disabled={isDraft} {...open}>
         <img
           src={src}
@@ -73,9 +70,7 @@ export function FilePicture({ sessionId, path, src, isDraft = false }: FilePictu
 export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, onGone }) => {
   const navigator = useAppNavigator()
   const id = overlay.param ?? ""
-  const cut = id.indexOf(":")
-  const sessionId = id.slice(0, cut)
-  const path = id.slice(cut + 1)
+  const { sessionId, tabId: path } = tabIn(id)
   // After a reload it is not known at once on which computer the chat is.
   const enabled = usePlace(sessionId).node.has(sessionId)
   const { data: whole, dataUpdatedAt: wholeAt, error } = useQuery({ ...fileQuery(sessionId, path), enabled })
@@ -111,9 +106,7 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
     if (file?.kind === "picture") return [{ ...own, src: srcOf(file), isCopy: true, ...file.of }]
     return [{ ...own, src: file || beside?.isError ? null : undefined, isCopy: true }]
   })
-  const add = (file: File, from: DOMRect) => unsent.addMade(sessionId, file, from)
-  // A session that is a terminal has nobody to tell.
-  const isTalk = session?.agent !== undefined
+  const adds = usePictureAdds(sessionId)
   return (
     <PictureViewer
       pictures={pictures}
@@ -127,8 +120,7 @@ export const FilePictureOverlay: OverlayComponent = ({ overlay, close, closing, 
           .find((img) => img && img.offsetWidth > 0)
       }
       onTurn={(to) => navigator.openOverlay("file-picture", { param: to, replace: true })}
-      onAdd={isTalk ? add : undefined}
-      marked={isTalk ? { word: "Add to Context", take: (file, _, from) => add(file, from) } : undefined}
+      {...adds}
       onClose={close}
       closing={closing}
       onGone={onGone}

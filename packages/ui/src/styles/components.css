@@ -1063,6 +1063,7 @@ a:is([data-slot="item"], [data-slot="sidebar-menu-button"], [data-slot="sidebar-
   &:not([data-up]) {
     max-height: min(
       52dvh,
+      var(--sheet-room, 100dvh),
       100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--keyboard-inset, 0px)
     );
   }
@@ -1255,6 +1256,7 @@ html[data-keyboard-tight] [data-slot="dialog-content"] {
   bottom: calc(var(--drawer-below, 0px) + var(--keyboard-inset, 0px));
   max-height: min(
     100dvh - 6rem,
+    var(--sheet-room, 100dvh),
     100dvh - 2rem - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--keyboard-inset, 0px)
   );
 }

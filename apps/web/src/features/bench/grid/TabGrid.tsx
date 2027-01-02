@@ -1,5 +1,5 @@
 import type { BenchTab } from "@veynode/protocol"
-import { Button, duration, motion } from "@veynode/ui"
+import { Button, duration, motion, still } from "@veynode/ui"
 import { CheckIcon, PlusIcon, XIcon } from "lucide-react"
 import {
   type CSSProperties,
@@ -12,12 +12,14 @@ import {
   useRef,
   useState,
 } from "react"
+import { flushSync } from "react-dom"
 
 import { BackButton } from "../../../shell/Page"
 import { ChatMark } from "../ChatMark"
 import { TabIcon, titleOf, useTint } from "../look"
 import { paramOf } from "../tab-menu"
 import { fly } from "./flight"
+import { easingFrom, outMs, sideOf, speedOf } from "./push"
 import { letGoOfPage, pageBox, pageOf, RATIO, useSight } from "./sights"
 import "./tab-grid.css"
 
@@ -27,12 +29,65 @@ export type GridTab = { key: string; sessionId: string; tab: BenchTab }
 const LIFT = 300
 /** How far it may tremble meanwhile. */
 const SLOP = 8
-/** Pushed so far a card is closed. */
-const OUT = 80
 
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+type Hold = {
+  key: string
+  pointer: number
+  /** Where the finger came down. */
+  from: { x: number; y: number }
+  /** Where it would be with the card in its place. */
+  x: number
+  y: number
+  how?: "push" | "lift" | "drag"
+  /** How far under its place the card was taken hold of. */
+  down: number
+  timer: number
+  speed: ReturnType<typeof speedOf>
+}
 
-type Hold = { key: string; x: number; y: number; how?: "push" | "lift" | "drag"; timer: number }
+/** The ways home of cards that were let go. */
+const ways = new WeakMap<HTMLElement, Animation>()
+
+const put = (card: HTMLElement, x: number, y = 0) => (card.style.translate = `${x}px ${y}px`)
+/** The further it is pushed aside, the fainter it is. */
+const fade = (card: HTMLElement, x: number) =>
+  (card.style.opacity = String(Math.max(0.4, 1 - Math.abs(x) / card.offsetWidth / 2)))
+
+/** A card on its way home stays where a finger takes hold of it. Returns where that is. */
+function halt(card: HTMLElement): { x: number; y: number } {
+  const way = ways.get(card)
+  if (!way) return { x: 0, y: 0 }
+  const { translate, opacity } = getComputedStyle(card)
+  const [x = 0, y = 0] = translate.split(" ").map((one) => parseFloat(one) || 0)
+  ways.delete(card)
+  way.cancel()
+  put(card, x, y)
+  card.style.opacity = opacity
+  return { x, y }
+}
+
+/** From where it was let go to its place. `speed`: of the finger, to the right. */
+function goHome(card: HTMLElement, speed = 0) {
+  const { translate, opacity } = card.style
+  if (!translate) return
+  card.style.translate = card.style.opacity = ""
+  const [x = 0, y = 0] = translate.split(" ").map((one) => parseFloat(one) || 0)
+  const far = Math.hypot(x, y)
+  if (still() || far < 1) return
+  const ms = duration.travel * 1000
+  const way = card.animate(
+    { translate: [translate, "0px 0px"], opacity: [opacity || "1", "1"] },
+    { duration: ms, easing: easingFrom(-speed * Math.sign(x), far, ms) },
+  )
+  ways.set(card, way)
+  // Over the others until it is there.
+  const place = card.parentElement!
+  place.setAttribute("data-moves", "")
+  way.onfinish = way.oncancel = () => {
+    if (ways.get(card) === way) ways.delete(card)
+    if (!ways.has(card)) place.removeAttribute("data-moves")
+  }
+}
 
 /**
  * The tabs of a phone as cards, as Safari has them, with how each looked last. It covers the page: the tab in front
@@ -98,7 +153,7 @@ export function TabGrid({
   const isNew = useRef(false)
   useLayoutEffect(() => {
     root.current?.focus({ preventScroll: true })
-    if (!isStill()) flight.current = begin(false)
+    if (!still()) flight.current = begin(false)
     return () => {
       flight.current?.cancel()
       letGoOfPage()
@@ -110,7 +165,7 @@ export function TabGrid({
     const gone = () => {
       if (isCurrent) latest.current.onGone()
     }
-    if (isStill()) return gone()
+    if (still()) return gone()
     // Still on its way here: then it turns round.
     const isUnderway = flight.current?.isUnderway() && flown.current === latest.current.current && !isNew.current
     if (!isUnderway) {
@@ -155,10 +210,10 @@ export function TabGrid({
   const keys = drawn.map(({ key }) => key)
   const layout = keys.join()
 
-  const letGo = () => {
+  const letGo = (speed = 0) => {
     clearTimeout(hold.current?.timer)
     const card = cardOf(hold.current?.key)
-    if (card) card.style.translate = card.style.opacity = ""
+    if (card) goHome(card, speed)
     hold.current = undefined
     setLifted(undefined)
     setOrder(undefined)
@@ -172,29 +227,39 @@ export function TabGrid({
       isUsed.current = true
       setLifted(key)
     }, LIFT)
-    hold.current = { key, x: e.clientX, y: e.clientY, timer }
+    const at = halt(e.currentTarget)
+    // It is held on its way home, and not pressed.
+    isUsed.current = at.x !== 0 || at.y !== 0
+    const { clientX: x, clientY: y, pointerId: pointer } = e
+    const speed = speedOf(x, e.timeStamp)
+    hold.current = { key, pointer, from: { x, y }, x: x - at.x, y: y - at.y, down: at.y, timer, speed }
   }
   const move = (e: PointerEvent<HTMLElement>) => {
     const held = hold.current
-    if (!held) return
-    const [x, y] = [e.clientX - held.x, e.clientY - held.y]
+    if (held?.pointer !== e.pointerId) return
+    held.speed.move(e.clientX, e.timeStamp)
+    const [x, y] = [e.clientX - held.from.x, e.clientY - held.from.y]
     if (!held.how) {
       if (Math.hypot(x, y) < SLOP) return
       clearTimeout(held.timer)
       // Upwards or down it scrolls, which the browser sees to.
-      if (Math.abs(x) < Math.abs(y)) return void (hold.current = undefined)
+      if (Math.abs(x) < Math.abs(y)) return letGo()
       held.how = "push"
+      // From here on, so that it does not leap.
+      held.x += x
     }
     if (held.how === "lift" && Math.hypot(x, y) < SLOP) return
     isUsed.current = true
     const card = e.currentTarget
     if (!card.hasPointerCapture(e.pointerId)) card.setPointerCapture(e.pointerId)
     if (held.how === "push") {
-      card.style.translate = `${x}px`
-      card.style.opacity = String(Math.max(0.3, 1 - Math.abs(x) / 300))
+      const aside = e.clientX - held.x
+      put(card, aside, held.down)
+      fade(card, aside)
       return
     }
     held.how = "drag"
+    card.style.opacity = ""
     const own = card.parentElement!
     const grid = list.current!
     const box = grid.getBoundingClientRect()
@@ -208,38 +273,48 @@ export function TabGrid({
       // It stays under the finger, while its place becomes another.
       held.x += target.offsetLeft - own.offsetLeft
       held.y += target.offsetTop - own.offsetTop
-      setOrder(next)
+      // In the same picture as that place, or it would leap there and back.
+      flushSync(() => setOrder(next))
     }
-    card.style.translate = `${e.clientX - held.x}px ${e.clientY - held.y}px`
+    put(card, e.clientX - held.x, e.clientY - held.y)
   }
   const up = (e: PointerEvent<HTMLElement>) => {
     const held = hold.current
-    if (!held) return
+    if (held?.pointer !== e.pointerId) return
     const { key, how } = held
-    const pushed = e.clientX - held.x
     const to = drawn.findIndex((tab) => tab.key === key)
     const isMoved = how === "drag" && to !== tabs.findIndex((tab) => tab.key === key)
-    if (how === "push" && Math.abs(pushed) > OUT) return pushOut(key, Math.sign(pushed))
-    letGo()
+    const speed = how === "push" ? held.speed.now(e.timeStamp) : 0
+    const side = how === "push" ? sideOf(e.clientX - held.x, speed, e.currentTarget.offsetWidth) : 0
+    if (side !== 0) return pushOut(key, side, speed * side)
+    letGo(speed)
     if (isMoved) onMove(key, to)
     else if (how === "lift") onMenu(key)
   }
   const select = useCallback((key: string) => {
     if (!isUsed.current) latest.current.onSelect(key)
   }, [])
-  const pushOut = useCallback((key: string, side: number) => {
+  const pushOut = useCallback((key: string, side: number, speed = 0) => {
     const { onClose } = latest.current
     hold.current = undefined
     const card = cardOf(key)
-    if (!card || isStill()) return onClose(key)
-    const how = { duration: duration.popOut * 1000, easing: "ease-in", fill: "forwards" } as const
-    const out = side === 0 ? { scale: 0.85, opacity: 0 } : { translate: `${side * innerWidth}px`, opacity: 0 }
-    card.animate(out, how).onfinish = ({ target }) => {
+    if (!card || still()) return onClose(key)
+    const place = card.parentElement!
+    // To the edge of the screen, from where it is.
+    const { left, right } = place.getBoundingClientRect()
+    const end = side > 0 ? innerWidth - left : -right
+    const way = Math.abs(end - (parseFloat(card.style.translate) || 0))
+    const ms = side === 0 ? duration.popOut * 1000 : outMs(speed, way)
+    const easing = side === 0 ? "ease-in" : easingFrom(speed, way, ms)
+    const out = side === 0 ? { scale: 0.85, opacity: 0 } : { translate: `${end}px`, opacity: 0 }
+    place.setAttribute("data-moves", "")
+    card.animate(out, { duration: ms, easing, fill: "forwards" }).onfinish = ({ target }) => {
       onClose(key)
       // Without a connection it stays.
       setTimeout(() => {
         ;(target as Animation).cancel()
-        card.style.translate = card.style.opacity = ""
+        place.removeAttribute("data-moves")
+        goHome(card)
       }, 200)
     }
   }, [])
@@ -297,7 +372,7 @@ export function TabGrid({
                 onPointerDown={down(one.key)}
                 onPointerMove={move}
                 onPointerUp={up}
-                onPointerCancel={letGo}
+                onPointerCancel={(e) => hold.current?.pointer === e.pointerId && letGo()}
                 // Android has its own long press.
                 onContextMenu={(e) => e.preventDefault()}
               >

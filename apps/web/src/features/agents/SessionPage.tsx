@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useAnySession, usePlace } from "../../data/node"
 import { isBench, sessionPages, useAppNavigator } from "../../navigation"
 import { TitleBar } from "../../shell/Page"
-import { useTallTop } from "../../shell/use-tall-top"
 import { BenchToggle } from "../bench/BenchToggle"
 import { useDropZone, within } from "../bench/carry"
 import { SessionApp } from "../bench/chat/SessionApp"
@@ -21,6 +20,7 @@ import { SessionTerminal } from "../bench/terminal/SessionTerminal"
 import { useSendTab } from "../bench/use-send-tab"
 import { useTabCount } from "../bench/use-tabs"
 import { AddChat } from "./AddChat"
+import { ChatFrame } from "./ChatFrame"
 import { EmptySession } from "./EmptySession"
 import { SessionIcon } from "./SessionIcon"
 import { NoChat } from "../../shell/NotConnected"
@@ -41,7 +41,6 @@ export function SessionPage() {
   const { changeAgent } = useSessionActions()
   const navigator = useAppNavigator()
   const phone = useMode() === "stack"
-  const top = useTallTop()
   const [renaming, setRenaming] = useState(false)
   const session = useAnySession(sessionId)
   const hasOnlyTabs = session?.onlyTabs !== undefined
@@ -98,36 +97,25 @@ export function SessionPage() {
   if (isIn !== undefined) return <div className="h-full min-w-0 flex-1 bg-background" />
 
   const hasNoChat = session.agent === undefined
-  // On a phone whose screen goes on behind an island and the home indicator, whole bars would take much of it: the title,
-  // its buttons and the composer float over the talk, and nothing is under the composer.
-  const floats = phone && !hasNoChat && top.isTall
   return (
-    <div
+    <ChatFrame
       ref={room}
-      className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background [--title-inset:calc(var(--title-bar)+var(--stack-inset-top,0px))]"
-      data-settings={floats ? "title" : undefined}
+      title={session.title}
+      icon={(size) => <SessionIcon session={session} size={size} />}
+      hasTalk={!hasNoChat}
+      onTitle={() => (phone ? navigator.openOverlay("chat", { param: sessionId }) : setRenaming(true))}
+      field={
+        renaming && (
+          <TitleField
+            session={session}
+            className="field-sizing-content -mx-1 w-auto max-w-[calc(100%+8px)] min-w-12 bg-muted! px-1"
+            onDone={() => setRenaming(false)}
+          />
+        )
+      }
       onClick={onLink}
-    >
-      {/* Over a talk it has no room of its own: that goes on under it. */}
-      <div className={hasNoChat ? "flex-none" : "absolute inset-x-0 top-0 z-10"}>
-        <TitleBar
-          ref={top.ref}
-          over={!hasNoChat}
-          title={session.title}
-          icon={<SessionIcon session={session} size={floats ? 20 : 16} />}
-          floats={floats}
-          onBack={backTo && goBack}
-          onTitle={() => (phone ? navigator.openOverlay("chat", { param: sessionId }) : setRenaming(true))}
-          field={
-            renaming && (
-              <TitleField
-                session={session}
-                className="field-sizing-content -mx-1 w-auto max-w-[calc(100%+8px)] min-w-12 bg-muted! px-1"
-                onDone={() => setRenaming(false)}
-              />
-            )
-          }
-        >
+      buttons={
+        <>
           {/* Where nothing is open its page has the agents, and on a phone always. */}
           {hasNoChat && !(hasOnlyTabs && (phone || tabs === 0)) && <AddChat session={session} small={phone} />}
           {/* What it has is behind the title there. */}
@@ -151,21 +139,24 @@ export function SessionPage() {
             </DropdownMenu>
           )}
           {(!hasOnlyTabs || (phone && tabs > 0)) && <BenchToggle sessionId={sessionId} />}
-        </TitleBar>
-      </div>
-      {hasOnlyTabs ? (
-        phone && <EmptySession session={session} />
-      ) : hasNoChat ? (
-        <SessionTerminal session={session} />
-      ) : (
-        <AppsContext value={drawApp}>
-          <SessionRoom
-            session={session}
-            modelInside={floats}
-            other={choice && { name: choice.agent.name, isBusy: choice.isBusy, onChange: () => changeAgent(session) }}
-          />
-        </AppsContext>
-      )}
-    </div>
+        </>
+      }
+    >
+      {(floats) =>
+        hasOnlyTabs ? (
+          phone && <EmptySession session={session} />
+        ) : hasNoChat ? (
+          <SessionTerminal session={session} />
+        ) : (
+          <AppsContext value={drawApp}>
+            <SessionRoom
+              session={session}
+              modelInside={floats}
+              other={choice && { name: choice.agent.name, isBusy: choice.isBusy, onChange: () => changeAgent(session) }}
+            />
+          </AppsContext>
+        )
+      }
+    </ChatFrame>
   )
 }

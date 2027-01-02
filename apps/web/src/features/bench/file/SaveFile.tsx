@@ -1,12 +1,11 @@
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query"
 import { sizeOf } from "@veynode/chat/log"
-import type { FileContent } from "@veynode/protocol"
+import { type FileContent, srcOf } from "@veynode/protocol"
 import { Button, IconSwap, saveFile, sharesFile, Spinner } from "@veynode/ui"
 import { DownloadIcon, ShareIcon } from "lucide-react"
 
 import { bringFile, mediaShareQuery } from "../../../data/media"
 import { splitPath } from "../paths"
-import { srcOf } from "./FilePicture"
 import { savedAs, tooLarge } from "./saved-as"
 
 type Saved = { sessionId: string; path: string; file: FileContent }

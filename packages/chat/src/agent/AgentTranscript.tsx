@@ -257,7 +257,9 @@ export function AgentTranscript({
                   </>
                 )
               }
-              foot={waiting && (end || waiting.setup) && <WaitingPrompts {...waiting} />}
+              foot={
+                waiting && (end || waiting.setup) && <WaitingPrompts {...waiting} isFirst={!end && !timeline.earlier} />
+              }
             >
               {({ id, item, steps, still, fails, pictures, nested, time, live, running, ends, endedAt, latest }) => (
                 <>

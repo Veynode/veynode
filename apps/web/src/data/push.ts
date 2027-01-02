@@ -1,18 +1,10 @@
-import type { PushAddress } from "@veynode/protocol"
+import { fromBase64Url, type PushAddress, toBase64Url } from "@veynode/protocol"
 
 import { BASE, KEPT_AS } from "./hosted"
 
 type Key = Pick<PushAddress, "publicKey" | "privateKey">
 
 const KEY = `${KEPT_AS}push-key`
-
-const bytesOf = (text: string) =>
-  Uint8Array.from(atob(text.replaceAll("-", "+").replaceAll("_", "/")), (letter) => letter.charCodeAt(0))
-const textOf = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/=+$/, "")
 
 /** The key by which the push service knows the person's computers: this browser makes it, and only they get it. */
 async function ownKey(): Promise<Key> {
@@ -23,7 +15,7 @@ async function ownKey(): Promise<Key> {
     // Another one is made.
   }
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
-  const publicKey = textOf(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)))
+  const publicKey = toBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)))
   const { d: privateKey = "" } = await crypto.subtle.exportKey("jwk", pair.privateKey)
   const key = { publicKey, privateKey }
   // Where it cannot be kept this throws: the next page would have another key, and this address would be lost.
@@ -62,11 +54,11 @@ async function read(): Promise<PushAddress> {
   const key = await ownKey()
   let found = await push.getSubscription()
   const { applicationServerKey: known } = found?.options ?? {}
-  if (found && !(known && textOf(new Uint8Array(known)) === key.publicKey)) {
+  if (found && !(known && toBase64Url(new Uint8Array(known)) === key.publicKey)) {
     await found.unsubscribe()
     found = null
   }
-  found ??= await subscribe(push, bytesOf(key.publicKey))
+  found ??= await subscribe(push, fromBase64Url(key.publicKey))
   const { endpoint, keys: { p256dh = "", auth = "" } = {} } = found.toJSON()
   if (!endpoint) throw new Error("This browser gave no address for notifications")
   // Whether it takes declarative messages: these are what gave a notification an address.

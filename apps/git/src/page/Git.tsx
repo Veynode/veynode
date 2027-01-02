@@ -6,7 +6,7 @@ import { NO_GIT, NO_REPOSITORY } from "../git"
 import { Bar } from "./Bar"
 import { waiting } from "./comments"
 import { CommitBar } from "./CommitBar"
-import { GitFileRow } from "./GitFileRow"
+import { GitFileRow, MoreFiles } from "./GitFileRow"
 import { Foot } from "./Foot"
 import { useKeptPlace } from "./kept-place"
 import { History } from "./History"
@@ -134,11 +134,7 @@ export function Git() {
                   />
                 ),
               )}
-            {changes && changes.total > changes.files.length && (
-              <p className="py-2 text-center text-sm text-muted-foreground">
-                And {changes.total - changes.files.length} more files
-              </p>
-            )}
+            {changes && <MoreFiles of={changes} />}
             {(commits || count > 0) && (
               <Foot givesWay={comments.some(({ draft }) => draft !== undefined)}>
                 {count > 0 && <CommentsBar count={count} />}

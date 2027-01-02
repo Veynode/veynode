@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import type { OverlayComponent } from "@veynode/navigation/react"
-import type { EnvChange, Params, PlacesThere, Session } from "@veynode/protocol"
+import { type EnvChange, homely, type Params, type PlacesThere, type Session } from "@veynode/protocol"
 import {
   Action,
   Actions,
@@ -23,7 +23,6 @@ import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { useWhyMissing } from "../../shell/use-session-of"
-import { homely } from "../../shell/homely"
 import { namedAgentsQuery } from "../bench/list-queries"
 import { tabIn } from "../bench/tab-menu"
 import { bytesInWords } from "@veynode/chat"

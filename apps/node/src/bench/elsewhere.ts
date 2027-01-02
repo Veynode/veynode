@@ -3,6 +3,7 @@ import { readFileSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 
 import { isWindows, ofWindows } from "../programs";
+import { plain } from "./on-disk";
 
 /** Folders that call another computer as soon as someone looks into them, where these are in use. */
 const CALLS = /^\/(net|afs)$/;
@@ -22,7 +23,7 @@ const MOST_LINKS = 32;
 /** On a Mac what is in the root is also in this folder, and no link says so. */
 const DATA = /^\/system\/volumes\/data(?=\/)/;
 
-const alike = (path: string) => path.normalize("NFC").toLowerCase().replace(DATA, "");
+const alike = (path: string) => plain(path).replace(DATA, "");
 
 /** The folders with a disk of another computer in them, from what `mount` or Linux says there is. */
 export function remoteIn(disks: string): Set<string> {

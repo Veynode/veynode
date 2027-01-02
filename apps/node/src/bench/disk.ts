@@ -14,10 +14,9 @@ import { lstat, open, readdir, readlink, realpath, rename, rmdir, stat, statfs, 
 import { basename, dirname, extname, join } from "node:path";
 
 import { plainPath } from "../programs";
-import { plain } from "./disk-find";
 import { readFile, versionOf } from "./file";
 import { extrasOf, forkOf, keepsBeside, withoutBeside } from "./mac-extras";
-import { codeOf, isThere, isWithin, refused, rooted } from "./on-disk";
+import { codeOf, isThere, isWithin, plain, refused, rooted } from "./on-disk";
 import { systemLook } from "./system-look";
 import { type Gone, hasTrash, putBack, trash } from "./trash";
 

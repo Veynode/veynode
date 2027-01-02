@@ -6,7 +6,7 @@ import { z } from "zod";
 import { readJson, replaceFile } from "./json-file";
 
 type Fields = Record<string, unknown>;
-const isFields = (value: unknown): value is Fields =>
+export const isFields = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**

@@ -24,7 +24,7 @@ const HELD = 0.35
 
 /**
  * A sent message comes out of the composer: the words rise from where they stood, and each picture and card from its own
- * place there. A picture grows from its small one. All of it goes in an arc: over to its side first, and then up. The further that is, the longer it takes.
+ * place there. A picture and a video grow from the small one. All of it goes in an arc: over to its side first, and then up. The further that is, the longer it takes.
  */
 export function lift(row: Element, words: Element, left: Leaving | undefined, inFrames: number, glide?: Glide) {
   const content = row.querySelector('[data-slot="message-content"]')
@@ -65,7 +65,10 @@ export function lift(row: Element, words: Element, left: Leaving | undefined, in
         ),
         1,
       )
-      flights.push(moving(card, from!.box, { ms, inFrames, px }))
+      const film = card.querySelector('[data-slot="video-tile"]')
+      // Its picture was in the composer already.
+      if (film && from!.film) flights.push(growing(film, { box: from!.film }, { ms, inFrames, px }))
+      else flights.push(moving(card, from!.box, { ms, inFrames, px }))
     }
   } else rest.push(...cards)
   const lines = [...notes]
@@ -223,7 +226,11 @@ function unfolding(card: Element, { box: from, line }: LeavingNote, timing: Timi
 const middle = ({ left, width }: DOMRect) => left + width / 2
 
 /** The small one is cut to a square: what is cut off comes as it grows. */
-function growing(tile: Element, { box: from, picture }: Leaving["parts"][number], timing: Timing): () => void {
+function growing(
+  tile: Element,
+  { box: from, picture }: Pick<Leaving["parts"][number], "box"> & { picture?: HTMLCanvasElement | undefined },
+  timing: Timing,
+): () => void {
   const to = tile.getBoundingClientRect()
   const corner = Number.parseFloat(getComputedStyle(tile).borderTopLeftRadius) || 0
   const scale = Math.max(from.width / to.width, from.height / to.height)

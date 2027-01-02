@@ -17,8 +17,8 @@ const LIFT = 250
 export const SLOP = 8
 
 type Options = {
-  /** Which way its list goes. */
-  axis: "x" | "y"
+  /** Which way its list goes. `both`: a grid. */
+  axis: "x" | "y" | "both"
   /** What it cannot be dragged out of. */
   within: RefObject<HTMLElement | null>
   onLift?: () => void
@@ -120,7 +120,7 @@ export function useLift({ axis, within, onLift, onDrop }: Options) {
     up,
     onMenu,
     item: {
-      drag: canDrag && axis,
+      drag: canDrag && (axis === "both" || axis),
       // With one Motion watches the size of the list for each row, and as that changes takes a row that glides off its way
       // for a frame.
       dragConstraints: canDrag && within,

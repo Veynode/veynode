@@ -14,6 +14,10 @@ const SMALL = 16_000;
 /** What a page knows of a picture that is not here. The size is not there for a picture nobody can read. */
 export type NamedPicture = { name: string } & Partial<Size>;
 
+/** As an address that a page can draw. */
+export const srcOf = ({ mimeType, data }: { mimeType: string; data: string }): string =>
+  `data:${mimeType};base64,${data}`;
+
 /**
  * What a picture is called: how long it is, some of its middle and its end, where a PNG has the sum of all of it. That
  * two pictures of one chat have the same name is next to impossible. A page knows by it that the one it has just sent

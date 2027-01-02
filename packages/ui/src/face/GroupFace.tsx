@@ -1,7 +1,6 @@
-import { useId, useMemo } from "react"
-
-import { faceColor, stickerRing, type FaceLook, uniqueIds } from "./look"
-import { screenFace, tileTint, type Mood } from "./screen-face"
+import { faceColor, stickerRing, type FaceLook } from "./look"
+import { tileTint, type Mood } from "./screen-face"
+import { useFace } from "./use-face"
 
 /**
  * A group's face: one circle, its ground a gradient mixed from the members' own tile tints, and up to three leaning
@@ -46,24 +45,7 @@ function groundOf(members: GroupMember[]) {
 
 function SeatedFace({ member }: { member: GroupMember }) {
   const { look, mood = "idle" } = member
-  const suffix = useId().replace(/[^\w-]/g, "")
-  const svg = useMemo(
-    () =>
-      uniqueIds(
-        screenFace({
-          head: look.head,
-          accessory: look.accessory,
-          color: faceColor(look.tone),
-          mood,
-          animated: mood !== "idle",
-          peek: false,
-          lean: true,
-          seed: look.seed,
-        }),
-        suffix,
-      ),
-    [suffix, look.head, look.accessory, look.tone, look.seed, mood],
-  )
+  const svg = useFace(look, { mood, animated: mood !== "idle", lean: true })
   return <span aria-hidden className="absolute inset-0 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: svg }} />
 }
 

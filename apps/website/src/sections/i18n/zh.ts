@@ -1390,4 +1390,71 @@ export const ZH_PAGES: LocalizedPages = {
     ],
     cta: { openApp: "打开 Veynode", installGuide: "安装" },
   },
+  "foldable-phones": {
+    title: "在 iPhone Duo 和折叠屏手机上用 Claude Code、Codex · Veynode",
+    description:
+      "用 iPhone Duo 或 Android 折叠屏操作电脑上的 Claude Code 和 Codex：一半是对话，另一半是网页、Git 或终端。像笔记本那样立起来，上半是电脑屏幕，下半是触控板。",
+    headline: "在折叠屏手机上用 Claude Code 和 Codex",
+    lead: "在 iPhone Duo 或 Android 折叠屏上，屏幕一半是对话，另一半是 Agent 正在改的东西。手机半折时，要看的和要点的都不会压在折痕上。",
+    folded: { pose: "book", shows: "fold-chat", says: "左边是对话，右边是它改好的网页" },
+    more: [
+      {
+        heading: "像书一样半开",
+        items: [
+          ["对话和标签页。", "右半边放 localhost 网页、Git、终端、文件或模拟器。"],
+          ["列表和对话。", "没开标签页时，左边是所有对话，右边是正在看的那个。"],
+          ["弹窗只占一半。", "菜单也是，在你点的那一半打开。"],
+        ],
+        picture: { pose: "book", shows: "fold-list", says: "左边是所有对话，右边是 Claude Code 在等你确认" },
+      },
+      {
+        heading: "像笔记本一样立着",
+        intro:
+          "把手机放在桌上。用远程桌面时，上半是电脑屏幕，下半是触控板和按键。看图片和视频时，画面在上，按钮在下。弹窗在下半边打开，拇指够得着。",
+        picture: { pose: "laptop", shows: "fold-desk", says: "上面是 Mac mini，下面是它的触控板" },
+      },
+      {
+        heading: "完全展开，或者合上",
+        intro: "展开后横着拿，对话和标签页左右并排，中间的线可以拖。合上以后，和在普通手机上一样。",
+      },
+      {
+        heading: "需要什么",
+        items: [
+          ["Android：", "Chrome 138 或更新的版本，不用另外设置。"],
+          [
+            "iPhone Duo：",
+            "展开和合上可以直接用。要用半折布局，在“设置”里依次打开 App、Safari 浏览器、高级、功能标志（Feature Flags），开启 Device Posture API 和 Viewport Segments API。苹果目前把它们作为开发者预览，默认关闭。",
+          ],
+          ["电脑：", "在 Mac、Windows 或 Linux 上安装 Veynode。"],
+        ],
+      },
+    ],
+    limits: {
+      heading: "限制",
+      items: [
+        "没开那两个开关时，半折的 iPhone Duo 仍是展开时的布局。",
+        "小一些的折叠屏，半边放不下一个页面，对话和标签页就不会并排。",
+        "像笔记本那样立着时，长列表滚动会经过折痕。",
+      ],
+    },
+    moreLinks: [
+      ["/zh/claude-code-on-phone", "手机用 Claude Code"],
+      ["/zh/remote-desktop", "手机远程控制电脑"],
+    ],
+    faqHeading: "常见问题",
+    faqs: [
+      {
+        asks: "Veynode 支持 iPhone Duo 吗？",
+        answer:
+          "支持，在 Safari 里或添加到主屏幕后都能用。合上时和普通 iPhone 一样，展开横放时对话和标签页并排。半折的布局要先打开 Safari 的两个功能标志。",
+      },
+      {
+        asks: "支持哪些 Android 折叠屏？",
+        answer:
+          "装有 Chrome 138 或更新版本的都可以，网页能从它那里知道折痕在哪。半边太窄时保持手机布局，弹窗在右半边打开。",
+      },
+      { asks: "要从应用商店下载吗？", answer: "不用。用浏览器打开 app.veynode.com，添加到主屏幕就行。" },
+    ],
+    cta: { openApp: "打开 Veynode", installGuide: "安装" },
+  },
 };

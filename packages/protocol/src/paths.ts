@@ -7,6 +7,9 @@ export const isWhole = (path: string): boolean => path.startsWith("/") || OF_DIS
 /** A path of Windows as Veynode writes it. Any other stays: elsewhere a name may have a `\\` in it. */
 export const slashed = (path: string): string => (OF_DISK.test(path) ? path.replaceAll("\\", "/") : path);
 
+/** With the home folder as people write it. */
+export const homely = (path: string): string => path.replace(/^(?:[a-z]:)?[\\/](?:Users|home)[\\/][^\\/]+/i, "~");
+
 /** The path in a `file:` URL: there one of Windows has a `/` before its disk. */
 export const pathIn = (url: string): string =>
   decodeURIComponent(new URL(url).pathname).replace(/^\/(?=[a-z]:\/)/i, "");

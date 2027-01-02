@@ -1,4 +1,4 @@
-import { still } from "./signals"
+import { still } from "../lib/still"
 import { duration, ease } from "./tokens"
 
 const STRIPS = 13

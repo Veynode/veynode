@@ -1,8 +1,7 @@
-import type { FileWanted, GivenItem, Method, Params, Results } from "@veynode/protocol"
+import type { FileWanted, GivenItem } from "@veynode/protocol"
 
+import type { Request } from "./link"
 import { holdPage } from "./page-work"
-
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
 
 /** Files that this page has: those that were dragged into it from the computer it is on. */
 export type Bag = { items: GivenItem[]; files: ReadonlyMap<string, File> }

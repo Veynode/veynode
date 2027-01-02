@@ -10,7 +10,7 @@ export function NoBrowser({ place: { node, name, view } }: { place: Place }) {
   const { coming, bytes = 0 } = view.webEngines?.own ?? {}
   const isComing = coming !== undefined || install.isPending
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 pb-[var(--stack-inset-bottom,0px)] text-center">
+    <div className="flex flex-middle flex-col items-center justify-center gap-5 px-6 pb-[var(--stack-inset-bottom,0px)] text-center">
       <Sticker kind="globe" size={56} />
       <div className="flex max-w-sm flex-col gap-1.5">
         <h2 className="font-medium">{name} has no browser that can show pages here</h2>

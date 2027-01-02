@@ -2,8 +2,9 @@ import { ALWAYS_FOR_TASK, type Allowance } from "@veynode/protocol";
 import type { Asking, SessionEntry, SessionEvent, ToolCallUpdate, ToolKind } from "@veynode/protocol";
 import { beginning } from "@veynode/protocol/printed";
 
-import { relative, resolve, sep } from "node:path";
+import { relative, resolve } from "node:path";
 
+import { wayInto } from "../bench/on-disk";
 import { VEYNODE } from "../mcp/servers";
 
 type Question = Extract<SessionEntry, { type: "permission" | "question" | "takeover" | "secret" }>;
@@ -103,10 +104,7 @@ export function allowanceOf(toolCall: ToolCallUpdate, events: SessionEvent[], fo
   }
   if (kind === "edit") {
     const places = said(toolCall, events, ({ locations }) => (locations?.length ? locations : undefined));
-    const isInside = (path: string) => {
-      const from = relative(folder, resolve(folder, path));
-      return from !== ".." && !from.startsWith(`..${sep}`) && resolve(from) !== from;
-    };
+    const isInside = (path: string) => wayInto(folder, resolve(folder, path)) !== undefined;
     return places?.every(({ path }) => isInside(path)) ? { id: "edit", text: "Change files in its folder" } : undefined;
   }
   const tool = said(toolCall, events, ({ _meta }) => (_meta?.claudeCode as ClaudeMeta | undefined)?.toolName);

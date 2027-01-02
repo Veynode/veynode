@@ -16,7 +16,7 @@ export function SessionTerminal({ session }: { session: Session }) {
   if (!terminal && place.view.status !== "online") return <NotConnected place={place} />
   if (!terminal)
     return (
-      <div className="grid flex-1 place-items-center">
+      <div className="grid flex-middle place-items-center">
         <Spinner />
       </div>
     )

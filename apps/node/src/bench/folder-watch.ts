@@ -2,6 +2,7 @@ import { type FSWatcher, statSync, watch } from "node:fs";
 
 import { isWindows } from "../programs";
 import { isElsewhere } from "./elsewhere";
+import { plain } from "./on-disk";
 
 /** Of more, none is watched: a Mac begins anew with all it watches for each that is added. */
 const MOST_FOLDERS = 30;
@@ -23,9 +24,6 @@ type Kept = {
 /** What is watched, by folder: one watch for all that follow it. */
 const kept = new Map<string, Kept>();
 
-/** A disk may write a name in another way than who asks for it. */
-const alike = (name: string) => name.normalize("NFC").toLowerCase();
-
 /**
  * Hears what changes there. Returns what ends it, or undefined where not all of it can be watched. `failed`: from then
  * on nothing is heard.
@@ -33,11 +31,11 @@ const alike = (name: string) => name.normalize("NFC").toLowerCase();
 export function watchFolders({ folders, names }: Place, { changed, failed }: Heard): (() => void) | undefined {
   // On Windows nobody could rename or delete one.
   if (isWindows || folders.length === 0 || folders.length > MOST_FOLDERS) return undefined;
-  const wanted = names && new Set(names.map(alike));
+  const wanted = names && new Set(names.map(plain));
   let changes = 0;
   const heard = {
     changed: (name: string | null) => {
-      if (!name || !wanted || wanted.has(alike(name))) changed();
+      if (!name || !wanted || wanted.has(plain(name))) changed();
       if (++changes > MOST_CHANGES) heard.failed();
     },
     failed: () => {

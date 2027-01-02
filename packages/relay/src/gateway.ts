@@ -1,5 +1,12 @@
-import { fromBase64Url } from "@veynode/crypto";
-import { deviceRequests, RELAY, RELAY_PROTOCOL, type RelayAsk, RelayEnd } from "@veynode/protocol";
+import {
+  deviceRequests,
+  fromBase64Url,
+  protocolsOf,
+  RELAY,
+  RELAY_PROTOCOL,
+  type RelayAsk,
+  RelayEnd,
+} from "@veynode/protocol";
 import type { z } from "zod";
 
 import { type Accounts, isAsked } from "./accounts";
@@ -181,8 +188,6 @@ export class Gateway {
     return { account: session.account, session: session.id, root };
   }
 }
-
-const protocolsOf = (request: Request) => (request.headers.get("sec-websocket-protocol") ?? "").split(/\s*,\s*/);
 
 function askedOf(request: Request): URLSearchParams {
   const [protocol, words = ""] = protocolsOf(request);

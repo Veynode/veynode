@@ -30,6 +30,8 @@ class Computer {
   answersAfter = 0
   /** Its calls that are open, each with the socket of the browser. */
   calls = new Map<RelaySocket, Connection>()
+  /** What each page said as it came. */
+  came: string[] = []
 
   constructor(
     readonly name: string,
@@ -48,7 +50,10 @@ class Computer {
       { name: this.name, addresses: [] },
       {
         ready: () => true,
-        stream: (stream) => this.#serve(stream),
+        stream: (stream, why) => {
+          this.came.push(why)
+          this.#serve(stream)
+        },
         closed: () => this.calls.delete(socket),
       },
       (from) => from === kept.now().signedIn?.identity.publicKey,
@@ -75,7 +80,8 @@ class Computer {
       createdAt: 1,
       updatedAt: 1,
     }))
-    const hello = { event: "hello", protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, agents: [], sessions }
+    const known = { protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, toldAs: "run.1" }
+    const hello = { event: "hello", ...known, agents: [], sessions }
     const rest = { folderIcons: {}, servers: [], config: defaultConfig, computerUse: null }
     stream.onMessage = (data) => typeof data !== "string" && stream.send(data)
     stream.send(JSON.stringify({ ...hello, ...rest, name: this.name, hasDesktop: true, computers: [] }))
@@ -298,10 +304,10 @@ async function computer(name: string, sessions?: string[]): Promise<Computer> {
 const opened: { own: NodeStore; nodes: Nodes }[] = []
 /** A page that was just loaded. */
 function open() {
-  const played = (play: (socket: PageSocket) => void) => () => {
+  const played = (play: (socket: PageSocket, since?: string) => void) => (since?: string) => {
     const socket = new PageSocket()
     // As the first script does it, which loads this.
-    queueMicrotask(() => play(socket))
+    queueMicrotask(() => play(socket, since))
     return socket
   }
   const own = new NodeStore(played(far.playOwn))
@@ -309,7 +315,7 @@ function open() {
     own,
     (id, chats) =>
       new NodeStore(
-        played((socket) => far.playFar(socket, id)),
+        played((socket, since) => far.playFar(socket, id, undefined, since)),
         chats,
       ),
     undefined,
@@ -414,6 +420,8 @@ test("a page that is seen again dials anew, unless it heard its computer a momen
   nodes.view().places[0]!.node.hurry()
   await until(() => status() === "online")
   expect(called).toBe(first + 1)
+  // The port of a node and the page are left empty.
+  expect(mac.came).toEqual(["", "//run.1"])
 })
 
 test("a line that died without a word is found when the page is seen, has a network again or sends", async () => {
@@ -425,7 +433,9 @@ test("a line that died without a word is found when the page is seen, has a netw
     queueMicrotask(() => far.playFar(socket, mac.id))
     return socket
   }
-  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  let isLost = false
+  const status = () => void (isLost ||= link.status === "offline")
+  const link: Link = new Link(connect, { status, event: () => {}, channel: () => {} })
   const isOnline = () => link.status === "online"
   link.start()
   const ways = {
@@ -475,14 +485,23 @@ test("a line that died without a word is found when the page is seen, has a netw
     for (let i = 0; i < 10 && isOnline(); i++) await later(1000)
     link.hurry()
     await until(isOnline)
-    // While nobody does anything nothing is asked: the pulse tells, later. What the person does asks at once.
-    await goesQuiet(18)
+    // What the person does asks at once.
+    await goesQuiet(12)
     expect(link.status).toBe("online")
     dispatchEvent(new Event("pointerdown"))
     jest.advanceTimersByTime(7000)
     expect(link.status).toBe("online")
     jest.advanceTimersByTime(1500)
     expect(link.status).toBe("offline")
+    link.hurry()
+    await until(isOnline)
+    // Nobody does anything: nothing is asked before a pulse is missing, and then at once.
+    isLost = false
+    await goesQuiet(24)
+    expect(isLost).toBe(false)
+    for (let i = 0; i < 4; i++) await later(1000)
+    // It may be back by now.
+    expect(isLost).toBe(true)
   } finally {
     Object.assign(document, { visibilityState: "visible" })
     link.stop()
@@ -734,11 +753,215 @@ test("after a line broke Safari makes no socket before the gateway answers a req
     for (const socket of mac.calls.keys()) socket.end()
     for (let i = 0; i < 3; i++) await later(1000)
     expect(called).toBe(first)
+    // Nor while nobody looks: it would hang when they are back, and Safari keep its place for seconds after that.
+    Object.assign(document, { visibilityState: "hidden" })
+    for (let i = 0; i < 10; i++) await later(1000)
+    expect(called).toBe(first)
+    // Once they are back the network may take a moment too: what was waited before does not count.
+    Object.assign(document, { visibilityState: "visible" })
+    for (let i = 0; i < 3; i++) await later(1000)
+    expect(called).toBe(first)
     answers = true
     for (let i = 0; i < 2; i++) await later(1000)
     await until(() => link.status === "online")
     expect(called).toBe(first + 1)
   } finally {
+    Object.assign(document, { visibilityState: "visible" })
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
+  }
+})
+
+test("a page that nobody looks at comes back by itself after its line broke, as it tells of news", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  try {
+    link.start()
+    await comes(() => link.status === "online")
+    const first = called
+    Object.assign(document, { visibilityState: "hidden" })
+    for (const socket of mac.calls.keys()) socket.end()
+    await made(first + 1)
+    await until(() => link.status === "online")
+  } finally {
+    Object.assign(document, { visibilityState: "visible" })
+    link.stop()
+    await realTimers()
+  }
+})
+
+test("where the signal is weak a request that takes long still tells that the gateway is there", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  const { timeout } = AbortSignal
+  // That one goes by the real clock.
+  AbortSignal.timeout = (ms) => {
+    const ends = new AbortController()
+    setTimeout(() => ends.abort(), ms)
+    return ends.signal
+  }
+  let isWeak = false
+  put("fetch", (_url: unknown, { signal }: RequestInit) => {
+    if (!isWeak) return gateway(RELAY)
+    return new Promise((resolve, reject) => {
+      setTimeout(() => resolve(new Response(null, { status: 404 })), 7000)
+      signal!.addEventListener("abort", () => reject(signal!.reason))
+    })
+  })
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  try {
+    link.start()
+    await comes(() => link.status === "online")
+    isWeak = true
+    // Else it tries a socket after a few seconds, whatever becomes of the requests.
+    ;(await import("./account")).answered.at = 0
+    const first = called
+    for (const socket of mac.calls.keys()) socket.end()
+    for (let i = 0; i < 10 && called === first; i++) await later(1000)
+    expect(called).toBe(first + 1)
+    await until(() => link.status === "online")
+  } finally {
+    AbortSignal.timeout = timeout
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
+  }
+})
+
+test("a socket that is only slow is not ended because the first request was slow too", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  let cold = 0
+  let isCold = true
+  put("fetch", async () => {
+    await new Promise((resolve) => setTimeout(resolve, isCold ? cold : 300))
+    isCold = false
+    return new Response(null, { status: 404 })
+  })
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  const getsThere = async () => {
+    const first = called
+    // In small steps, as it goes by how long a quick request takes.
+    for (let i = 0; i < 400 && mac.calls.size === 0; i++) await later(100)
+    await until(() => link.status === "online")
+    expect(called).toBe(first + 1)
+  }
+  try {
+    // One that is there at once, so that what other tests have waited for does not count.
+    link.start()
+    await comes(() => link.status === "online")
+    link.stop()
+    await until(() => mac.calls.size === 0)
+    isCold = true
+    // The computer wakes, while the first request takes a little.
+    cold = 2200
+    mac.answersAfter = 9000
+    link.start()
+    await getsThere()
+    // The signal is weak: every connection takes long to make, and a socket was tried beside the requests.
+    ;(await import("./account")).answered.at = Date.now()
+    ;[cold, isCold, mac.answersAfter] = [7000, true, 7000]
+    for (const socket of mac.calls.keys()) socket.end()
+    await until(() => link.status === "offline" && mac.calls.size === 0)
+    await getsThere()
+  } finally {
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
+  }
+})
+
+test("a socket that hangs since the network before is ended soon, and the one after it has all its time", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  let asked = 0
+  // The first request hangs on the connection of that network too.
+  put("fetch", async () => {
+    await new Promise((resolve) => asked++ > 0 && setTimeout(resolve, 100))
+    return new Response(null, { status: 404 })
+  })
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  try {
+    // So that what other tests have waited for does not count.
+    link.start()
+    await comes(() => link.status === "online")
+    link.stop()
+    await until(() => mac.calls.size === 0)
+    hangs = true
+    const first = called
+    link.start()
+    await worked()
+    expect(called).toBe(first + 1)
+    for (let i = 0; i < 145 && called === first + 1; i++) await later(100)
+    expect(called).toBe(first + 2)
+    // That one only needs longer than a computer does as a rule, and has begun already.
+    hangs = false
+    link.stop()
+    mac.answersAfter = 16_000
+    await later(PLACE_MS)
+    link.start()
+    await made(first + 3)
+    for (let i = 0; i < 19 && mac.calls.size === 0; i++) await later(1000)
+    await until(() => link.status === "online")
+    expect(called).toBe(first + 3)
+  } finally {
+    link.stop()
+    put("fetch", gateway)
+    await realTimers()
+  }
+})
+
+test("who looks at the page again and again while no request is answered still gets a socket", async () => {
+  const mac = await computer("MacBook")
+  await signInWith()
+  const connect = () => {
+    const socket = new PageSocket()
+    queueMicrotask(() => far.playFar(socket, mac.id))
+    return socket
+  }
+  const link = new Link(connect, { status: () => {}, event: () => {}, channel: () => {} })
+  jest.useFakeTimers()
+  try {
+    link.start()
+    await comes(() => link.status === "online")
+    put("fetch", () => new Promise(() => {}))
+    ;(await import("./account")).answered.at = 0
+    const first = called
+    for (const socket of mac.calls.keys()) socket.end()
+    for (let i = 0; i < 80 && called === first; i++) {
+      Object.assign(document, { visibilityState: i % 20 === 19 ? "hidden" : "visible" })
+      await later(1000)
+    }
+    expect(called).toBe(first + 1)
+    await until(() => link.status === "online")
+  } finally {
+    Object.assign(document, { visibilityState: "visible" })
     link.stop()
     put("fetch", gateway)
     await realTimers()

@@ -9,6 +9,7 @@ export { bringPlace, type PlaceInRow, uncovered, useGoTo } from "./transcript/us
 export { AgentComposer } from "./agent/AgentComposer"
 export { putBack } from "./agent/attachments"
 export { NOT_SENT } from "./agent/unsent"
+export { filmFrom } from "./agent/film"
 export { wordsIn } from "./agent/look"
 export { TextBody } from "./agent/TextBody"
 export { useIsPast } from "./agent/use-is-past"

@@ -19,13 +19,14 @@ const CORE_SLUGS = [
 ] as const;
 export type CoreSlug = (typeof CORE_SLUGS)[number];
 const REMOTE_CONTROL_FIX = "claude-code-remote-control-not-working";
-const FILES = "files";
-export type LocalizedSlug = CoreSlug | typeof REMOTE_CONTROL_FIX | typeof FILES;
-export const LOCALIZED_SLUGS: readonly LocalizedSlug[] = [...CORE_SLUGS, REMOTE_CONTROL_FIX, FILES];
+/** In English and Chinese only. */
+const CHINESE_TOO = ["files", "foldable-phones"] as const;
+export type LocalizedSlug = CoreSlug | typeof REMOTE_CONTROL_FIX | (typeof CHINESE_TOO)[number];
+export const LOCALIZED_SLUGS: readonly LocalizedSlug[] = [...CORE_SLUGS, REMOTE_CONTROL_FIX, ...CHINESE_TOO];
 
 /** The languages that a page is in, besides English. */
 export const localesOf = (slug: LocalizedSlug): readonly Locale[] =>
-  slug === REMOTE_CONTROL_FIX ? ["ja"] : slug === FILES ? ["zh"] : LOCALES;
+  slug === REMOTE_CONTROL_FIX ? ["ja"] : (CHINESE_TOO as readonly string[]).includes(slug) ? ["zh"] : LOCALES;
 
 export const LOCALE_INFO: Record<Locale, { htmlLang: string; ogLocale: string; hreflang: string; label: string }> = {
   zh: { htmlLang: "zh-CN", ogLocale: "zh_CN", hreflang: "zh-Hans", label: "中文" },

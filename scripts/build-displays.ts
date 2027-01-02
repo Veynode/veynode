@@ -2,8 +2,7 @@
  * Builds the program that says which displays a Mac has. `bring-for-mac.ts` puts it beside the node, whose
  * `src/bench/displays.ts` starts it. It needs no permission of macOS.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForMac } from "./compile";
 
 const SOURCE = String.raw`
 /* displays: prints those there are as JSON, the main one first. */
@@ -23,11 +22,5 @@ int main(void) {
 `;
 
 export async function buildDisplays(program: string, identity = "-"): Promise<void> {
-  const source = `${program}.m`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, SOURCE);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  await compileForMac(program, SOURCE, { frameworks: ["AppKit"], identity });
 }

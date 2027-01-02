@@ -1,3 +1,4 @@
+import { still } from "@veynode/ui"
 import { useAtom } from "jotai"
 import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react"
 
@@ -102,7 +103,7 @@ function Layer({ held: { sessionId, tab }, drop, isLanding, onLanded }: Carried 
     const isGone = drop.look === "row"
     const place = isGone ? undefined : document.querySelector(tabsNamed(tab.id, paramOf(sessionId, tab.id)))
     const box = isGone ? drop.box : place?.getBoundingClientRect()
-    if (!box || matchMedia("(prefers-reduced-motion: reduce)").matches) return onLanded()
+    if (!box || still()) return onLanded()
     const how = { duration: LAND_MS, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
     const there = `translate(${box.left}px, ${box.top + box.height / 2}px) translate(0, -50%)`
     const flight = ghost.current!.animate(

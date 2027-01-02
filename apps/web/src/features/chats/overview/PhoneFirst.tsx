@@ -5,7 +5,7 @@ import { useAppNavigator } from "../../../navigation"
 import { Empty } from "../../../shell/Page"
 import { newsOf, useWayBack } from "../../../shell/reach"
 import { FirstAgents } from "./FirstAgents"
-import { useSettled } from "./use-apps"
+import { useSettled } from "./use-settled"
 import { useNewcomer } from "./use-newcomer"
 
 type PhoneFirstProps = { places: Place[]; lost: Place | undefined; isOffline: boolean }

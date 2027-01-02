@@ -1,6 +1,7 @@
 import { MOST_STORED } from "@veynode/chat/log"
 import { createStore, delMany, get, keys, set, type UseStore } from "idb-keyval"
 
+import { within } from "./within"
 import { KEPT_AS } from "./hosted"
 
 type Items = Record<string, string>
@@ -42,8 +43,7 @@ export class AppStorage {
   /** Before an App of it starts. */
   async open(server: string): Promise<void> {
     if (this.#servers.has(server)) return
-    const late = new Promise<undefined>((resolve) => setTimeout(resolve, LONGEST_MS))
-    const found = await Promise.race([this.#box.read(server), late]).catch(() => undefined)
+    const found = await within(this.#box.read(server), LONGEST_MS)
     // Another of its Apps may have been faster, and changed something since.
     if (!this.#servers.has(server)) this.#servers.set(server, new Map(Object.entries((found ?? {}) as Items)))
   }

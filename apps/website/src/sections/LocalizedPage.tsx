@@ -4,6 +4,7 @@ import { APP } from "../links";
 import { Command } from "../parts/Command";
 import { FaqList } from "../parts/FaqList";
 import { FilesDemo } from "../parts/FilesDemo";
+import { Foldable } from "../parts/Foldable";
 import { LangBar } from "../parts/LangBar";
 import type { Locale, LocalizedSlug } from "../parts/locales";
 import { PhonePicture } from "../parts/PhonePicture";
@@ -25,6 +26,7 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
         </div>
       )}
       {page.demo && <FilesDemo {...page.demo} />}
+      {page.folded && <Foldable {...page.folded} eager />}
       {page.disclosure && <p className="soft">{page.disclosure}</p>}
       {page.gestures && (
         <>
@@ -98,7 +100,7 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
         </>
       )}
 
-      {page.more?.map(({ heading, intro, command, items }) => (
+      {page.more?.map(({ heading, intro, command, items, picture }) => (
         <Fragment key={heading}>
           <h2>{heading}</h2>
           {intro && <p>{intro}</p>}
@@ -112,6 +114,7 @@ function Body({ lang, slug, page }: { lang: Locale; slug: LocalizedSlug; page: L
               ))}
             </ul>
           )}
+          {picture && <Foldable {...picture} />}
         </Fragment>
       ))}
 

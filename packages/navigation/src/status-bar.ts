@@ -5,6 +5,7 @@
  */
 import { isTextEntry, scrollersOf } from "@veynode/keyboard";
 import { type BrowserInfo, holdWindow, onIos, seatWindow, setRoomAbove, windowPan } from "@veynode/keyboard/window";
+import { reducedMotion } from "./reduced-motion";
 import { TAPS } from "./taps";
 
 /** A finger in a frame is not heard of here, and the window goes along with it once the frame is at its own top. */
@@ -37,7 +38,7 @@ const SCREENS = 4;
 function toTop(): void {
   const area = areaInFront();
   if (!area || area.scrollTop <= 0) return;
-  const isStill = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isStill = reducedMotion();
   if (!isStill) area.scrollTop = Math.min(area.scrollTop, area.clientHeight * SCREENS);
   area.scrollTo({ top: 0, behavior: isStill ? "instant" : "smooth" });
 }

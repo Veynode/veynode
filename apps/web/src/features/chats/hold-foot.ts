@@ -1,4 +1,4 @@
-import { ease, transitions } from "@veynode/ui"
+import { ease, still, transitions } from "@veynode/ui"
 
 const WAY = { duration: transitions.morph.duration * 1000, easing: `cubic-bezier(${ease.morph.join()})` }
 
@@ -23,8 +23,7 @@ export function holdFoot(foot: HTMLDivElement) {
     if (stacked === isStacked()) return
     stacked = !stacked
     const way = was === undefined ? 0 : was - top()
-    if (Math.abs(way) >= 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      above.animate({ translate: [`0 ${way}px`, "0 0"] }, WAY)
+    if (Math.abs(way) >= 1 && !still()) above.animate({ translate: [`0 ${way}px`, "0 0"] }, WAY)
   })
   held.observe(foot)
   foot.addEventListener("beforeinput", note)

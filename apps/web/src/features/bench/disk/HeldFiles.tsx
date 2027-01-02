@@ -1,6 +1,7 @@
 import { fileSticker, Sticker } from "@veynode/ui"
 import { useAtomValue } from "jotai"
 import { useEffect, useState } from "react"
+import { srcOf } from "@veynode/protocol"
 
 import { HeldLayer, LOOKS } from "../CarriedTab"
 import { heldAtom, setLayer, takeFromOutside } from "./held"
@@ -57,7 +58,7 @@ function Dragged({ held, isFolder }: { held: Held; isFolder: boolean }) {
     <div className="flex flex-col items-center gap-1">
       <div className="relative flex size-16 items-center justify-center">
         {picture ? (
-          <img src={`data:${picture.mimeType};base64,${picture.data}`} alt="" className="max-h-16 max-w-16 shadow-lg" />
+          <img src={srcOf(picture)} alt="" className="max-h-16 max-w-16 shadow-lg" />
         ) : (
           <Sticker kind={isFolder ? "folder" : fileSticker(nameOf(paths[0]!))} size={64} flat={false} />
         )}

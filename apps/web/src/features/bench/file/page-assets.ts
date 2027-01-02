@@ -1,4 +1,4 @@
-import type { FileContent } from "@veynode/protocol"
+import { type FileContent, srcOf } from "@veynode/protocol"
 
 import { pathFrom } from "../paths"
 
@@ -36,7 +36,7 @@ async function dataAddress(read: Read, folder: string, address: string, depth = 
   const file = await read(path).catch(() => undefined)
   /** Such as which of the pictures in an SVG is meant. */
   const at = /#.*/.exec(address)?.[0] ?? ""
-  if (file?.kind === "picture") return `data:${file.mimeType};base64,${file.data}${at}`
+  if (file?.kind === "picture") return srcOf(file) + at
   if (file?.kind !== "text") return undefined
   if (/\.svg$/i.test(path)) return `data:image/svg+xml,${encodeURIComponent(file.text)}${at}`
   const css = await inlineCss(read, folderOf(path), file.text, depth + 1)

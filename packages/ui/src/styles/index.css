@@ -24,6 +24,7 @@
 @import "./shell.css";
 @import "./diff.css";
 @import "./picture.css";
+@import "./fold.css";
 @import "./face.css";
 
 @source "../";

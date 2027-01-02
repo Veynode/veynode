@@ -1,3 +1,5 @@
+import { beginning } from "@veynode/protocol/printed";
+
 /** What the page says of a step in an app. `app`: which one. `doing`: what it is for, in the agent's words. */
 export type AppStep = { title: string | undefined; uses: { app?: string; doing?: string } };
 
@@ -85,7 +87,7 @@ export class AppSteps {
 const snapshotOf = (ref: string): string => ref.slice(1).split(":", 1)[0]!;
 const cut = (text: string, most = MOST_NAME): string => {
   const line = text.replaceAll(/\s+/g, " ").trim();
-  return line.length > most ? `${line.slice(0, most)}…` : line;
+  return line.length > most ? `${beginning(line, most)}…` : line;
 };
 function keep(known: Map<string, string>, id: string, what: string): void {
   known.delete(id);

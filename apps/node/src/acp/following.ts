@@ -1,3 +1,4 @@
+import { inTime } from "../bench/waiting";
 import { Known } from "./catch-up";
 import type { History } from "./history";
 import type { AgentSession } from "./session";
@@ -87,14 +88,12 @@ export class Following {
   async catchUp(chat: AgentSession): Promise<Doing | undefined> {
     const doing = await this.doing(chat);
     if (doing) return doing;
-    const late = Promise.withResolvers<never>();
-    const timer = setTimeout(() => late.reject(new Error("Its agent does not answer")), READ_MS);
     const reading = (async () => {
       await this.fill(chat);
       // The first look may still find a turn that is over by now, and only brings in the end of it.
       return (await this.#look(chat, true)) && (await this.#look(chat, true));
     })();
-    return (await Promise.race([reading, late.promise]).finally(() => clearTimeout(timer))) ? "works" : undefined;
+    return (await inTime(reading, READ_MS, "Its agent does not answer")) ? "works" : undefined;
   }
 
   /** One after the other: two at once would both bring in the same. */

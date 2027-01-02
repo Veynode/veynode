@@ -34,6 +34,7 @@ import {
   PathIcon,
   reuseNames,
 } from "./mentions"
+import { filmOf } from "./film"
 import { looksAs } from "./look"
 import { type DrawPoster, isPictured, shownOf, unsentId } from "./pictures"
 import { CardPicture } from "./PictureTiles"
@@ -567,6 +568,13 @@ const AttachmentCard = memo(function AttachmentCard({
   drawPoster,
   change,
 }: CardActions & { one: Attachment; i: number; isReading: boolean }) {
+  const { content } = one
+  const film = filmOf(content)
+  const poster = film ? (
+    <img src={film.src} alt="" />
+  ) : content.type === "path" && isVideo(content.path) ? (
+    drawPoster?.({ path: content.path, name: one.name })
+  ) : undefined
   return (
     <div data-attached={i} className="relative max-w-full min-w-0">
       {one.content.type === "image" ? (
@@ -596,14 +604,14 @@ const AttachmentCard = memo(function AttachmentCard({
             className="pr-6 pl-2.5"
           />
         </div>
-      ) : drawPoster && one.content.type === "path" && isVideo(one.content.path) ? (
+      ) : poster ? (
         <FileCard
           one={one}
           onOpen={onOpen && ((as) => onOpen(unsentId(i), as))}
           sticker={null}
           before={
             <span data-slot="card-video">
-              {drawPoster(one.content.path)}
+              {poster}
               <PlayIcon data-play="" />
             </span>
           }

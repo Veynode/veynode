@@ -148,7 +148,7 @@ export interface PageInfo {
   readonly backTo: Entry | undefined;
   /** Closes this page and everything above it. */
   readonly goBack: () => void;
-  /** This page is the top of the stack (in split mode: it is on screen). */
+  /** This page is the top of the stack, or slides off the screen from there (in split mode: it is on screen). */
   readonly active: boolean;
 }
 
@@ -156,10 +156,14 @@ export interface PageInfo {
 export function usePage(): PageInfo {
   const entry = useContext(PageContext);
   if (!entry) throw new Error("@veynode/navigation: usePage() is only available inside a page");
-  const { navigator, mode } = useStackContext();
-  const backTo = useOfStack(({ stack }) => backTargetOf(stack, entry, mode));
+  const { navigator, mode, moves } = useStackContext();
+  const isLeaving = (): boolean => moves.leaving === entry.key;
+  const backTo = useOfStack(({ stack, transition }) =>
+    backTargetOf(isLeaving() ? transition.from : stack, entry, mode),
+  );
   const active = useOfStack(
-    ({ stack }) => stack[entry.depth]?.key === entry.key && (mode === "split" || entry.depth === stack.length - 1),
+    ({ stack }) =>
+      isLeaving() || (stack[entry.depth]?.key === entry.key && (mode === "split" || entry.depth === stack.length - 1)),
   );
   return { entry, backTo, active, goBack: () => navigator.up({ from: entry }) };
 }

@@ -291,7 +291,21 @@ const cards: Drawing = {
     draw("M16 39.500h14", ink, 5.4, 90),
 }
 
+/* Pin: seen a little from above, so the top of its head is a face of its own. */
+const PIN =
+  "M32 3.5c9.5 0 17 4.2 17 10 0 3.6-2.6 6.3-6.5 8l1 6.5C50 30 54 33.8 54 38.5 54 44.5 46 48.6 35.2 49.3V58a3.2 3.2 0 0 1-6.4 0V49.3C18 48.6 10 44.5 10 38.5 10 33.8 14 30 20.5 28l1-6.5C17.6 19.8 15 17.1 15 13.5 15 7.7 22.5 3.5 32 3.5Z"
+const pinArt = ([m, s, l]: Paint) =>
+  path("M27 44h10v20H27Z", STEEL) +
+  path("M32.5 44h4.5v20h-4.5Z", STEEL_DARK) +
+  `<ellipse cx="32" cy="38.5" rx="22" ry="11" fill="${m}"/>` +
+  path("M10 38.5c3 5 11 8 22 8s19-3 22-8V52H35.2v-3h-6.4v3H10Z", s) +
+  path("M21.5 18h21l1.5 16c-2 4-22 4-24 0Z", m) +
+  path("M36 18h6.5l1.5 16c-1.5 2.5-5 3.2-8.5 3.2Z", s) +
+  `<ellipse cx="32" cy="15" rx="17" ry="9.5" fill="${s}"/><ellipse cx="32" cy="12.5" rx="17" ry="9" fill="${l}"/>` +
+  shine("M26.5 25l-.7 6.5")
+
 export const things = {
+  pin: { sil: PIN, tilt: 26, art: pinArt },
   plug: { sil: PRONGS.map(([x, y]) => prong(x, y)).join("") + HEAD + RELIEF + CABLE, tilt: -5, art: plugArt },
   bell: { sil: LOOP + DOME + LIP + CLAPPER, tilt: 7, art: bellArt },
   hourglass: { sil: HOUR, tilt: 6, art: hourglassArt },

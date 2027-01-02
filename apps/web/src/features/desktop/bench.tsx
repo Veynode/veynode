@@ -4,7 +4,7 @@ import { later, WaitingPage } from "../../shell/later"
 
 const DesktopTab = later(
   async () => (await import("./DesktopTab")).DesktopTab,
-  <div className="grid flex-1 place-items-center">
+  <div className="grid flex-middle place-items-center">
     <Spinner />
   </div>,
 )

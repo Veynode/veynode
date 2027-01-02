@@ -297,6 +297,7 @@ const EN: Text = {
           ["/codex-from-phone", "Codex"],
           ["/antigravity-from-phone", "Antigravity"],
           ["/localhost-on-phone", "localhost"],
+          ["/foldable-phones", "iPhone Duo & foldables"],
           ["/ios-simulator-remote", "iOS Simulator"],
         ],
       },
@@ -546,6 +547,7 @@ const ZH: Text = {
           ["/zh/codex-from-phone", "Codex 手机版"],
           ["/zh/antigravity-from-phone", "手机用 Antigravity"],
           ["/zh/mac-mini-server", "远程控制 Mac mini"],
+          ["/zh/foldable-phones", "iPhone Duo 和折叠屏"],
         ],
       },
       {

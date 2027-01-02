@@ -154,7 +154,7 @@ export function useComposerStacked(editorRef: RefObject<HTMLTextAreaElement | nu
     const resize = stacked && before?.stacked && before.text !== text
     const to = resize ? words.offsetHeight : from
     const glide = stopGrowing(words)
-    if (resize) grow(words, to - (from + (glide?.offset ?? 0)), glide?.rest)
+    if (resize) grow(words, to - from - (glide?.offset ?? 0), to - from + (glide?.lower ?? 0), glide?.rest)
     if (collapse) place.style.minHeight = "" // only now: a glide begins as high as the field was
     // With a line gone, a caret that comes to stand after a character gets there a picture or more late.
     if (now < parseFloat(height) && written[words.selectionStart - 1] !== "\n") hideCaret(words, CARET_LATE)

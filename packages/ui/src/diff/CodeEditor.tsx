@@ -16,7 +16,7 @@ import { coloursAt, lineSources } from "./carried-colours"
 import { onReturnInCode, stepOf } from "./code-indent"
 import { CodeLine } from "./CodeLine"
 import type { Coloured, Token } from "./coloured"
-import { languageOf } from "./highlight"
+import { extensionIn, languageOf } from "./highlight"
 import { useCodeTheme } from "./code-theme"
 import { colouredBefore, colourLater } from "./highlight-queue"
 import { lineAt, movedLine, useLinePlaces } from "./line-places"
@@ -28,8 +28,6 @@ export const isMarkdown = (path: string) => /\.(md|mdx|markdown)$/i.test(path)
 
 /** All of a text is coloured again, so not with every key. */
 const REST_MS = 200
-
-const extensionIn = (path: string) => path.split(".").pop()!.toLowerCase()
 
 /** Until the text is coloured again its lines keep the colours they had. */
 function useColours(path: string, text: string, lines: readonly string[]) {

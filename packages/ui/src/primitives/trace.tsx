@@ -62,11 +62,13 @@ const STARS = [
 ] as const
 const SIZE = 16
 
-/** Before what an agent thinks: a star that grows out of a dot and goes back into it, for as long as its line runs. */
-function TraceSpark() {
+/** Before what an agent thinks: a star that grows out of a dot and goes back into it, for as long as its line runs. A calm one is
+ * smaller and slower: for a list, where many go at once beside what is read. */
+function TraceSpark({ calm = false }: { calm?: boolean }) {
   return (
     <span
       data-slot="trace-spark"
+      data-calm={calm ? "" : undefined}
       aria-hidden="true"
       // All of them are at the same shape, and the light over their words at the same place, so a line that takes the
       // place of another one goes on with both.

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
+import { homely } from "@veynode/protocol"
 
-import { homely } from "../../shell/homely"
 import { pathFrom } from "./paths"
 
 test("a path leads on from its folder, from the home folder, or from the root", () => {

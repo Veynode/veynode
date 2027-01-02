@@ -1,3 +1,4 @@
+import { sizeOf } from "@veynode/chat/log"
 import { Button, sharesFile, Spinner } from "@veynode/ui"
 import { DownloadIcon, ShareIcon, XIcon } from "lucide-react"
 import { useRef } from "react"
@@ -9,8 +10,6 @@ import type { LivePage, PageDownload } from "./page"
 import { usePageView } from "./use-page"
 
 const part = (done: number, all: number | undefined) => (all ? `${Math.floor((done / all) * 100)}%` : "")
-const sizeOf = (bytes: number) =>
-  bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
 
 /** Over a page from elsewhere: it wants files of this device, and what it has the person keep. */
 export function Files({ page }: { page: LivePage }) {

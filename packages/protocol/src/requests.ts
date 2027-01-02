@@ -5,7 +5,7 @@ import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps
 import { LONGEST_COPY } from "./channels";
 import { commandKey } from "./command";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, PREVENT_SLEEP, SYNC_SINCE } from "./config";
+import { type Config, PINNED_TOOLS, PREVENT_SLEEP, SYNC_SINCE } from "./config";
 import { MOST_GIVEN, SAME_NAMES } from "./disk";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
@@ -196,6 +196,7 @@ export const settings = z.object({
   autoUpdate: z.boolean(),
   favorites: z.array(z.string().min(1).max(4000)).max(100),
   pinnedApps: z.array(z.object({ server: serverName, tool: z.string().min(1).max(200) })).max(100),
+  pinnedTools: z.array(z.enum(PINNED_TOOLS)).max(PINNED_TOOLS.length).optional(),
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),
@@ -367,6 +368,7 @@ const requestSchemas = {
    * `windowed`: the reader can fetch intervening turns with `session/later` when jumping to an old message.
    * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
    * new.
+   * `knows`: the lists of commands that the page has, each as `commandsAs` of an answer. Most chats have the same.
    */
   "session/open": z.object({
     sessionId,
@@ -374,6 +376,7 @@ const requestSchemas = {
     at: z.number().optional(),
     from: z.number().int().optional(),
     windowed: z.literal(true).optional(),
+    knows: z.array(z.string().max(40)).max(20).optional(),
   }),
   /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
   "session/earlier": z.object({ sessionId, before: z.number().int() }),
@@ -1308,7 +1311,7 @@ const requestSchemas = {
   }),
   /**
    * Puts a text in the place of all that is in such a file, if that still is the `version` the person began with; "missing"
-   * for one that is gone. Only one in the session's folders, or that its agent wrote. Lines end with `\n`, and in the
+   * for one that is gone. Any that `file/read` reads there. Lines end with `\n`, and in the
    * file as they did there. Since 101.
    */
   "file/write": z.object({ sessionId, path: z.string().min(1), text: z.string(), version: z.string() }),

@@ -1,3 +1,5 @@
+import { still } from "./still"
+
 /** `--dur-travel` and `--ease-out`. By the `id`, who turns the pages of a dialog ends it: see `SettingSheet`. */
 const TRAVEL = { id: "grows", duration: 380, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
 const HEIGHTS = ["height", "maxHeight", "gridTemplateRows"]
@@ -120,7 +122,7 @@ export function growSmoothly(dialog: HTMLElement): () => void {
     const now = (last = look())
     if (!from?.height || !now.height || Math.abs(from.height - now.height) < 2) return
     if (from.width !== now.width || from.keyboard !== now.keyboard || from.window !== now.window) return
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    if (still()) return
     if (dialog.style.height || isUnder || dialog.matches("[data-ending-style]")) return
     // What has moved while the dialog did is made up for now, or it would jump by all of that.
     if (arrived !== document.timeline.currentTime && isMoving(dialog)) return

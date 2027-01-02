@@ -23,6 +23,8 @@ export type Browser = {
   finds?: Map<string, AbortController>;
   /** It is not on this computer, but on another one, whose node serves the sandbox to it at this port. 0: none does. */
   remote?: { port: number; device: string };
+  /** `toldAs` of the last `hello` that this page had. */
+  since?: string;
   /** The icons it was told, on another computer. */
   icons?: ToldIcons | undefined;
   /** The window of another computer wants to hear of the chats on this connection: see `notices/set`. */

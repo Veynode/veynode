@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQueries, useQuery } from "@tanstack/react-query"
 import { type OverlayComponent, useMode } from "@veynode/navigation/react"
-import type { SameName, Session } from "@veynode/protocol"
+import { homely, type SameName, type Session } from "@veynode/protocol"
 import { aboutChat, folded, wordsIn } from "@veynode/protocol/search"
 import {
   Action,
@@ -32,7 +32,6 @@ import { tell } from "../../../shell/tell"
 import { useRowAction, useRowChoice } from "../../../shell/use-row-choice"
 import { useSettled } from "../../../shell/use-settled"
 import { openListAt } from "../left"
-import { homely } from "../../../shell/homely"
 import { splitPath } from "../paths"
 import { tabIn } from "../tab-menu"
 import { useOpenTab } from "../use-tabs"

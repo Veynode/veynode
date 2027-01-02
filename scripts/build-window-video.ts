@@ -2,8 +2,7 @@
  * Builds the program that records one window of a Mac, also where others cover it. `bring-for-mac.ts` puts it beside the
  * node, whose `src/bench/window-watch.ts` starts it. It needs the permission to record the screen.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForMac } from "./compile";
 
 const MAC = String.raw`
 /*
@@ -193,15 +192,6 @@ int main(int argc, char **argv) {
 `;
 
 export async function buildWindowVideo(program: string, identity = "-"): Promise<void> {
-  const source = `${program}.m`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, MAC);
-  const frameworks = ["Cocoa", "ScreenCaptureKit", "VideoToolbox", "CoreMedia", "CoreVideo"].flatMap((name) => [
-    "-framework",
-    name,
-  ]);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 ${frameworks} -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  const frameworks = ["Cocoa", "ScreenCaptureKit", "VideoToolbox", "CoreMedia", "CoreVideo"];
+  await compileForMac(program, MAC, { frameworks, identity, least: "14.0" });
 }

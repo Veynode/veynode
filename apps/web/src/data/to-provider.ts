@@ -1,4 +1,4 @@
-import { GATEWAY, type Provider } from "@veynode/protocol"
+import { GATEWAY, type Provider, toBase64Url } from "@veynode/protocol"
 
 import { HOSTED } from "./hosted"
 import { KEPT, PROVIDERS } from "./social"
@@ -14,18 +14,12 @@ const ACCOUNTS = "https://veynode.com"
 /** A gateway of one's own is not known to them. */
 export const hasProviders = (): boolean => HOSTED && (import.meta.env.DEV || location.origin === GATEWAY)
 
-const toText = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes))
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "")
-
 /** Leaves the page. What comes back is at `/social`. */
 export async function goToProvider(provider: Provider): Promise<void> {
-  const verifier = toText(crypto.getRandomValues(new Uint8Array(32)))
+  const verifier = toBase64Url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))
   localStorage.setItem(KEPT, verifier)
-  const asked = new URLSearchParams({ provider, challenge: toText(new Uint8Array(digest)) })
+  const asked = new URLSearchParams({ provider, challenge: toBase64Url(new Uint8Array(digest)) })
   location.assign(`${ACCOUNTS}/api/auth/social/begin?${asked.toString()}`)
 }
 

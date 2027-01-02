@@ -1,6 +1,5 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogHeader, DialogScroll, DialogTitle } from "@veynode/ui"
-import { VirtualList } from "@veynode/virtual-list"
 import { useSetAtom } from "jotai"
 import { SquarePenIcon } from "lucide-react"
 
@@ -8,9 +7,8 @@ import { useSessions } from "../../data/node"
 import { NEW_CHAT, unsent, useUnsent, windowIn } from "../../data/unsent"
 import { useAppNavigator } from "../../navigation"
 import { writesAtOnceAtom } from "../../shell/new-chat"
-import { folderName } from "./folder-name"
-import { ChatRow, samples } from "./PastChats"
-import { SessionIcon } from "./SessionIcon"
+import { ChatChoices } from "./ChatChoices"
+import { ChatRow } from "./PastChats"
 import { useSessionLink } from "./session-link"
 import { isArchived } from "./use-archive"
 
@@ -23,9 +21,7 @@ export const MoveWindowDialog: OverlayComponent = ({ overlay, close }) => {
   const navigator = useAppNavigator()
   const linkTo = useSessionLink()
   const setWritesAtOnce = useSetAtom(writesAtOnceAtom)
-  const chats = sessions
-    .filter((chat) => chat.agent !== undefined && chat.id !== from && !isArchived(chat))
-    .toSorted((a, b) => b.updatedAt - a.updatedAt)
+  const chats = sessions.filter((chat) => chat.agent !== undefined && chat.id !== from && !isArchived(chat))
   const move = (to: string) => {
     if (one) unsent.move(from, to, one)
     close()
@@ -43,17 +39,7 @@ export const MoveWindowDialog: OverlayComponent = ({ overlay, close }) => {
           {from !== NEW_CHAT && (
             <ChatRow icon={<SquarePenIcon className="size-5" />} title="New chat" onClick={() => move(NEW_CHAT)} />
           )}
-          <VirtualList items={chats} samples={samples} height={(_chat, _width, by) => by.row}>
-            {(chat) => (
-              <ChatRow
-                icon={<SessionIcon session={chat} size={20} />}
-                title={chat.title}
-                detail={folderName(chat.cwd)}
-                path={chat.cwd}
-                onClick={() => move(chat.id)}
-              />
-            )}
-          </VirtualList>
+          <ChatChoices chats={chats} onChoose={move} />
         </DialogScroll>
       )}
     </>

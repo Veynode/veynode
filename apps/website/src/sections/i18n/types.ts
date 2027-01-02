@@ -1,5 +1,6 @@
 import type { FilesDemoText } from "../../parts/FilesDemo";
 import type { Faq } from "../../parts/FaqList";
+import type { FoldedPicture } from "../../parts/Foldable";
 import type { CoreSlug, LocalizedSlug } from "../../parts/locales";
 import type { Row } from "../../parts/Ways";
 
@@ -28,12 +29,15 @@ export type LocalizedPageData = {
   };
   /** The app with the files of two computers, under the lead. */
   demo?: FilesDemoText;
+  /** A phone that is folded halfway, under the lead. */
+  folded?: FoldedPicture;
   /** Further lists, after the setup. */
   more?: readonly {
     heading: string;
     intro?: string;
     command?: string;
     items?: readonly [bold: string, text: string][];
+    picture?: FoldedPicture;
   }[];
   /** The chat that uses another computer, after the lists. Its words are in parts/text.ts, in English and Chinese. */
   across?: true;

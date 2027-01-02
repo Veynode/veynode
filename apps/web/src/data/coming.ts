@@ -1,10 +1,11 @@
-import type { ComingPrompt } from "@veynode/chat/log"
+import { type ComingPrompt, filmOf } from "@veynode/chat/log"
 import {
   blockOfText,
   type PromptContent,
   type SessionEvent,
   type SessionState,
   withoutPicture,
+  withVideoLook,
 } from "@veynode/protocol"
 
 type Block = ComingPrompt["content"][number]
@@ -16,14 +17,19 @@ export const blocksOf = (prompt: PromptContent[]): Block[] =>
       const name = part.path.split(/[/\\]/).at(-1) || part.path
       return { type: "resource_link", uri: "", name }
     }
-    if (part.type === "file") return { type: "resource_link", uri: "", name: part.name, size: bytesOf(part.data) }
+    if (part.type === "file") {
+      const block = { type: "resource_link" as const, uri: "", name: part.name, size: bytesOf(part.data) }
+      const film = filmOf(part)
+      return film ? withVideoLook(block, film.look) : block
+    }
     if (part.type === "text") return blockOfText(part)
     // By its name, as it will be: what is drawn for it stays.
     return withoutPicture(part)
   })
 
 /** Exactly, as the node says it: this is replaced by that. */
-const bytesOf = (base64: string) => (base64.length * 3) / 4 - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0)
+export const bytesOf = (base64: string) =>
+  (base64.length * 3) / 4 - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0)
 
 type Shown = { coming: ComingPrompt[]; state: SessionState }
 

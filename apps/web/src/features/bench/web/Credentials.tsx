@@ -1,12 +1,10 @@
 import { Button, Input } from "@veynode/ui"
 import { useState } from "react"
 
+import { AS_WRITTEN } from "../../../shell/as-written"
 import { Card } from "./Asks"
 import type { SignIn } from "./in-page"
 import type { Given } from "./page"
-
-/** Said to the password managers, which would else offer nothing, or a new password. */
-const quiet = { autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const
 
 /**
  * Real fields for what a site wants to know, over a page that is only a picture here: the phone, or a password manager,
@@ -43,9 +41,10 @@ export function Credentials({
         }}
       >
         <h2 className="px-1 text-sm font-semibold wrap-anywhere">{title}</h2>
+        {/* Said to the password managers, which would else offer nothing, or a new password: `name`, `autoComplete`. */}
         {hasName && (
           <Input
-            {...quiet}
+            {...AS_WRITTEN}
             name="username"
             autoComplete="username"
             aria-label="Name or email"
@@ -57,7 +56,7 @@ export function Credentials({
         )}
         {hasPassword && (
           <Input
-            {...quiet}
+            {...AS_WRITTEN}
             type="password"
             name="password"
             autoComplete="current-password"
@@ -70,7 +69,7 @@ export function Credentials({
         )}
         {hasCode && (
           <Input
-            {...quiet}
+            {...AS_WRITTEN}
             name="code"
             inputMode="numeric"
             autoComplete="one-time-code"

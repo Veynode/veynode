@@ -40,6 +40,10 @@ export type SyncSince = (typeof SYNC_SINCE)[number];
 /** An App by its MCP server and the tool that opens it. */
 type PinnedApp = { server: string; tool: string };
 
+/** What a computer has for the first page besides its Apps, by the kind of tab each is. */
+export const PINNED_TOOLS = ["disk", "terminal", "web"] as const;
+export type PinnedTool = (typeof PINNED_TOOLS)[number];
+
 /** What the person set in `config.json`, in Settings or by hand. */
 export type Config = {
   terminal: TerminalConfig;
@@ -63,6 +67,8 @@ export type Config = {
   favorites: string[];
   /** The Apps of this computer that the person wants on the first page, in the order they chose them. */
   pinnedApps: PinnedApp[];
+  /** The same of its Files, Terminal and Browser. Without it the person has not chosen yet, and the page may show some. */
+  pinnedTools?: PinnedTool[] | undefined;
   /** Whether it changes to a new version by itself, while nobody and no agent uses it. */
   autoUpdate: boolean;
   preventSleep: PreventSleep;

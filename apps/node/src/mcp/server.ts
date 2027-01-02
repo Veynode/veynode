@@ -6,15 +6,16 @@ import type {
   Tool,
 } from "@modelcontextprotocol/client";
 import type { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type {
-  AppCsp,
-  AppEntry,
-  AppResult,
-  AppView,
-  FileApp,
-  McpServerConfig,
-  McpServerInfo,
-  ServerVersion,
+import {
+  type AppCsp,
+  type AppEntry,
+  type AppResult,
+  type AppView,
+  type FileApp,
+  type McpServerConfig,
+  type McpServerInfo,
+  record,
+  type ServerVersion,
 } from "@veynode/protocol";
 import { homedir } from "node:os";
 
@@ -487,9 +488,6 @@ const environment = (): Record<string, string> =>
   Object.fromEntries(
     Object.entries(withSearchPath(process.env)).filter((entry): entry is [string, string] => entry[1] !== undefined),
   );
-
-const record = (value: unknown): Record<string, unknown> =>
-  value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
 
 /** The address of the page a tool brings. */
 export function viewOf({ _meta }: Tool): string | undefined {

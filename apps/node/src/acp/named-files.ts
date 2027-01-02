@@ -1,11 +1,10 @@
 import { filesIn, isWhole, type SessionEvent } from "@veynode/protocol";
 import { statSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { isElsewhere } from "../bench/elsewhere";
 import { findFiles, repositoryOf } from "../bench/files";
-import { isWindows, plainPath } from "../programs";
+import { fromHome, isWindows, plainPath } from "../programs";
 import type { Log } from "./log";
 import { callIn, parentOf } from "./outline";
 
@@ -18,8 +17,7 @@ const PATH = isWindows
   : /(?<![\p{L}\p{N}._+@%~/:-])(?:~|\.\.(?:\/\.\.)*)?(?:\/[\p{L}\p{N}._+@%~-]+)+/gu;
 
 /** All of the way to what is written so in this folder. */
-const wayTo = (cwd: string, written: string) =>
-  plainPath(resolve(cwd, plainPath(written).replace(/^~(?=\/)/, homedir())));
+const wayTo = (cwd: string, written: string) => plainPath(resolve(cwd, fromHome(plainPath(written))));
 const isFile = (path: string) => {
   try {
     return statSync(path).isFile();

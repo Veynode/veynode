@@ -1,8 +1,9 @@
-import { type QueryClient, queryOptions } from "@tanstack/react-query"
-import { copySize } from "@veynode/chat/log"
+import { type QueryClient, queryOptions, skipToken } from "@tanstack/react-query"
+import { copySize, filmOf } from "@veynode/chat/log"
 import { type NamedPicture, namedPictureOf, type PromptContent, withoutPicture } from "@veynode/protocol"
 
-import { PICTURE } from "./blobs"
+import { PICTURE, POSTER } from "./blobs"
+import { bytesOf } from "./coming"
 import { nodes } from "./node"
 
 /**
@@ -29,9 +30,19 @@ export const pictureQuery = (sessionId: string, named: NamedPicture, which: "cop
     ...(which === "whole" && { gcTime: 10_000 }),
   })
 
+/**
+ * The picture of a video that was sent from here, which is there before the video is on the disk of the chat's computer:
+ * by what its message says of it. Only `keepSent` has one.
+ */
+export const sentPosterQuery = (sessionId: string, name: string, size: number | undefined) =>
+  queryOptions<string>({ queryKey: [POSTER, sessionId, "sent", name, size], queryFn: skipToken })
+
 /** What the person has just sent comes back by its name, and is shown at once. */
 export function keepSent(queries: QueryClient, sessionId: string, prompt: PromptContent[]): void {
   for (const part of prompt) {
+    const film = filmOf(part)
+    if (film && part.type === "file")
+      queries.setQueryData(sentPosterQuery(sessionId, part.name, bytesOf(part.data)).queryKey, film.src)
     if (part.type !== "image") continue
     const named = namedPictureOf(withoutPicture(part))
     if (!named) continue

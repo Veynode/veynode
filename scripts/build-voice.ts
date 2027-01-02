@@ -3,8 +3,7 @@
  * `src/bench/microphone.ts` starts it. It only plays, and needs no permission of macOS. Windows has
  * `build-voice-windows.ts`.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForMac } from "./compile";
 
 const MAC = String.raw`
 /* voice <device>: plays what it reads, PCM of 48 kHz, mono, 16 bit, on the device with this UID, until there is no more. */
@@ -71,11 +70,5 @@ int main(int argc, char **argv) {
 `;
 
 export async function buildVoice(program: string, identity = "-"): Promise<void> {
-  const source = `${program}.m`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(source, MAC);
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AudioToolbox -framework Foundation -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  await compileForMac(program, MAC, { frameworks: ["AudioToolbox", "Foundation"], identity });
 }

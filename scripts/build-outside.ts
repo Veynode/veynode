@@ -4,9 +4,7 @@
  * as Bun does with all that it starts. This one is in that job instead. With `variable` the program to start is in that
  * variable, and only its arguments are given. See `outside` in apps/node/src/programs.ts.
  */
-import { rmSync, writeFileSync } from "node:fs";
-
-import { targetOf, zig } from "./build-store-starter";
+import { compileForWindows, WIDE } from "./compile";
 
 const SOURCE = String.raw`
 #include <windows.h>
@@ -60,9 +58,6 @@ int wmain(void) {
 `;
 
 export async function buildOutside(program: string, kind: "x64" | "arm64", variable?: string): Promise<void> {
-  const file = `${program}.c`;
-  writeFileSync(file, `${variable ? `#define VARIABLE L"${variable}"\n` : ""}${SOURCE}`);
-  await Bun.$`${zig()} cc -target ${targetOf(kind)} -Os -s -municode -Wall -Werror -o ${program} ${file}`;
-  rmSync(file);
-  rmSync(program.replace(/\.exe$/, ".pdb"), { force: true });
+  const source = `${variable ? `#define VARIABLE L"${variable}"\n` : ""}${SOURCE}`;
+  await compileForWindows(program, source, kind, { how: [WIDE] });
 }

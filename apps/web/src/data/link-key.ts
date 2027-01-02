@@ -52,12 +52,13 @@ export function hasKey(): boolean {
   }
 }
 
-/** To the node, and through it to the other computers. Read for each connection: another tab may have got the key. */
-export function openLink(computer?: string): WebSocket {
+/** To the node, and through it to the other computers. `since`: see `toldAs` of its `hello`. The key is read for each connection: another tab may have got the key. */
+export function openLink(computer?: string, since?: string): WebSocket {
   let key = taken
   try {
     key ||= localStorage.getItem(KEY) ?? ""
   } catch {}
-  const address = computer === undefined ? "/link" : `/link?${new URLSearchParams({ computer })}`
+  const query = new URLSearchParams({ ...(computer !== undefined && { computer }), ...(since && { since }) }).toString()
+  const address = query ? `/link?${query}` : "/link"
   return key === "" ? new WebSocket(address) : new WebSocket(address, [LINK_PROTOCOL, key])
 }

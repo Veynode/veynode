@@ -17,7 +17,7 @@ export const SettingsDialog: OverlayComponent = ({ overlay }) => {
   return (
     <div data-slot="dialog-pages" className="flex min-h-0 flex-col">
       <Tabs orientation="vertical" className="min-h-0 flex-1 gap-6 pl-3" value={part} onValueChange={show}>
-        <div className="flex w-48 flex-none flex-col">
+        <div className="flex w-[var(--dialog-list,12rem)] flex-none flex-col">
           <DialogTitle className="flex h-15 flex-none items-center px-3">Settings</DialogTitle>
           <TabsList className="w-full flex-none justify-start gap-0.5 bg-transparent group-data-vertical/tabs:p-0">
             {partNames.map((name) => {

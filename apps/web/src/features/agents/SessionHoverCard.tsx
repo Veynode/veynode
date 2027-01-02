@@ -1,11 +1,10 @@
-import type { Pull, Session } from "@veynode/protocol"
+import { homely, type Pull, type Session } from "@veynode/protocol"
 import { Spinner, timeOf, Tooltip, TooltipContent } from "@veynode/ui"
 import { FolderIcon, GitBranchIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import { AgentIcon } from "../../shell/AgentIcon"
 import { ComputerIcon } from "../../shell/ComputerIcon"
-import { homely } from "../../shell/homely"
 import { later } from "../../shell/later"
 import { isPlaceHeld, type Place } from "../../data/nodes"
 import { computerName, folderName } from "./folder-name"

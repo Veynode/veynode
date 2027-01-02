@@ -2,27 +2,28 @@
  * Finds what a page must not do in the page stack: rules E1, E2 and E3 of packages/navigation/RULES.md. In a browser on a
  * computer nothing shows that they are broken, only on a phone. What is no part of a page is in `ALLOWED`.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 
-const ROOT = resolve(import.meta.dir, "..");
+import { type Allowed, isChecked, report, ROOT } from "./check-rules";
 
-type Rule = "safe-area" | "fixed" | "height";
+type Rule = "safe-area" | "fixed" | "height" | "middle";
 const INSTEAD: Record<Rule, string> = {
   "safe-area": "keep clear with --stack-inset-*, not env(safe-area-inset-*) (E1)",
   fixed: "nothing in a page is fixed to the window: use sticky, or absolute in the page (E2)",
   height: "use height: 100%, or var(--stack-window) for a view, not the height of the window (E3)",
+  middle: "what is in the middle of a page is `flex-middle`, not `flex-1`, so that it keeps off the fold of a screen",
 };
 
 /** Dialogs, drawers and toasts are the design system's: these are fixed, and as high as the window lets them. */
 const CHECKED: Record<string, Rule[]> = {
-  "apps/web/src": ["safe-area", "fixed", "height"],
+  "apps/web/src": ["safe-area", "fixed", "height", "middle"],
   "packages/chat/src": ["safe-area", "fixed", "height"],
   "packages/ui/src": ["safe-area"],
 };
 
 /** How often a file may, and why it is no part of a page. Adding a line here is a decision: ask first. */
-const ALLOWED: { file: string; rule: Rule; times: number; why: string }[] = [
+const ALLOWED: Allowed<Rule>[] = [
   { file: "apps/web/src/app.css", rule: "safe-area", times: 2, why: "says how high the window and its bar are" },
   { file: "apps/web/src/app.css", rule: "height", times: 4, why: "says how high the window is, and the splash" },
   { file: "apps/web/src/app.css", rule: "fixed", times: 2, why: "the splash, and the window's bar in `vn desktop`" },
@@ -50,6 +51,9 @@ const HEIGHT_CLASS = /(?<=^|[\s:!])(?:min-|max-)?h-(?:screen|[dsl]vh)(?=[\s!]|$)
 const FIXED = /(?<=position:\s*)fixed\b/g;
 /** As a class, or as what a style says. */
 const FIXED_WORD = /(?<=^|[\s:!])fixed(?=[\s;!]|$)/g;
+/** `flex-1`, in the same classes as what centers. */
+const MIDDLE = /(?<=^|\s)flex-1(?=\s|$)/g;
+const CENTERS = /(?:^|\s)(?:justify-center|place-items-center)(?=\s|$)/;
 const STRING = /"[^"\n]*"|`[^`]*`/g;
 
 /** Where a file breaks which rule. */
@@ -62,38 +66,16 @@ export function broken(file: string, source: string): { rule: Rule; line: number
   const strings = [...code.matchAll(STRING)].flatMap(({ 0: string, index }) => [
     ...found("fixed", FIXED_WORD, string.slice(1, -1), index + 1),
     ...found("height", HEIGHT_CLASS, string.slice(1, -1), index + 1),
+    ...(CENTERS.test(string.slice(1, -1)) ? found("middle", MIDDLE, string.slice(1, -1), index + 1) : []),
   ]);
   return [...everywhere, ...strings];
 }
 
 if (import.meta.main) {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  let count = 0;
-  for (const [folder, rules] of Object.entries(CHECKED))
-    for (const name of readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })) {
-      if (!/\.(tsx?|css)$/.test(name) || /\.(test|gen)\.tsx?$/.test(name)) continue;
-      count++;
-      const file = join(folder, name);
-      const all = broken(file, readFileSync(join(ROOT, file), "utf8"));
-      for (const rule of rules) {
-        const here = all.filter((one) => one.rule === rule);
-        const allowed = ALLOWED.find((one) => one.file === file && one.rule === rule);
-        if (allowed) seen.add(`${file} ${rule}`);
-        if (here.length === (allowed?.times ?? 0)) continue;
-        const lines = here.map(({ line }) => line).join(", ");
-        errors.push(
-          allowed
-            ? `${file}: ${rule} ${here.length} times (line ${lines || "none"}), and ${allowed.times} are allowed: ${INSTEAD[rule]}`
-            : `${file}:${lines}: ${INSTEAD[rule]}`,
-        );
-      }
-    }
-  for (const { file, rule } of ALLOWED)
-    if (!seen.has(`${file} ${rule}`)) errors.push(`${file}: is not there any more, take it out of ALLOWED`);
-  if (errors.length > 0) {
-    console.error(errors.join("\n"));
-    process.exit(1);
-  }
-  console.log(`check-pages: ${count} files hold`);
+  const files = Object.entries(CHECKED).flatMap(([folder, rules]) =>
+    readdirSync(join(ROOT, folder), { recursive: true, encoding: "utf8" })
+      .filter(isChecked)
+      .map((name) => ({ file: join(folder, name), rules })),
+  );
+  report("check-pages", files, broken, { instead: INSTEAD, allowed: ALLOWED });
 }

@@ -32,7 +32,9 @@ import { avoidKeyboard, getKeyboardState, isTextEntry, subscribeKeyboard } from 
 import type { BrowserInfo } from "@veynode/keyboard/window";
 import { BARS_AWAY } from "../bleed";
 import { browserSwipesBack, swipesFromAnywhere } from "../browser";
+import { reducedMotion } from "../reduced-motion";
 import { goesOn } from "../spring";
+import { takesSideways } from "../takes-sideways";
 import { useRunUnderBars } from "./bleed";
 import { holdParts, inertByParts, releaseParts } from "./inert-by-parts";
 import { pastWindow } from "./LonePage";
@@ -90,27 +92,12 @@ const SPEED_MS = 80;
  */
 const CORNER = "max(0px, min(env(safe-area-inset-top, 0px) - 4px, env(safe-area-inset-bottom, 0px) * 9))";
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function shouldAnimate(state: StackState, animateHistory: boolean): boolean {
   const { kind, animate, source } = state.transition;
   if (kind !== "push" && kind !== "pop") return false;
   if (animate !== undefined) return animate;
   if (source === "history" && !animateHistory) return false;
   return !reducedMotion();
-}
-
-/** Whether what is touched may want a sideways drag for itself: it scrolls that way, or says so with `touch-action`. */
-function takesSideways(target: Element, layer: Element | undefined): boolean {
-  if (target.closest('input, [draggable="true"], [role="slider"]')) return true;
-  for (let el: Element | null = target; el && el !== layer; el = el.parentElement) {
-    const { touchAction, overflowX } = getComputedStyle(el);
-    if (touchAction && touchAction !== "auto" && touchAction !== "manipulation") return true;
-    if (el.scrollWidth > el.clientWidth + 1 && (overflowX === "auto" || overflowX === "scroll")) return true;
-  }
-  return false;
 }
 
 /** How much of the tab bar's height the root page keeps clear of now, from 0 to 1. */
@@ -122,6 +109,13 @@ function tabBarShare(room: number, most: number): number {
   const left = room / most;
   return left > 2 / 3 ? 0 : left > 1 / 3 ? 0.33 : 0.67;
 }
+
+/**
+ * A page comes and goes in a box of its own, one for each depth, and as many are always there. With pages beside each
+ * other the browser styles anew what is in those that stay, as they are the last or the only one all at once: half of a
+ * long list, in the frame in which the page over it has gone.
+ */
+const BOXES = 4;
 
 /** No height, so it takes no touches beside the bar; above the root page (both at 0), under every other. */
 const BAR: CSSProperties = { position: "absolute", left: 0, right: 0, bottom: 0, height: 0, zIndex: 0 };
@@ -205,7 +199,7 @@ export function StackView(props: StackViewProps): ReactNode {
     let most = 0;
     /** The page that was in front as the keyboard came. */
     let cameTo: HTMLElement | null = null;
-    const front = (): HTMLElement | null => inner.querySelector<HTMLElement>(":scope > [data-stack-top]");
+    const front = (): HTMLElement | null => inner.querySelector<HTMLElement>(":scope > * > [data-stack-top]");
     const own = getComputedStyle(view);
     const safe =
       own.getPropertyValue("--keyboard-safe-bottom") ||
@@ -227,7 +221,8 @@ export function StackView(props: StackViewProps): ReactNode {
       if (value === undefined) inner.style.removeProperty(name);
       else inner.style.setProperty(name, value);
       // The page has it from there now, and so has one that comes over it.
-      for (const page of inner.children) if (page instanceof HTMLElement) page.style.removeProperty(name);
+      for (const page of inner.querySelectorAll<HTMLElement>(":scope > * > [data-stack-page]"))
+        page.style.removeProperty(name);
     };
     const end = (isAtRest = true): void => {
       // What the browser took off the view itself, where it makes the room for the keyboard (Android).
@@ -394,6 +389,12 @@ export function StackView(props: StackViewProps): ReactNode {
   // A move between pages that are there already, as on each Back, begins before React has drawn it.
   useLayoutEffect(() => {
     const begin = (next: StackState): number | undefined => {
+      const ownFor = move(next);
+      const leaves = ownFor !== undefined && top && !next.stack.some(({ key }) => key === top.key);
+      moves.leaves(leaves ? top.key : undefined);
+      return ownFor;
+    };
+    const move = (next: StackState): number | undefined => {
       const shown = next.stack.at(-1);
       const page = shown && shown.key !== top?.key ? layers.current.get(shown.key) : undefined;
       if (page) holdParts(page);
@@ -420,7 +421,9 @@ export function StackView(props: StackViewProps): ReactNode {
     if (inTransition || ahead.current) return;
     running.current?.stop();
     running.current = undefined;
+    moves.leaves(undefined);
   }, [inTransition]);
+  useEffect(() => () => moves.leaves(undefined), [moves]);
 
   const coveredKey = covered?.key;
   useLayoutEffect(() => {
@@ -470,7 +473,11 @@ export function StackView(props: StackViewProps): ReactNode {
     const atEdge = e.clientX - rect.left <= EDGE;
     if (!atEdge) {
       if (!swipesFromAnywhere(window.navigator as BrowserInfo)) return;
-      if (getSelection()?.isCollapsed === false || takesSideways(target, layers.current.get(top.key))) return;
+      if (
+        getSelection()?.isCollapsed === false ||
+        takesSideways(target, layers.current.get(top.key), '[draggable="true"]')
+      )
+        return;
     }
     // It does something of its own with every touch, as a remote screen does.
     if (getComputedStyle(target).touchAction === "none") return;
@@ -570,6 +577,39 @@ export function StackView(props: StackViewProps): ReactNode {
   const isCovered = (entry: Entry): boolean =>
     entry.key === top?.key ? inTransition && state.transition.kind === "pop" : entry !== prepared;
   const rootEntry = state.stack[0];
+  const drawn = (entry: Entry): ReactNode => {
+    const isTop = entry.key === top?.key;
+    const z = leaving.includes(entry) ? 1000 + entry.depth : entry.depth;
+    return (
+      <div
+        key={entry.key}
+        ref={(el) => {
+          if (el) layers.current.set(entry.key, el);
+          else layers.current.delete(entry.key);
+        }}
+        data-stack-page={entry.name}
+        data-stack-depth={entry.depth}
+        data-stack-top={isTop ? "" : undefined}
+        tabIndex={-1}
+        inert={!isTop && !isShielded(entry)}
+        aria-hidden={!isTop}
+        style={{
+          ...layerBase,
+          ...(entry.depth === 0 ? rootVars : vars),
+          zIndex: z,
+          ...shown(isVisible(entry), entry.key === under?.key, entry === prepared && !state.stack.includes(entry)),
+          outline: "none",
+        }}
+      >
+        <PageShownContext value={isVisible(entry)}>
+          <PageCoveredContext value={isCovered(entry)}>
+            <Page entry={entry} render={props.renderPage ?? renderPage} />
+          </PageCoveredContext>
+        </PageShownContext>
+        <div style={{ ...SHIELD, display: isShielded(entry) ? "block" : "none" }} />
+      </div>
+    );
+  };
 
   return (
     <div
@@ -591,43 +631,11 @@ export function StackView(props: StackViewProps): ReactNode {
     >
       {/* Ends above the keyboard, so a bar at the foot of a page rides up with it. */}
       <div ref={pages} style={pastWindow(bleed)}>
-        {rendered.map((entry) => {
-          const isTop = entry.key === top?.key;
-          const z = leaving.includes(entry) ? 1000 + entry.depth : entry.depth;
-          return (
-            <div
-              key={entry.key}
-              ref={(el) => {
-                if (el) layers.current.set(entry.key, el);
-                else layers.current.delete(entry.key);
-              }}
-              data-stack-page={entry.name}
-              data-stack-depth={entry.depth}
-              data-stack-top={isTop ? "" : undefined}
-              tabIndex={-1}
-              inert={!isTop && !isShielded(entry)}
-              aria-hidden={!isTop}
-              style={{
-                ...layerBase,
-                ...(entry.depth === 0 ? rootVars : vars),
-                zIndex: z,
-                ...shown(
-                  isVisible(entry),
-                  entry.key === under?.key,
-                  entry === prepared && !state.stack.includes(entry),
-                ),
-                outline: "none",
-              }}
-            >
-              <PageShownContext value={isVisible(entry)}>
-                <PageCoveredContext value={isCovered(entry)}>
-                  <Page entry={entry} render={props.renderPage ?? renderPage} />
-                </PageCoveredContext>
-              </PageShownContext>
-              <div style={{ ...SHIELD, display: isShielded(entry) ? "block" : "none" }} />
-            </div>
-          );
-        })}
+        {Array.from({ length: Math.max(BOXES, ...rendered.map(({ depth }) => depth + 1)) }, (_, depth) => (
+          <div key={depth} style={{ display: "contents" }}>
+            {rendered.filter((entry) => entry.depth === depth).map(drawn)}
+          </div>
+        ))}
         {/* Always there: one that comes has the browser style what is beside it anew. */}
         <div data-stack-shield="" style={{ ...SHIELD, display: isUnderShield ? "block" : "none" }} />
         {props.tabBar !== undefined && rootEntry && (

@@ -7,6 +7,7 @@ import { LastPictures } from "../../../shell/last-pictures"
 import { Pointer } from "../../../shell/pad/Pointer"
 import { ScrollStick } from "../../../shell/pad/ScrollStick"
 import { TouchPad } from "../../../shell/pad/TouchPad"
+import { useAboveFold } from "../../../shell/pad/use-above-fold"
 import { useView } from "../../../shell/pad/use-view"
 import { ZoomHint } from "../../../shell/pad/hints"
 import { useIsDark } from "../../../shell/theme"
@@ -62,6 +63,7 @@ export function RemotePage({
   const { offersKeys, writes } = useRemoteInput({ page, canvas, field, scale, active: isOpen, pads, onWriting })
 
   const frame = useRef<HTMLDivElement>(null)
+  useAboveFold(frame, pads)
   const layer = useRef<HTMLDivElement>(null)
   const pointer = useRef<HTMLDivElement>(null)
   const [pad, setPad] = useState<HTMLDivElement | null>(null)

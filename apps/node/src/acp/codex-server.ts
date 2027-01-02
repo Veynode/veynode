@@ -2,11 +2,13 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { answerOf, isWindows, withSearchPath } from "../programs";
+import { answerOf, inQuotes, isWindows, withSearchPath } from "../programs";
+
+/** Where Codex keeps its own things. */
+export const codexHome = (): string => process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
 /** Where the terminals and the background server of Codex meet. */
-export const codexSocket = (): string =>
-  join(process.env.CODEX_HOME ?? join(homedir(), ".codex"), "app-server-control/app-server-control.sock");
+export const codexSocket = (): string => join(codexHome(), "app-server-control/app-server-control.sock");
 
 const START_MS = 10_000;
 const REACH_MS = 3000;
@@ -42,12 +44,12 @@ function reach(path: string): Promise<WebSocket | undefined> {
   });
 }
 
-const quoted = (word: string) => `'${word.replaceAll("'", `'\\''`)}'`;
-
 /** The adapter starts one program and gives it words of its own: so there is a file that says the rest. */
 export function placeLine(file: string, command: string[], codex: string): string {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `#!/bin/sh\nexec ${[...command, codex].map(quoted).join(" ")} "$@"\n`, { mode: 0o700 });
+  writeFileSync(file, `#!/bin/sh\nexec ${[...command, codex].map((word) => inQuotes(word, false)).join(" ")} "$@"\n`, {
+    mode: 0o700,
+  });
   return file;
 }
 

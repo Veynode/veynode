@@ -29,6 +29,10 @@ export class Disconnected extends Error {
   }
 }
 
+/** Asks the node something, and sends it bytes on a channel, as what is made of a link is given it. */
+export type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
+export type Send = (channel: number, payload: Uint8Array) => void
+
 const FIRST_RETRY_MS = 500
 const LAST_RETRY_MS = 10_000
 /** The relay is there, and says that the computer is off. */

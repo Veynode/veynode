@@ -1,6 +1,6 @@
 import type { Session, SessionState, Setup } from "@veynode/protocol"
-import { Button, atTimeOf } from "@veynode/ui"
-import { type ReactNode, useMemo } from "react"
+import { Button, atTimeOf, timeOf } from "@veynode/ui"
+import { type ReactNode, useMemo, useState } from "react"
 
 import { useChatRoom } from "../room/context"
 import { AgentRow, NONE } from "./AgentRow"
@@ -25,6 +25,8 @@ export type WaitingPromptsProps = {
   onStay?: (() => void) | undefined
   /** The project comes from another computer first, and which agent waits for it. */
   setup?: { of: Setup; agent: string } | undefined
+  /** Nothing was said before: the first has its time above it, as in the talk, or it would go down for that as it begins. */
+  isFirst?: boolean | undefined
 }
 
 /**
@@ -41,6 +43,7 @@ export function WaitingPrompts({
   move,
   onStay,
   setup,
+  isFirst = false,
 }: WaitingPromptsProps) {
   const stays = queue.some((prompt) => prompt.stays)
   // Of a chat that goes elsewhere what waits is for the agent here.
@@ -52,6 +55,7 @@ export function WaitingPrompts({
       {queue.length > 0 && (
         <Waiting
           prompts={queue}
+          isFirst={isFirst}
           label={waitsFor ? `Starts when ${waitsFor} is ready` : stays ? "Not sent yet" : "Not read by the agent yet"}
         >
           {stays && <span className="self-center px-2 text-xs text-muted-foreground">Not sent yet</span>}
@@ -117,13 +121,24 @@ function LaterPrompt({
 }
 
 /** `children`: what is under them. */
-function Waiting({ prompts, label, children }: { prompts: SessionState["queue"]; label: string; children: ReactNode }) {
+function Waiting({
+  prompts,
+  label,
+  isFirst = false,
+  children,
+}: {
+  prompts: SessionState["queue"]
+  label: string
+  isFirst?: boolean
+  children: ReactNode
+}) {
+  const [now] = useState(() => timeOf(Date.now()))
   const items = useMemo(
     () => prompts.map(({ id, content }) => ({ id, seq: 0, at: 0, kind: "prompt" as const, ...saidIn(content) })),
     [prompts],
   )
   return (
-    <div data-slot="waiting-prompts">
+    <div data-slot="waiting-prompts" data-first={isFirst || undefined}>
       <ul aria-label={label} className="flex flex-col gap-1">
         {items.map((item, i) => (
           // As in the talk: the corners where two bubbles meet.
@@ -132,7 +147,16 @@ function Waiting({ prompts, label, children }: { prompts: SessionState["queue"];
             data-row={item.id}
             data-joins={[i > 0 && "above", i < items.length - 1 && "below"].filter(Boolean).join(" ")}
           >
-            <AgentRow item={item} unsent nested={NONE} live={false} running={false} cwd="" onAnswer={nobody} />
+            <AgentRow
+              item={item}
+              time={isFirst && i === 0 ? now : undefined}
+              unsent
+              nested={NONE}
+              live={false}
+              running={false}
+              cwd=""
+              onAnswer={nobody}
+            />
           </li>
         ))}
       </ul>

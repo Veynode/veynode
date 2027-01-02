@@ -63,6 +63,7 @@
   z-index: 2;
   flex: none;
   padding-top: 56px;
+  padding-right: max(1rem, 50% - 24rem, var(--stack-inset-right, 0px));
   background: linear-gradient(transparent, var(--background) 52px);
   pointer-events: none;
 

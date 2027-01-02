@@ -71,8 +71,8 @@ export type ComposerProps = {
  * The composer: one capsule, a round + on the left, the words, a round send on the right. When
  * the words no longer fit on one line they take the first row and the buttons drop to a second,
  * keeping the corner of the pill: 22px, on a small screen 26px, where all of it is larger. Which shape it takes is up to useComposerStacked; the move between
- * them is Motion's layout animation, 200ms, the form's height and every part together. With a line
- * more or less only its upper edge glides, and the chat above with it (grow.ts).
+ * them is Motion's layout animation, 260ms, the form's height and every part together. With a line
+ * more or less its upper edge glides, and the words and the chat above with it (grow.ts).
  * Enter sends, Shift+Enter is a new line; on a keyboard on the screen Enter is a new line and the
  * button sends (enterSends).
  */

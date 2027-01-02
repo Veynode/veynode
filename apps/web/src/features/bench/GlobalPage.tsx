@@ -19,7 +19,8 @@ import { besideOf, BesideContext } from "./beside"
 import { BlankPage } from "./BlankPage"
 import { carry, land, putBack } from "./carrying"
 import { FullButton } from "./FullButton"
-import { contentOf, diskOf, type FromAbove, offeredAlone } from "./kinds"
+import { contentOf, type FromAbove } from "./kinds"
+import { diskOf, offeredAlone } from "./offers"
 import { useLinks } from "./links"
 import { TabPanel } from "./grid/TabPanel"
 import { offeredApps } from "./offered-apps"
@@ -190,7 +191,7 @@ function InTab({ sessionId, tab, fromAbove }: GlobalTab & { fromAbove: FromAbove
 }
 
 const Waiting = () => (
-  <div className="grid flex-1 place-items-center">
+  <div className="grid flex-middle place-items-center">
     <Spinner />
   </div>
 )

@@ -15,7 +15,7 @@ export function EmptySession({ session }: { session: Session }) {
   if (!loaded && place.view.status !== "online") return <NotConnected place={place} />
   if (!loaded)
     return (
-      <div className="grid flex-1 place-items-center">
+      <div className="grid flex-middle place-items-center">
         <Spinner />
       </div>
     )

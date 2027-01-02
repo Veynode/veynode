@@ -1,6 +1,7 @@
-import type { Method, Params, PicturePart, Results } from "@veynode/protocol"
+import type { Params, PicturePart } from "@veynode/protocol"
 
-type Request = <M extends Method>(method: M, params: Params<M>) => Promise<Results[M]>
+import type { Request } from "./link"
+
 type Part = Uint8Array<ArrayBuffer>
 
 /** Terminals count from 1, and the desktop from the other half. */

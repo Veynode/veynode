@@ -106,7 +106,9 @@ export function ModelMenu(props: ModelMenuProps) {
                 <span className="max-w-full truncate text-sm/4 text-foreground">{name}</span>
                 <span className="flex max-w-full items-center gap-1 text-[11px]/3.5">
                   {context && <ContextRing used={context.used} size={context.size} width={11} />}
-                  <span className="min-w-0 truncate">{ultracode ? <Shine>{level || ultracode.name}</Shine> : how}</span>
+                  <span className="min-w-0 truncate empty:hidden">
+                    {ultracode ? <Shine>{level || ultracode.name}</Shine> : how}
+                  </span>
                 </span>
               </span>
             ) : (

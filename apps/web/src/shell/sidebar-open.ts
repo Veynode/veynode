@@ -1,10 +1,11 @@
-import { sidebarSize, useMediaQuery } from "@veynode/ui"
+import { BOOK, sidebarSize, useMediaQuery } from "@veynode/ui"
 import { useMode, useOfStack } from "@veynode/navigation/react"
 import { atom, useAtom, useSetAtom } from "jotai"
 import { useEffect } from "react"
 
 import { isBench } from "../navigation"
 import { isApart } from "../data/apart"
+import { nodes, useOfNodes } from "../data/node"
 import { orElse, savedAtom } from "./use-saved"
 
 /** What is chosen in a window for one tab is not for the others. */
@@ -21,14 +22,29 @@ export const BENCH_BESIDE = 728
 /**
  * The list comes over the page where there is no room for both: on a small iPad held upright or a narrow window with
  * touch, and with the bench open where not even the narrowest list has room beside the chat and it. What the person
- * chose is kept for when there is room again.
+ * chose is kept for when there is room again. On a screen folded like a book the chat and its bench have a half each.
  */
 export function useListOverPage(): boolean {
   const isNarrow = useMediaQuery("(pointer: coarse) and (width < 880px)")
   const isTight = useMediaQuery(`(width < ${sidebarSize.min + BENCH_BESIDE}px)`)
-  const hasBench = useOfStack(({ stack }) => stack.some(isBench))
-  return isNarrow || (isTight && hasBench)
+  const isBook = useMediaQuery(BOOK)
+  const bench = useOfStack(({ stack }) => stack.find(isBench)?.params.sessionId)
+  const isBeside = useOfNodes(
+    () =>
+      isBook &&
+      bench !== undefined &&
+      !nodes.view().sessions.some(({ id, onlyTabs }) => id === bench && onlyTabs !== undefined),
+  )
+  return isBook ? isBeside : isNarrow || (isTight && bench !== undefined)
 }
+
+/** On a screen folded like a book the list has the left half, and stays there: without it the page would lie on the fold. */
+export function useListStays(): boolean {
+  const isBook = useMediaQuery(BOOK)
+  const isOver = useListOverPage()
+  return isBook && !isOver
+}
+const STAYS = [true, () => {}] as const
 
 /** Whether the sidebar of a wide screen is open. */
 export function useSidebarOpen() {
@@ -40,5 +56,6 @@ export function useSidebarOpen() {
   useEffect(() => {
     if (isOver && isWide) return () => setOverPage(false)
   }, [isOver, isWide, page, setOverPage])
-  return useAtom(isOver ? overPageAtom : sidebarOpenAtom)
+  const chosen = useAtom(isOver ? overPageAtom : sidebarOpenAtom)
+  return useListStays() ? STAYS : chosen
 }

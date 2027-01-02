@@ -1,18 +1,9 @@
 import type { EndedTask, Goal, Wake } from "@veynode/protocol"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogScroll,
-  DialogTitle,
-  Popover,
-  PopoverContent,
-  useIsMobile,
-} from "@veynode/ui"
 import { ClockIcon, TargetIcon } from "lucide-react"
-import { type MouseEvent, type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, use, useEffect, useMemo, useRef, useState } from "react"
 
 import { StateMark } from "../parts/StateMark"
+import { keepWriting, Unfolded } from "../parts/Unfolded"
 import { countOf, type Task, tasksOf, wordsOf } from "./background"
 import { goalInWords, GoalRow, type OnGoal, wakeInWords, WakeRow } from "./NextRows"
 import { type TaskActions, TaskRow } from "./TaskRow"
@@ -82,7 +73,6 @@ export function BackgroundShelf({
   /** What matters more than all of it while it is shown, such as that there is no connection. */
   instead?: { isShown: boolean; line: ReactNode }
 }) {
-  const phone = useIsMobile()
   const button = useRef<HTMLButtonElement>(null)
   const openDetail = use(TaskDetailContext)
   const [asked, setOpen] = useState(false)
@@ -138,14 +128,6 @@ export function BackgroundShelf({
     )
   })
   const title = goal || wakes.length > 0 ? "In this chat" : TITLE
-  const before = (
-    <>
-      {goal && <GoalRow goal={goal} onGoal={onGoal} />}
-      {wakes.map((wake) => (
-        <WakeRow key={`${wake.at} ${wake.what}`} wake={wake} />
-      ))}
-    </>
-  )
   return (
     <div data-slot="background-shelf" data-shown={isShown || undefined} inert={!isShown}>
       <div
@@ -191,45 +173,16 @@ export function BackgroundShelf({
           </>
         )}
       </div>
-      {phone ? (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="gap-3">
-            <DialogHeader>
-              <DialogTitle>{title}</DialogTitle>
-            </DialogHeader>
-            <DialogScroll className="px-0">
-              {before}
-              <ul data-slot="task-list">{rows}</ul>
-            </DialogScroll>
-          </DialogContent>
-        </Dialog>
-      ) : (
-        <Popover
-          open={open}
-          onOpenChange={(to, { event }) => {
-            // The button closes it by itself.
-            if (to || !button.current?.contains(event.target as Node | null)) setOpen(to)
-          }}
-        >
-          <PopoverContent
-            anchor={button}
-            side="top"
-            align="start"
-            aria-label={title}
-            className="max-h-[min(28rem,var(--available-height))] w-[380px] max-w-(--available-width) overflow-y-auto p-1.5"
-          >
-            <h2 className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{title}</h2>
-            {before}
-            <ul data-slot="task-list">{rows}</ul>
-          </PopoverContent>
-        </Popover>
-      )}
+      <Unfolded button={button} open={open} setOpen={setOpen} title={title} isList>
+        {goal && <GoalRow goal={goal} onGoal={onGoal} />}
+        {wakes.map((wake) => (
+          <WakeRow key={`${wake.at} ${wake.what}`} wake={wake} />
+        ))}
+        <ul data-slot="task-list">{rows}</ul>
+      </Unfolded>
     </div>
   )
 }
-
-/** Whoever is writing goes on. */
-const keepWriting = (event: MouseEvent) => event.preventDefault()
 
 const isSame = (a: Using[], b: Using[]) =>
   a.length === b.length && a.every(({ id, name }, at) => id === b[at]!.id && name === b[at]!.name)

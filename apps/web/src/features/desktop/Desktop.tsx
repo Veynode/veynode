@@ -43,6 +43,7 @@ import { ScrollStick } from "../../shell/pad/ScrollStick"
 import { TouchKeys, touchKeysOf } from "../../shell/pad/TouchKeys"
 import { TouchPad } from "../../shell/pad/TouchPad"
 import { tabletPadAtom, useTablet } from "../../shell/pad/use-tablet"
+import { useAboveFold } from "../../shell/pad/use-above-fold"
 import { useView } from "../../shell/pad/use-view"
 import { NEARLY, seenOf, type Size, type View, wholeScale } from "../../shell/pad/view"
 import { newsOf, useWayBack } from "../../shell/reach"
@@ -217,6 +218,7 @@ export function Desktop({
   // Only what was there stays: without a connection nobody knows any more whether an agent works.
   const staysActive = active || (looksActive && control && shown && !online && error === undefined)
   if (isSeen && looksActive !== staysActive) setLooksActive(staysActive)
+  useAboveFold(frame, looksActive && !isTablet)
   const isAway = !online && !isComing
   const wayBack = useWayBack(place)
   /** The person was told that the connection went, which is over with the next picture and not with the connection. */

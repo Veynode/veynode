@@ -4028,6 +4028,103 @@ main > section > #topic:last-child {
     display: inline;
   }
 }
+/* A phone that is folded halfway, each half with its part of the same picture. */
+.foldable {
+  --frame: 7px;
+  --bend: 30px;
+  display: grid;
+  margin-inline: auto;
+  perspective: 1500px;
+}
+#topic .lead ~ .shot {
+  margin-top: 48px;
+}
+.foldable .half {
+  position: relative;
+  overflow: hidden;
+  border: var(--frame) solid var(--case);
+  background: var(--sheet);
+}
+.foldable img {
+  position: absolute;
+  inset: 0 auto auto 0;
+  max-width: none;
+}
+/* The light falls off towards the fold. */
+.foldable .half::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.foldable.book {
+  grid-template-columns: 1fr 1fr;
+  max-width: 860px;
+}
+.book .half {
+  aspect-ratio: 475.5/669;
+}
+.book img {
+  width: 200%;
+  height: 100%;
+}
+.book .first {
+  border-right-width: 0;
+  border-radius: var(--bend) 0 0 var(--bend);
+  transform-origin: right;
+  transform: rotateY(13deg);
+}
+.book .second {
+  border-left-width: 0;
+  border-radius: 0 var(--bend) var(--bend) 0;
+  transform-origin: left;
+  transform: rotateY(-13deg);
+}
+.book .second img {
+  left: -100%;
+}
+.book .first::after {
+  background: linear-gradient(to left, #0000002e, transparent 16%);
+}
+.book .second::after {
+  background: linear-gradient(to right, #0000001a, transparent 12%);
+}
+/* Its lower half comes towards whoever looks, and is wider than this. */
+.foldable.laptop {
+  max-width: 400px;
+  padding-inline: 24px;
+}
+.laptop .half {
+  aspect-ratio: 669/475.5;
+}
+.laptop img {
+  width: 100%;
+  height: 200%;
+}
+.laptop .first {
+  border-bottom-width: 0;
+  border-radius: var(--bend) var(--bend) 0 0;
+  transform-origin: bottom;
+  transform: rotateX(-8deg);
+}
+.laptop .second {
+  border-top-width: 0;
+  border-radius: 0 0 var(--bend) var(--bend);
+  transform-origin: top;
+  transform: rotateX(38deg);
+}
+.laptop .second img {
+  top: -100%;
+}
+.laptop .second::after {
+  background: linear-gradient(#0000002e, transparent 18%);
+}
+@media (max-width: 760px) {
+  .foldable {
+    --frame: 4px;
+    --bend: 16px;
+  }
+}
 .shot figcaption,
 .demo figcaption {
   margin-top: 18px;

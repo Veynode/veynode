@@ -1,4 +1,4 @@
-/* Overview: the computers with their screens and, under them, their Apps, in the middle of the page and as wide as the
+/* Overview: the computers with their screens and, under them, what the person pinned, in the middle of the page and as wide as the
    composer. They stand at its top, so that they stay where they are when chats that wait come over the composer. */
 [data-slot="overview"] {
   container-type: inline-size;
@@ -19,24 +19,21 @@
   max-width: 48rem;
   margin: 0 auto;
 
-  > ul {
-    display: flex;
+  [data-slot="computers"] {
     flex-wrap: wrap;
     justify-content: center;
-  }
-  [data-slot="computers"] {
     margin: 0;
     padding: 0;
     gap: 16px var(--gap);
     overflow: visible;
   }
-  /* In a low window smaller, so that the Apps are seen too. */
+  /* In a low window smaller, so that what is pinned is seen too. */
   [data-slot="computer"] {
     width: clamp(140px, (100% - (var(--across) - 1) * var(--gap)) / var(--across), 56vh);
   }
-  /* One alone is the page's, and yet not as wide as the composer. */
+  /* One alone is larger, and yet leaves room for the first row of what is pinned when three chats wait. */
   [data-slot="computer"]:only-child {
-    width: clamp(140px, 100%, min(35rem, 72vh));
+    width: clamp(140px, 100%, min(35rem, 44vh));
   }
   [data-part="screen"] {
     margin-bottom: 10px;
@@ -49,75 +46,6 @@
     justify-content: center;
     padding: 0;
     text-align: center;
-  }
-}
-
-/* Their Apps, as on a phone's home screen. */
-[data-slot="overview-apps"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 0;
-  margin-top: 14px;
-
-  li {
-    flex: none;
-  }
-  li > * {
-    display: grid;
-    justify-items: center;
-    align-content: start;
-    width: 84px;
-    padding: 8px 4px;
-    border-radius: var(--corner-panel);
-    font-size: 12px;
-    line-height: 16px;
-    transition: background-color var(--dur-tint) var(--ease-out);
-    &:focus-visible {
-      outline-offset: -2px;
-    }
-    @media (hover: hover) {
-      &:hover {
-        background: var(--surface);
-      }
-    }
-  }
-  span {
-    overflow: hidden;
-    max-width: 100%;
-    margin-top: 4px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  [data-part="detail"] {
-    margin-top: 0;
-    color: var(--muted-foreground);
-  }
-  /* As large as the icons look beside it, which have some room around them. */
-  [data-part="add"] {
-    display: grid;
-    width: 46px;
-    height: 46px;
-    margin: 3px;
-    place-items: center;
-    border-radius: 13px;
-    background: rgb(from var(--foreground) r g b / 0.05);
-    color: var(--muted-foreground);
-    > svg {
-      width: 18px;
-      height: 18px;
-    }
-  }
-  /* It starts: that takes a program a moment. */
-  [data-opening] {
-    display: grid;
-    place-items: center;
-    > * {
-      grid-area: 1 / 1;
-      margin: 0;
-    }
-    > :first-child {
-      opacity: 0.35;
-    }
   }
 }
 

@@ -13,6 +13,7 @@ export {
   usePresence,
   useReducedMotion,
 } from "motion/react"
+export { still } from "../lib/still"
 export { MotionProvider } from "./MotionProvider"
 export { hop, settle, shake } from "./signals"
 export { shred } from "./shred"

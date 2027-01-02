@@ -138,6 +138,8 @@ export class NodeStore {
   #lost: Lost[] = []
   #receipts: Receipts | undefined
   #device: string | undefined
+  /** What the node called its last `hello`: with that the next one has only what is new in the list of sessions. */
+  #toldAs: string | undefined
   /** What the person set for the next session, by agent: it holds when they choose another folder. */
   #chosen = new Map<string, Params<"session/create">["config"]>()
 
@@ -146,7 +148,7 @@ export class NodeStore {
    * some of them. `keeping`: what its Apps keep in this browser.
    */
   constructor(
-    connect: () => LinkSocket,
+    connect: (since?: string) => LinkSocket,
     kept?: KeptChats,
     private readonly talks?: KeptTalks,
     keeping?: Keeping,
@@ -158,7 +160,7 @@ export class NodeStore {
       (since) => this.#known.protocol >= since,
     )
     if (kept) this.#known = this.#view = this.#calm = { ...nothingYet, ...kept }
-    this.#link = new Link(connect, {
+    this.#link = new Link(() => connect(this.#toldAs), {
       status: () => {
         const before = this.#known.status
         this.#show({ status: this.#link.status })
@@ -749,6 +751,7 @@ export class NodeStore {
         // It went with the connection it was made on.
         this.#draft = undefined
         clearTimeout(this.#patience)
+        this.#toldAs = undefined
         // The rest may mean something else there.
         if (this.#link.status === "outdated")
           return this.#show({ protocol: event.protocol, understood: false, name: event.name, update: event.update })
@@ -763,6 +766,8 @@ export class NodeStore {
             // A browser may deny storage.
           }
         }
+        if (event.gone) event.sessions = this.#allOf(event.sessions, event.gone)
+        this.#toldAs = event.toldAs
         this.#tell(event)
         if (event.global) this.#keepBench(event.global.session.id, event.global.bench.tabs)
         this.#sessions?.online()
@@ -817,6 +822,13 @@ export class NodeStore {
       default:
         return this.#tell(event)
     }
+  }
+
+  /** With those that have not changed since the last connection, which the node does not say again. */
+  #allOf(changed: Session[], gone: string[]): Session[] {
+    const { sessions, sides } = this.#known
+    const others = new Set([...gone, ...changed.map(({ id }) => id)])
+    return [...changed, ...[...sessions, ...sides].filter(({ id }) => !others.has(id))]
   }
 
   /** Shows what the node said of itself. */
@@ -886,17 +898,19 @@ const mayGoStraight = (computerId: string): boolean =>
   nodes.view().places.find(({ id }) => id === computerId)?.view.config.directLines !== false
 
 /** Opens the way to the node this page comes from, or to that of another computer. */
-const connectTo = (computerId?: string) => (): LinkSocket => {
-  if (!HOSTED) return openLink(computerId)
-  const socket = new PageSocket()
-  // Loaded only here: a page of a computer has no use for it.
-  const play = async () => {
-    if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
-    else (await import("./far/far-socket")).playFar(socket, computerId, () => mayGoStraight(computerId))
+const connectTo =
+  (computerId?: string) =>
+  (since?: string): LinkSocket => {
+    if (!HOSTED) return openLink(computerId, since)
+    const socket = new PageSocket()
+    // Loaded only here: a page of a computer has no use for it.
+    const play = async () => {
+      if (computerId === undefined) (await import("./far/own-node")).playOwn(socket)
+      else (await import("./far/far-socket")).playFar(socket, computerId, () => mayGoStraight(computerId), since)
+    }
+    play().catch(() => socket.lose())
+    return socket
   }
-  play().catch(() => socket.lose())
-  return socket
-}
 
 /** For the chats on a computer. An App finds what it kept wherever it is opened: it goes by the computer of its server. */
 const keepingOf = (computerId: string): Keeping => ({

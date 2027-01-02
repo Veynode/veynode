@@ -17,23 +17,17 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  Sticker,
   transitions,
   whenOf,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import {
-  ArchiveIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  EllipsisIcon,
-  MousePointerClickIcon,
-  PinIcon,
-  PlusIcon,
-} from "lucide-react"
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PlusIcon } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type Ref,
@@ -139,17 +133,27 @@ type Hands = {
   archive: (session: Session) => Promise<boolean>
 }
 
+/** What else is pinned, on a phone. */
+type Pins = {
+  /** Over the chats. */
+  icons: ReactNode
+  /** The button after the name. */
+  onAdd: () => void
+}
+
 /**
  * The agents' sessions on all computers, by the folder they work in. The newest folder comes first, and in it the chat that
  * was done last, until the person drags them into another order. Those that are pinned are together before all folders.
  */
-export function SessionList() {
+export function SessionList({ pins }: { pins?: Pins }) {
   // Under another page of a phone nobody sees it, and each row would be drawn, measured and moved for nothing.
   const isShown = usePageShown()
   const places = usePlaces()
   const sessions = useSessions(isShown)
   const wide = useMode() !== "stack"
   const open = useOfStack(({ stack }) => stack.find(isSession)?.params.sessionId)
+  /** Only beside its page. On a phone all folders would be drawn again with each Back, just as the pages move. */
+  const marked = wide ? open : undefined
   const linkTo = useSessionLink()
   const [order, setOrder] = useAtom(orderAtom)
   const [closed, setClosed] = useAtom(closedAtom)
@@ -208,6 +212,7 @@ export function SessionList() {
       ),
     [places],
   )
+  const hasIcons = pins?.icons !== undefined
   const { byKey, names, archived } = useMemo(() => {
     let archived = 0
     const byKey = new Map<
@@ -254,9 +259,9 @@ export function SessionList() {
       else byKey.set(key, { ...folder, inside, under: new Map([...under].filter(([id]) => !pinned.has(id))) })
     }
     const names = [...byKey.keys()]
-    if (top.length) byKey.set(PINNED, { source: undefined, inside: top, under: underTop, byId: pinnedById })
+    if (top.length || hasIcons) byKey.set(PINNED, { source: undefined, inside: top, under: underTop, byId: pinnedById })
     return { byKey, names, archived }
-  }, [sources, sourceOf, sessions])
+  }, [sources, sourceOf, sessions, hasIcons])
 
   const { keys, folders, comings } = useMemo(() => {
     const dragged = (name: string) => (drag?.list === name ? drag.ids : undefined)
@@ -370,7 +375,7 @@ export function SessionList() {
           place: folder.placeOf(id)!,
           showComputer,
           started: folder.started.get(id)?.length ?? 0,
-          open: open === id,
+          open: marked === id,
           pull: pulls[id],
         }
     }
@@ -390,7 +395,7 @@ export function SessionList() {
               shown={rows[index]!.shown}
               ids={rows[index]!.ids}
               unfolded={expanded}
-              open={wide && open !== undefined && folder.byId.has(open) ? open : undefined}
+              open={marked !== undefined && folder.byId.has(marked) ? marked : undefined}
               closed={folded.has(folder.key)}
               hasOthers={showComputer}
               list={list}
@@ -400,6 +405,8 @@ export function SessionList() {
               used={used}
               pulls={pulls}
               hasOwn={hasOwn}
+              icons={folder.key === PINNED ? pins?.icons : undefined}
+              onAdd={folder.key === PINNED ? pins?.onAdd : undefined}
             />
           ))}
         </SidebarMenu>
@@ -452,6 +459,8 @@ type FolderGroupProps = {
   pulls: Record<string, Pull>
   /** One of several computers is the one this page is of. A gateway's page has none. */
   hasOwn: boolean
+  icons: Pins["icons"]
+  onAdd: Pins["onAdd"] | undefined
 }
 
 /** A folder and its chats. A press on its name folds them away, and by it the folder is dragged with them. */
@@ -462,6 +471,8 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
   const first = inside[0] && placeOf(inside[0].id)
   const saysWhere = !place && (props.hasOwn || inside.some(({ id }) => placeOf(id) !== first))
   const chats = useRef<HTMLDivElement>(null)
+  // What can be seen under its name as it is pressed: it opens and closes over that, and not unseen below the screen.
+  const [room, setRoom] = useState<number>()
   const lift = useLift({
     axis: "y",
     within: props.list,
@@ -488,66 +499,81 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
         )
       }
     >
-      <Collapsible open={!closed} onOpenChange={(opens) => hands.close(folder.key, !opens)}>
+      <Collapsible
+        open={!closed}
+        onOpenChange={(opens, { event }) => {
+          const name = (event.target as Element).closest("[data-folder]")
+          if (name) setRoom(Math.max(0, Math.ceil(innerHeight - name.getBoundingClientRect().bottom)))
+          hands.close(folder.key, !opens)
+        }}
+      >
         <FolderRow
           folder={folder}
           hasOthers={props.hasOthers}
           hides={closed ? { mark: markIn(folder, props.open), open: props.open !== undefined } : undefined}
           lift={lift}
+          onAdd={props.onAdd}
         />
         {/* It cuts off what is over its edges, so there is room in it for the ring and the shadow of a row. */}
-        <CollapsibleContent className="-mx-2 -mt-px -mb-1 max-md:my-0">
+        <CollapsibleContent
+          className="-mx-2 -mt-px -mb-1 max-md:my-0"
+          style={room === undefined ? undefined : ({ "--glide-room": `${room}px` } as CSSProperties)}
+        >
           <div data-part="chats" className={FOLDER_CHATS}>
-            <SidebarMenuSub
-              data-chat-rows
-              render={
-                <Reorder.Group
-                  ref={chats}
-                  as="div"
-                  axis="y"
-                  values={ids}
-                  // Said in `over` of the row.
-                  onReorder={() => {}}
-                />
-              }
-            >
-              <VirtualList
-                items={props.shown}
-                samples={samples}
-                height={(_chat, _width, by) => (saysWhere ? by.placed : by.chat)}
+            {props.icons}
+            {/* Without a chat there is no line over them either. */}
+            {(!props.icons || ids.length > 0) && (
+              <SidebarMenuSub
+                data-chat-rows
+                render={
+                  <Reorder.Group
+                    ref={chats}
+                    as="div"
+                    axis="y"
+                    values={ids}
+                    // Said in `over` of the row.
+                    onReorder={() => {}}
+                  />
+                }
               >
-                {(session) => {
-                  // Only the rows the list draws need presentation data, especially the formatted time.
-                  const { id, updatedAt } = session
-                  const at = placeOf(id)!
-                  const open = props.open === id
-                  return (
-                    <SessionRow
-                      session={session}
-                      isUnder={under.has(id)}
-                      {...startedIn(placeOf, folder.started.get(id), props.open)}
-                      isUnfolded={props.unfolded.has(id)}
-                      node={at.node}
-                      online={at.view.status === "online"}
-                      canPin={takesPins(at)}
-                      isHeld={isPlaceHeld(at)}
-                      isPlaced={saysWhere}
-                      computer={saysWhere ? at.name : undefined}
-                      open={open}
-                      folder={folder.key}
-                      uses={open ? undefined : props.used.get(id)}
-                      when={updatedAt > 0 ? whenOf(updatedAt) : undefined}
-                      pull={props.pulls[id]}
-                      layout={layout}
-                      count={ids.length}
-                      list={chats}
-                      hands={hands}
-                      linkTo={props.linkTo}
-                    />
-                  )
-                }}
-              </VirtualList>
-            </SidebarMenuSub>
+                <VirtualList
+                  items={props.shown}
+                  samples={samples}
+                  height={(_chat, _width, by) => (saysWhere ? by.placed : by.chat)}
+                >
+                  {(session) => {
+                    // Only the rows the list draws need presentation data, especially the formatted time.
+                    const { id, updatedAt } = session
+                    const at = placeOf(id)!
+                    const open = props.open === id
+                    return (
+                      <SessionRow
+                        session={session}
+                        isUnder={under.has(id)}
+                        {...startedIn(placeOf, folder.started.get(id), props.open)}
+                        isUnfolded={props.unfolded.has(id)}
+                        node={at.node}
+                        online={at.view.status === "online"}
+                        canPin={takesPins(at)}
+                        isHeld={isPlaceHeld(at)}
+                        isPlaced={saysWhere}
+                        computer={saysWhere ? at : undefined}
+                        open={open}
+                        folder={folder.key}
+                        uses={open ? undefined : props.used.get(id)}
+                        when={updatedAt > 0 ? whenOf(updatedAt) : undefined}
+                        pull={props.pulls[id]}
+                        layout={layout}
+                        count={ids.length}
+                        list={chats}
+                        hands={hands}
+                        linkTo={props.linkTo}
+                      />
+                    )
+                  }}
+                </VirtualList>
+              </SidebarMenuSub>
+            )}
           </div>
         </CollapsibleContent>
       </Collapsible>
@@ -593,8 +619,8 @@ const SessionRow = memo(function SessionRow(props: {
   isHeld: boolean
   /** Nothing else says on which computer the chats of its folder are. */
   isPlaced: boolean
-  /** The name of the one it is on, then. */
-  computer: string | undefined
+  /** The one it is on, then. */
+  computer: Place | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
@@ -862,7 +888,7 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: when its agent said something last, or what it does. */
-function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
+function Lines(props: { session: Session; mark: Mark | undefined; computer: Place | undefined }) {
   const { session, mark, computer } = props
   const { updatedAt, busySince, unseen } = session
   const hasFailed = session.failed && doingOf(session) === "idle"
@@ -881,7 +907,12 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
           )}
         </span>
       )}
-      {computer && <span data-part="computer">{computer}</span>}
+      {computer && (
+        <span data-part="computer">
+          <ComputerIcon place={computer} size={16} />
+          <span className="truncate">{computer.name}</span>
+        </span>
+      )}
     </>
   )
 }
@@ -892,13 +923,14 @@ function FolderRow(props: {
   /** Its chats are folded away: what they do, and whether the page of one is open. */
   hides: { mark: Mark | undefined; open: boolean } | undefined
   lift: ReturnType<typeof useLift>
+  onAdd: Pins["onAdd"] | undefined
 }) {
-  const { folder, hides, lift } = props
+  const { folder, hides, lift, onAdd } = props
   const { place } = folder
-  // One that works in it.
-  const session = folder.inside[0]!
+  // One that works in it. Where only Apps are pinned there is none.
+  const session = folder.inside[0]
   const navigator = useAppNavigator()
-  const { cwd, noFolder } = session
+  const { cwd = "", noFolder } = session ?? {}
   const { hasOthers } = props
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
@@ -925,7 +957,9 @@ function FolderRow(props: {
             )}
           </span>
         ) : (
-          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-10 max-md:p-2" />
+          <span data-takes="pinned" className="grid max-md:*:size-10!">
+            <Sticker kind="pin" size={24} />
+          </span>
         )}
       </span>
       {/* Two lines in the height of one. */}
@@ -942,12 +976,23 @@ function FolderRow(props: {
       </span>
       {hides && <StatusMark mark={hides.mark} />}
       {/* Where the button for a new chat lies: a button cannot be inside one. */}
-      {startsHere && <span data-part="room" className="w-6 flex-none" />}
+      {(startsHere || onAdd) && <span data-part="room" className="w-6 flex-none" />}
       <ChevronDownIcon data-chevron className="size-4 flex-none text-muted-foreground max-md:size-4.5" />
     </>
   )
   const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
-  if (!place || noFolder)
+  if (!place && onAdd)
+    return (
+      <div data-folder-row>
+        <CollapsibleTrigger data-folder className={look}>
+          {inside}
+        </CollapsibleTrigger>
+        <button type="button" data-part="new" title="Pin" aria-label="Pin" onClick={onAdd}>
+          <PlusIcon />
+        </button>
+      </div>
+    )
+  if (!session || !place || noFolder)
     return (
       <CollapsibleTrigger data-folder className={look} {...(place && lift.handle)}>
         {inside}

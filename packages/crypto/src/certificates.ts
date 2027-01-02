@@ -1,6 +1,6 @@
-import type { Certificate, Removals } from "@veynode/protocol";
+import { type Certificate, type Removals, toBase64Url } from "@veynode/protocol";
 
-import { bytesOf, hashOf, sign, toBase64Url, verify } from "./keys";
+import { bytesOf, hashOf, sign, verify } from "./keys";
 
 /*
  * Which devices an account has says its root key, not the gateway that keeps the list: it signs a certificate for each of

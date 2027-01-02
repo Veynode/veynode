@@ -59,7 +59,13 @@ class FakeSocket {
   say(message: NodeMessage) {
     this.onmessage?.({ data: JSON.stringify(message) })
   }
-  hello(protocol = PROTOCOL_VERSION, sessions = [session], oldest = protocol, global?: GlobalTabs) {
+  hello(
+    protocol = PROTOCOL_VERSION,
+    sessions = [session],
+    oldest = protocol,
+    global?: GlobalTabs,
+    more?: { toldAs: string; gone?: string[] },
+  ) {
     this.say({
       event: "hello",
       protocol,
@@ -77,6 +83,7 @@ class FakeSocket {
       scheduled: [],
       computers: [],
       ...(global && { global }),
+      ...more,
     })
   }
 }
@@ -111,6 +118,64 @@ test("it connects when someone wants to know, and shows what the node says", () 
   expect(store.view().sessions).toMatchObject([{ id: "s", status: "idle" }])
   sockets[0]!.say({ event: "session_removed", sessionId: "s" })
   expect(store.view().sessions).toEqual([])
+})
+
+test("after a lost connection it names the last hello, and keeps the sessions that the next one leaves out", async () => {
+  const asked: (string | undefined)[] = []
+  const sockets: FakeSocket[] = []
+  const store = new NodeStore((since) => {
+    asked.push(since)
+    sockets.push(new FakeSocket())
+    return sockets.at(-1) as unknown as WebSocket
+  })
+  store.subscribe(() => {})
+  const one = (id: string, createdAt: number, title = id): Session => ({ ...session, id, createdAt, title })
+  const again = async () => {
+    sockets.at(-1)!.onclose?.({ code: 1006 })
+    await settled()
+    store.hurry()
+  }
+  const shown = () => store.view().sessions.map(({ title }) => title)
+  sockets[0]!.hello(undefined, [one("a", 1), one("b", 2), one("c", 3)], undefined, undefined, { toldAs: "run.3" })
+  const { sessions } = store.view()
+  await again()
+  const side = { ...one("side", 5), parentSessionId: "a" }
+  sockets[1]!.hello(undefined, [one("b", 2, "new"), one("d", 4), side], undefined, undefined, {
+    toldAs: "run.6",
+    gone: ["c", "never here"],
+  })
+  expect(shown()).toEqual(["d", "new", "a"])
+  expect(store.view().sides).toMatchObject([{ id: "side" }])
+  expect(store.view().sessions[2]).toBe(sessions[2]!)
+  await again()
+  sockets[2]!.hello(undefined, [], undefined, undefined, { toldAs: "run.6", gone: [] })
+  expect(shown()).toEqual(["d", "new", "a"])
+  expect(store.view().sides).toMatchObject([{ id: "side" }])
+  await again()
+  // It was started anew, and now as an older version, which names none.
+  sockets[3]!.hello(undefined, [one("a", 1)])
+  expect(shown()).toEqual(["a"])
+  await again()
+  expect(asked).toEqual([undefined, "run.3", "run.6", "run.6", undefined])
+  store.end()
+})
+
+test("a list of commands that it has is named to the node, and stands in where the answer leaves it out", async () => {
+  const { store, sockets } = setup()
+  store.subscribeSession("s", () => {})
+  const [socket] = sockets
+  const commands = [{ name: "review", description: "" }]
+  socket!.hello(undefined, [session, { ...session, id: "t" }])
+  expect(socket!.sent[0]!.params.knows).toBeUndefined()
+  socket!.say({ id: 1, result: { state: { ...state, commands }, commandsAs: "x", events: [] } })
+  await settled()
+  store.subscribeSession("t", () => {})
+  const { id, params } = socket!.sent.at(-1)!
+  expect(params).toMatchObject({ sessionId: "t", knows: ["x"] })
+  socket!.say({ id, result: { state, commandsAs: "x", events: [] } })
+  await settled()
+  expect(store.session("t").state.commands).toEqual(commands)
+  store.end()
 })
 
 test("a computer that does not have every setting yet is shown with the usual ones for the others", () => {

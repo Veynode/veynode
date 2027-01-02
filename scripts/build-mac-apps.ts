@@ -3,8 +3,7 @@
  * `bring-for-mac.ts` puts it beside the node, whose `src/bench/apps.ts`, `src/bench/windows.ts`, `src/mcp/front-window.ts` and `src/server/tray.ts` start it. It needs no permission of macOS: of the keyboard it
  * hears only which of ⌘ ⇧ ⌃ ⌥ are held, and nothing that is typed.
  */
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { compileForMac } from "./compile";
 
 import { CASE, SCREEN, STALK } from "./build-mac-icon";
 
@@ -243,16 +242,8 @@ int main(int argc, char **argv) {
 `;
 
 export async function buildMacApps(program: string, identity = "-"): Promise<void> {
-  const source = `${program}.m`;
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(
-    source,
-    SOURCE.replace("@MARK", () => `@${JSON.stringify(MARK)}`),
-  );
-  await Bun.$`xcrun clang -Os -Wall -Werror -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -framework AppKit -framework ImageIO -o ${program} ${source}`;
-  rmSync(source);
-  const time = identity === "-" ? "--timestamp=none" : "--timestamp";
-  await Bun.$`codesign --force --options runtime ${time} --sign ${identity} ${program}`.quiet();
+  const source = SOURCE.replace("@MARK", () => `@${JSON.stringify(MARK)}`);
+  await compileForMac(program, source, { frameworks: ["AppKit", "ImageIO"], identity });
 }
 
 if (import.meta.main) await buildMacApps(process.argv[2]!);

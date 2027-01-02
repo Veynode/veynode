@@ -90,7 +90,9 @@ export function sessionAnswers(parts: Parts): AnswersTo<"session" | "history" | 
       const { events, ...part } = logAfter(session.written, params);
       const { bench } = session.state;
       const state = { ...toldState(session.state), bench: setNewerApart(bench), allowed: session.allowed };
-      return { state, ...part, events: withoutPictures(events, session) };
+      const commandsAs = state.commands.length > 0 ? Bun.hash(JSON.stringify(state.commands)).toString(36) : undefined;
+      if (commandsAs !== undefined && params.knows?.includes(commandsAs)) state.commands = [];
+      return { state, commandsAs, ...part, events: withoutPictures(events, session) };
     },
     "session/earlier": (params) => {
       const session = sessions.get(params.sessionId);

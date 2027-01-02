@@ -367,6 +367,7 @@ const requestSchemas = {
    * `windowed`: the reader can fetch intervening turns with `session/later` when jumping to an old message.
    * `at`: when the entry `after` was. A log without one of then was put back to a day before, and went on: all of it is
    * new.
+   * `knows`: the lists of commands that the page has, each as `commandsAs` of an answer. Most chats have the same.
    */
   "session/open": z.object({
     sessionId,
@@ -374,6 +375,7 @@ const requestSchemas = {
     at: z.number().optional(),
     from: z.number().int().optional(),
     windowed: z.literal(true).optional(),
+    knows: z.array(z.string().max(40)).max(20).optional(),
   }),
   /** The part of the log before an entry that began one: the `seq` of its `earlier`. */
   "session/earlier": z.object({ sessionId, before: z.number().int() }),

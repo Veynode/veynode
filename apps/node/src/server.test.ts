@@ -166,6 +166,13 @@ agent({ name: "fake" })
     remember("s1", []);
     // One that never gets ready.
     if (existsSync(join(cwd, "hang"))) await new Promise(() => {});
+    if (existsSync(join(cwd, "commands"))) {
+      const availableCommands = [{ name: "review", description: "Looks for bugs" }];
+      await client.notify(methods.client.session.update, {
+        sessionId: "s1",
+        update: { sessionUpdate: "available_commands_update", availableCommands },
+      });
+    }
     if (existsSync(join(cwd, "notice"))) setTimeout(() => void say(client, "s1", "Before you start"), 20);
     return { sessionId: "s1", configOptions: options() };
   })
@@ -471,8 +478,8 @@ afterEach(async () => {
 /** The page gives each prompt an id. Here only those have one of their own that are sent twice. */
 type Asked<M extends Method> = M extends "session/prompt" ? Omit<Params<M>, "id"> & { id?: string } : Params<M>;
 
-async function browser() {
-  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link`, {
+async function browser(since?: string) {
+  const socket = new WebSocket(`ws://127.0.0.1:${node.port}/link${since ? `?since=${since}` : ""}`, {
     headers: { origin: ORIGIN },
   } as unknown as string[]);
   sockets.push(socket);
@@ -593,6 +600,32 @@ async function withoutModes(): Promise<void> {
 }
 const text = (words: string) => [{ type: "text" as const, text: words }];
 const kinds = (entries: SessionEntry[]) => entries.map(({ type }) => type);
+
+test("a page that comes back gets only the chats that changed since, and the commands only if it does not have them", async () => {
+  writeFileSync(join(home, "commands"), "");
+  const first = await browser();
+  const [stays, goes] = [await first.begin("hello"), await first.begin("hello")];
+  for (const id of [stays, goes])
+    await first.until(
+      (m) => ("event" in m && m.event === "session" && m.session.id === id && m.session.endedAt) || undefined,
+    );
+  const { toldAs, gone } = (await browser()).hello;
+  expect(gone).toBeUndefined();
+  await first.ask("session/remove", { sessionId: goes });
+  const second = await browser(toldAs);
+  expect(second.hello).toMatchObject({ sessions: [], gone: [goes] });
+  await second.ask("session/rename", { sessionId: stays, title: "Renamed" });
+  const third = await browser(second.hello.toldAs);
+  expect(third.hello).toMatchObject({ sessions: [{ id: stays, title: "Renamed" }], gone: [] });
+
+  const whole = await third.ask("session/open", { sessionId: stays, after: 0 });
+  expect(whole).toMatchObject({ state: { commands: [{ name: "review" }] } });
+  const { commandsAs } = whole;
+  const again = await third.ask("session/open", { sessionId: stays, after: 0, knows: ["other", commandsAs!] });
+  expect(again).toMatchObject({ commandsAs, state: { commands: [] } });
+  const other = await third.ask("session/open", { sessionId: stays, after: 0, knows: ["other"] });
+  expect(other.state.commands).toEqual(whole.state.commands);
+});
 
 test("a page that is not ours cannot connect", async () => {
   const from = (origin?: string) =>

@@ -79,7 +79,8 @@ export type Results = {
   "session/set_up": Session;
   "session/setup": null;
   /** With `earlier` the entries are not all after `after`: a page has nothing before them now. */
-  "session/open": { state: SessionState } & LogPart;
+  /** `commandsAs`: a name for its commands, as long as these are the same. Where the page knows it, `commands` is empty. */
+  "session/open": { state: SessionState; commandsAs?: string | undefined } & LogPart;
   "session/earlier": LogPart;
   "session/later": LaterPart;
   "session/pick": SessionEvent[];
@@ -560,7 +561,12 @@ export type NodeMessage =
       agents: Agent[];
       /** Those that were removed: their chats are still there. */
       removedAgents: Agent[];
+      /** All of them, or with `gone` only those that have changed since the `hello` that the page named. */
       sessions: Session[];
+      /** Those of that `hello`, or told of since, that are not there any more. */
+      gone?: string[] | undefined;
+      /** What a page says as `since` with its next connection, if it still has these. Undefined from a node before 169. */
+      toldAs?: string;
       /** Undefined from a browser that is a device by itself: it has no tabs. */
       global?: GlobalTabs;
       /** Of the chats where something does. What is in `global` is not in it. Undefined from a node before 79, and as `global`. */

@@ -53,11 +53,13 @@ export type DevicesOptions = {
   /**
    * A page on another device wants to see this computer. `from`: which device, and the port of the node it is served by,
    * if that is one. `aside` tells the page something that is long, and does not hold up the rest.
+   * `since`: see `Browser`.
    */
   serve: (
     page: Stream,
     from: { device: string; port: number },
     aside: (...messages: (string | Uint8Array)[]) => void,
+    since: string | undefined,
   ) => void;
   /** `list` says something else, or this computer is signed in to another account, or to none. */
   onChange: () => void;
@@ -204,9 +206,9 @@ export class Devices {
 
   /**
    * A way for a page here to that computer's node. What the page says before there is one goes with it then, and without
-   * one it closes. `port`: of the node here.
+   * one it closes. `port`: of the node here. `since`: see `Browser`.
    */
-  open(id: string, port: number): Stream {
+  open(id: string, port: number, since?: string): Stream {
     const call = this.#call(id);
     const page = String(++this.#pages);
     const early: (string | Uint8Array)[] = [];
@@ -239,7 +241,7 @@ export class Devices {
       if (!call.pages.has(page)) return;
       // It went again in this moment, and would say nothing of it any more.
       if (!this.#isLive(id, connection)) return lost();
-      way = connection.open(`${port}/${page}`);
+      way = connection.open([port, page, ...(since ? [since] : [])].join("/"));
       way.onMessage = (data) => stream.onMessage(data);
       way.onClose = lost;
       for (const data of early.splice(0)) way.send(data);
@@ -385,12 +387,17 @@ export class Devices {
         closed: settled,
         stream: (stream, why) => {
           // As `open` says it. A browser has no node of its own, and one connection for each page.
-          const [port, page = ""] = why.split("/");
-          serve(stream, { device, port: Number(port) }, (...messages) => {
-            const own = connection.open(page);
-            for (const message of messages) own.send(message);
-            own.close();
-          });
+          const [port, page = "", since] = why.split("/");
+          serve(
+            stream,
+            { device, port: Number(port) },
+            (...messages) => {
+              const own = connection.open(page);
+              for (const message of messages) own.send(message);
+              own.close();
+            },
+            since,
+          );
         },
       }),
       (from) => store.mayCome(from),

@@ -72,7 +72,7 @@ A file goes with a prompt, up to 40 MB in all, of any type: it is kept for the a
 
 The page picks a channel's number when it opens it, and says with `channel/ack` how much it has dealt with. The node sends only a little ahead of that: a slow page skips to what is printed now.
 
-`hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, says so, and asks for nothing more but an update.
+`hello` is the first message on every connection and has `PROTOCOL_VERSION`, and the oldest version that node speaks with. A page that is too old for it, or too new, says so, and asks for nothing more but an update. A page that comes back says with the connection which `hello` it had last (`since`, as `toldAs` in that one named it) and then gets only the sessions that have changed since, and the ids of those that have `gone`. A node that was started anew meanwhile, or is from before 169, sends all of them.
 
 Computers are not updated in the same minute, and one page shows the chats of all. There are two ways to change something:
 

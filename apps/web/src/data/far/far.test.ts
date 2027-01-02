@@ -30,6 +30,8 @@ class Computer {
   answersAfter = 0
   /** Its calls that are open, each with the socket of the browser. */
   calls = new Map<RelaySocket, Connection>()
+  /** What each page said as it came. */
+  came: string[] = []
 
   constructor(
     readonly name: string,
@@ -48,7 +50,10 @@ class Computer {
       { name: this.name, addresses: [] },
       {
         ready: () => true,
-        stream: (stream) => this.#serve(stream),
+        stream: (stream, why) => {
+          this.came.push(why)
+          this.#serve(stream)
+        },
         closed: () => this.calls.delete(socket),
       },
       (from) => from === kept.now().signedIn?.identity.publicKey,
@@ -75,7 +80,8 @@ class Computer {
       createdAt: 1,
       updatedAt: 1,
     }))
-    const hello = { event: "hello", protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, agents: [], sessions }
+    const known = { protocol: PROTOCOL_VERSION, oldest: PROTOCOL_VERSION, toldAs: "run.1" }
+    const hello = { event: "hello", ...known, agents: [], sessions }
     const rest = { folderIcons: {}, servers: [], config: defaultConfig, computerUse: null }
     stream.onMessage = (data) => typeof data !== "string" && stream.send(data)
     stream.send(JSON.stringify({ ...hello, ...rest, name: this.name, hasDesktop: true, computers: [] }))
@@ -298,10 +304,10 @@ async function computer(name: string, sessions?: string[]): Promise<Computer> {
 const opened: { own: NodeStore; nodes: Nodes }[] = []
 /** A page that was just loaded. */
 function open() {
-  const played = (play: (socket: PageSocket) => void) => () => {
+  const played = (play: (socket: PageSocket, since?: string) => void) => (since?: string) => {
     const socket = new PageSocket()
     // As the first script does it, which loads this.
-    queueMicrotask(() => play(socket))
+    queueMicrotask(() => play(socket, since))
     return socket
   }
   const own = new NodeStore(played(far.playOwn))
@@ -309,7 +315,7 @@ function open() {
     own,
     (id, chats) =>
       new NodeStore(
-        played((socket) => far.playFar(socket, id)),
+        played((socket, since) => far.playFar(socket, id, undefined, since)),
         chats,
       ),
     undefined,
@@ -414,6 +420,8 @@ test("a page that is seen again dials anew, unless it heard its computer a momen
   nodes.view().places[0]!.node.hurry()
   await until(() => status() === "online")
   expect(called).toBe(first + 1)
+  // The port of a node and the page are left empty.
+  expect(mac.came).toEqual(["", "//run.1"])
 })
 
 test("a line that died without a word is found when the page is seen, has a network again or sends", async () => {

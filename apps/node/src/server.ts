@@ -91,6 +91,7 @@ import { Moving } from "./server/moving";
 import { type Machine, SettingUp } from "./server/setting-up";
 import { Others } from "./server/others";
 import { RelayLine } from "./server/relay-line";
+import { ToldSessions } from "./server/told-sessions";
 import { Tray } from "./server/tray";
 import { type Updater, Updates } from "./server/updates";
 import { webApp } from "./server/web";
@@ -315,6 +316,7 @@ export function serve(options: ServerOptions) {
     awake.set(`server ${sessionId}`, atWork),
   );
   const name = () => config.get().name ?? thisComputer();
+  const toldSessions = new ToldSessions();
   const others = new Others({
     computers: () => devices.list(),
     open: (id) => devices.open(id, server.port!),
@@ -415,8 +417,10 @@ export function serve(options: ServerOptions) {
         setTimeout(() => onStop(url.searchParams.has("again")));
         return new Response(null, { status: 204 });
       }
+      const since = url.searchParams.get("since");
       const data: Local = { open: new Map(), paused: new Set(), channels: new Map(), isLocked };
       if (to !== null) data.to = to;
+      if (since !== null) data.since = since;
       if (bun.upgrade(request, { data, headers: linkHeaders(request) })) return undefined;
       // It is a WebSocket. Only `runningNode` asks like this.
       return new Response(answerTo(key, url.searchParams.get("nonce") ?? ""), { status: 426 });
@@ -434,7 +438,7 @@ export function serve(options: ServerOptions) {
         if (data.isLocked) return socket.close(LOCKED, "Wrong key");
         if (data.to === undefined)
           return void devices.listed.then(() => socket.readyState === WebSocket.OPEN && begin(socket));
-        const stream = devices.open(data.to, server.port!);
+        const stream = devices.open(data.to, server.port!, data.since);
         data.stream = stream;
         stream.onMessage = (message) => void socket.send(message);
         // The page tries again by itself.
@@ -598,6 +602,7 @@ export function serve(options: ServerOptions) {
     {
       onSession: (session) => {
         live.flush(session.id);
+        toldSessions.touch(session.id);
         toAll({ event: "session", session });
         // With its first prompt it is a chat.
         lookAtRunning(session.id);
@@ -630,6 +635,7 @@ export function serve(options: ServerOptions) {
         live.forget(sessionId);
         notices.forget(sessionId);
         running.forget(sessionId);
+        toldSessions.touch(sessionId);
         toAll({ event: "session_removed", sessionId });
         // Not while the sessions are being read.
         settingUp?.keepFor(new Set(sessions.settingUp().map(({ setup }) => setup)));
@@ -1218,7 +1224,7 @@ export function serve(options: ServerOptions) {
       oldest: OLDEST_PROTOCOL,
       agents: agents.installed(),
       removedAgents: agents.removed(),
-      sessions: sessions.list(),
+      ...toldSessions.since(socket.data.since, sessions.list()),
       global: { session: sessions.global.session, bench: benchFor(socket, sessions.global.bench.state) },
       running: running.all(),
       folderIcons: folderIcons.all(),
@@ -1303,9 +1309,17 @@ export function serve(options: ServerOptions) {
     stream: Stream,
     remote: NonNullable<Browser["remote"]>,
     aside: NonNullable<Socket["aside"]>,
+    since?: string,
   ): void {
     const socket: Socket = {
-      data: { open: new Map(), paused: new Set(), channels: new Map(), remote, icons: new Map() },
+      data: {
+        open: new Map(),
+        paused: new Set(),
+        channels: new Map(),
+        remote,
+        icons: new Map(),
+        ...(since && { since }),
+      },
       send: stream.send,
       aside,
       close: () => {

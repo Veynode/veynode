@@ -10,11 +10,12 @@ export const Route = createFileRoute("/antigravity-from-phone")({
   head: () =>
     topicHead({
       path: "/antigravity-from-phone",
-      title: "Control Google Antigravity from your phone, also in Europe",
+      title: "Antigravity remote control from your phone, also in Europe",
       description:
-        "Three ways to control Antigravity on your computer from an iPhone or Android phone: Google's mobile app, Remote Control in the browser, or Veynode. What each needs, and what works in the EU, the UK and Switzerland.",
-      headline: "Control Google Antigravity from your phone",
+        "Control Antigravity on your computer from an iPhone or Android phone: with Antigravity Mobile, Google's Remote Control in the browser, or Veynode. What each needs and lacks, and what works in the EU, the UK and Switzerland.",
+      headline: "Antigravity remote control from your phone",
       written: "2026-12-28",
+      changed: "2027-01-02",
       alternates: "antigravity-from-phone",
       faqs: ANTIGRAVITY_FAQS,
     }),

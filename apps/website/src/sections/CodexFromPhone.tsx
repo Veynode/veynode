@@ -61,11 +61,12 @@ export const CODEX_FAQS: readonly FaqItem[] = [
   {
     asks: "Can I use Claude Code from the same place?",
     answer:
-      "Yes. In Veynode, Codex and Claude Code stand in one list, with the same notifications and approvals. See veynode.com/claude-code-on-phone.",
+      "Yes. In Veynode, Codex and Claude Code stand in one list, with the same notifications and approvals. See veynode.com/claude-code-on-phone. Google Antigravity can be there too.",
     body: (
       <>
         Yes. In Veynode, Codex and Claude Code stand in one list, with the same notifications and approvals.{" "}
-        <a href="/claude-code-on-phone">Claude Code from your phone</a>.
+        <a href="/claude-code-on-phone">Claude Code from your phone</a>. Google Antigravity can be there too:{" "}
+        <a href="/antigravity-from-phone">Antigravity remote control</a>.
       </>
     ),
   },

@@ -134,7 +134,7 @@ Source pages: https://veynode.com/claude-code-on-phone and https://veynode.com/s
 - Claude Code Remote Control not working: https://veynode.com/claude-code-remote-control-not-working
 - Auto-resume after a usage limit: https://veynode.com/claude-code-auto-resume-after-limit
 - Keep running with the laptop closed: https://veynode.com/claude-code-laptop-closed
-- Google Antigravity from a phone: https://veynode.com/antigravity-from-phone
+- Antigravity remote control from a phone: https://veynode.com/antigravity-from-phone
 - Claude Code and Codex on Linux: https://veynode.com/claude-code-linux-app
 - Claude Code and Codex on a server or VPS: https://veynode.com/claude-code-codex-on-server
 - Headless Mac mini server: https://veynode.com/mac-mini-server

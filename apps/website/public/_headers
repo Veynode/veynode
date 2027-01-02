@@ -6,6 +6,8 @@
 
 # The pages as Markdown (vite.config.ts): search engines show the page itself.
 /*.md
+  ! Content-Type
+  Content-Type: text/markdown; charset=utf-8
   Link: <https://veynode.com/:splat>; rel="canonical"
 
 /index.md

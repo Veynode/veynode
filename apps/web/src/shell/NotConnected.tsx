@@ -25,7 +25,14 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
   // Without the node of the one the page comes from there is no way to another one's.
   const which = place ?? places.find(({ view }) => view.status === "outdated")
   const other = own === "online" && which?.id !== undefined ? which : undefined
-  const at = other ?? { name: ownName, isHere: places[0]?.isHere ?? false, reach: ownView.reach, view: ownView, node }
+  const at = other ?? {
+    id: undefined,
+    name: ownName,
+    isHere: places[0]?.isHere ?? false,
+    reach: ownView.reach,
+    view: ownView,
+    node,
+  }
   const back = useWayBack(at)
   const { name, reach, view } = at
   const { status } = view

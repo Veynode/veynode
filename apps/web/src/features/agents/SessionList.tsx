@@ -42,7 +42,7 @@ import {
 } from "react"
 
 import { useOfNodes, usePlaces, useSessions } from "../../data/node"
-import { isGone, isPlaceHeld, type Place } from "../../data/nodes"
+import { isGone, isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { isSession, useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { computerUsers } from "../../shell/computer-use"
@@ -51,6 +51,8 @@ import { later } from "../../shell/later"
 import { NEW_CHAT_HERE, startIn } from "../../shell/new-chat"
 import { stateOf } from "../../shell/reach"
 import { RowMenu } from "../../shell/RowMenu"
+import { UpdatePill } from "../../shell/UpdatePill"
+import { useUpdateStep } from "../../shell/update-state"
 import { useLift } from "../../shell/use-lift"
 import { useSwipe } from "../../shell/use-swipe"
 import { isIn, useDropZone } from "../bench/carry"
@@ -932,16 +934,18 @@ function FolderRow(props: {
   const navigator = useAppNavigator()
   const { cwd = "", noFolder } = session ?? {}
   const { hasOthers } = props
+  const updateStep = useUpdateStep(place)
   const waiting = folder.inside.filter(({ status }) => status === "waiting").length
   const icon = useHop(hides && (!place || place.view.status === "online") ? waiting : undefined)
   // A folder of the computer the person sits at goes without saying, as all do where there is only one.
   const elsewhere = hasOthers && place && !place.isHere ? place : undefined
-  // Not while it is only being tried again.
-  const gone = elsewhere && isGone(elsewhere) ? stateOf(elsewhere) : undefined
+  // Not while it is only being tried again, nor when an outdated/updating pill is shown instead.
+  const gone = elsewhere && isGone(elsewhere) && !updateStep ? stateOf(elsewhere) : undefined
   const startsHere = place && !noFolder
-  const inside = (
+  const openUpdate = place ? () => navigator.openOverlay("update-computer", { param: placeKey(place) }) : undefined
+  const triggerBody = (
     <>
-      <span ref={icon} className={ROW_ICON}>
+      <span ref={icon} data-part="icon" className={ROW_ICON}>
         {place ? (
           <span className="relative grid">
             {/* A phone makes what is in this larger, and the badge by less. */}
@@ -974,18 +978,41 @@ function FolderRow(props: {
           </span>
         )}
       </span>
-      {hides && <StatusMark mark={hides.mark} />}
-      {/* Where the button for a new chat lies: a button cannot be inside one. */}
-      {(startsHere || onAdd) && <span data-part="room" className="w-6 flex-none" />}
-      <ChevronDownIcon data-chevron className="size-4 flex-none text-muted-foreground max-md:size-4.5" />
     </>
   )
-  const look = `${FOLDER_ROW} outline-hidden select-none ring-sidebar-ring ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
+  const trailing = (
+    <>
+      {place && updateStep && (
+        <UpdatePill
+          place={place}
+          step={updateStep}
+          size="xs"
+          className="relative z-1"
+          onPointerDown={(e) => e.stopPropagation()}
+        />
+      )}
+      {hides && (
+        <span className="pointer-events-none flex flex-none items-center">
+          <StatusMark mark={hides.mark} />
+        </span>
+      )}
+      {/* Where the button for a new chat lies: a button cannot be inside one. */}
+      {(startsHere || onAdd) && <span data-part="room" className="pointer-events-none w-6 flex-none" />}
+      <ChevronDownIcon
+        data-chevron
+        className="pointer-events-none size-4 flex-none text-muted-foreground max-md:size-4.5"
+      />
+    </>
+  )
+  const look = `${FOLDER_ROW} select-none ${hides?.open ? "bg-sidebar-active" : "hover:bg-sidebar-hover data-popup-open:bg-sidebar-hover"}`
+  const triggerLook =
+    "flex min-w-0 flex-1 items-center gap-2 max-md:gap-2.5 text-left outline-hidden after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-sidebar-ring"
   if (!place && onAdd)
     return (
       <div data-folder-row>
-        <CollapsibleTrigger data-folder className={look}>
-          {inside}
+        <CollapsibleTrigger data-folder className={`${look} outline-hidden ring-sidebar-ring`}>
+          {triggerBody}
+          {trailing}
         </CollapsibleTrigger>
         <button type="button" data-part="new" title="Pin" aria-label="Pin" onClick={onAdd}>
           <PlusIcon />
@@ -994,9 +1021,10 @@ function FolderRow(props: {
     )
   if (!session || !place || noFolder)
     return (
-      <CollapsibleTrigger data-folder className={look} {...(place && lift.handle)}>
-        {inside}
-      </CollapsibleTrigger>
+      <div data-folder data-panel-open={hides === undefined || undefined} className={look} {...(place && lift.handle)}>
+        <CollapsibleTrigger className={triggerLook}>{triggerBody}</CollapsibleTrigger>
+        {trailing}
+      </div>
     )
   return (
     <div data-folder-row>
@@ -1006,8 +1034,9 @@ function FolderRow(props: {
         onOpen={lift.onMenu}
         // Under the name it may be cut off.
         row={
-          <CollapsibleTrigger
+          <div
             data-folder
+            data-panel-open={hides === undefined || undefined}
             className={look}
             title={place.id === undefined ? cwd : `${cwd} · ${place.name}`}
             {...lift.handle}
@@ -1022,6 +1051,7 @@ function FolderRow(props: {
             >
               {NEW_CHAT_HERE}
             </DropdownMenuItem>
+            {updateStep && openUpdate && <DropdownMenuItem onClick={openUpdate}>Update {place.name}</DropdownMenuItem>}
             {hasOthers && (
               <DropdownMenuItem onClick={() => navigator.openOverlay("on-computers", { param: session.id })}>
                 {ON_COMPUTERS}
@@ -1033,7 +1063,8 @@ function FolderRow(props: {
           </>
         }
       >
-        {inside}
+        <CollapsibleTrigger className={triggerLook}>{triggerBody}</CollapsibleTrigger>
+        {trailing}
       </RowMenu>
       {/* Not a stop of the Tab key at each folder: the menu has it too. */}
       <button

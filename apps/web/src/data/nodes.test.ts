@@ -3,7 +3,7 @@ import { type Computer, defaultConfig, type NodeMessage, PROTOCOL_VERSION, type 
 
 import { type KeptChats, keptChats } from "./kept-chats"
 import { NodeStore } from "./node"
-import { isOwnHost, Nodes } from "./nodes"
+import { compareVersion, hasUpdate, isOwnHost, newerVersion, Nodes, type Place } from "./nodes"
 
 const session = (id: string, createdAt: number): Session => ({
   id,
@@ -354,4 +354,41 @@ test("what a computer tells of often leaves it the same one for the pages, and w
   expect(nodes.view().places).not.toBe(places)
   expect(nodes.view().places[0]).toBe(places[0]!)
   expect(nodes.of("b").name).toBe("Studio")
+})
+
+test("compareVersion orders releases and prereleases per SemVer 2.0.0", () => {
+  expect(compareVersion("0.2.14", "0.2.13")).toBeGreaterThan(0)
+  expect(compareVersion("0.2.14", "0.2.14")).toBe(0)
+  expect(compareVersion("0.2.14", "0.2.14-beta.1")).toBeGreaterThan(0)
+  expect(compareVersion("0.2.14-beta.12", "0.2.14-beta.2")).toBeGreaterThan(0)
+  expect(compareVersion("0.2.14-beta.1", "0.2.14-alpha.9")).toBeGreaterThan(0)
+  expect(compareVersion("0.2.14-1", "0.2.14-alpha")).toBeLessThan(0)
+  expect(compareVersion("invalid", "0.2.14")).toBe(0)
+})
+
+test("newerVersion and hasUpdate detect lag across computers without crossing release channels", () => {
+  const of = (
+    update: Place["view"]["update"],
+    status: Place["view"]["status"] = "online",
+    protocol = PROTOCOL_VERSION,
+  ) => ({ view: { status, protocol, update } }) as Place
+  const stableNew = of({ version: "0.2.14", stage: "found" })
+  const stableOld = of({ version: "0.2.12", stage: "found" })
+  const betaNew = of({ version: "0.2.15-beta.1", stage: "found" })
+  const betaOld = of({ version: "0.2.15-beta.0", stage: "found" })
+  const devNode = of(undefined)
+  const storeOld = of({ version: "0.2.12", stage: "found", fromStore: true })
+  const all = [stableNew, stableOld, betaNew, betaOld, devNode, storeOld]
+
+  expect(newerVersion(stableOld, all)).toBe("0.2.14")
+  expect(hasUpdate(stableOld, all)).toBe(true)
+  // A stable install does not treat a prerelease on another computer as its update.
+  expect(newerVersion(stableNew, all)).toBeUndefined()
+  expect(hasUpdate(stableNew, all)).toBe(false)
+  // A prerelease install sees a newer prerelease.
+  expect(newerVersion(betaOld, all)).toBe("0.2.15-beta.1")
+  expect(hasUpdate(betaOld, all)).toBe(true)
+  // Dev nodes and Store nodes without their own `next` are not flagged.
+  expect(hasUpdate(devNode, all)).toBe(false)
+  expect(hasUpdate(storeOld, all)).toBe(false)
 })

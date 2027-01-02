@@ -8,9 +8,9 @@ import { usePlaces } from "../../data/node"
 import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { stateOf } from "../../shell/reach"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { canStart, isUnderWay, type Step, upToDate, useUpdating, wordsOf } from "../../shell/updating"
 import { Row, Rows } from "./Rows"
-import { UpdateMark } from "./UpdateMark"
-import { canStart, isUnderWay, type Step, upToDate, useUpdating, wordsOf } from "./updating"
 
 /** The computers with a newer version, and what each says of it. */
 export const UpdateDialog: OverlayComponent = () => {

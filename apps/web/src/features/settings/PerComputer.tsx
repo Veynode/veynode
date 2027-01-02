@@ -7,6 +7,9 @@ import { isPlaceHeld, type Place, placeKey } from "../../data/nodes"
 import { useAppNavigator } from "../../navigation"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { newsOf } from "../../shell/reach"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { UpdatePill } from "../../shell/UpdatePill"
+import { canStart, isUnderWay, useUpdateStep, useUpdateSteps, wordsOf } from "../../shell/update-state"
 import { Row, Rows, Section } from "./Rows"
 import { otherVersion } from "./updates"
 
@@ -20,18 +23,20 @@ type PerComputerProps = {
 /** What each computer has, under its name. Where there is only one, the page's title says enough. */
 export function PerComputer({ children, action }: PerComputerProps) {
   const places = usePlaces()
+  const step = useUpdateSteps()
   const [first, ...others] = places
   if (first && others.length === 0) return <Has place={first}>{children}</Has>
   return (
     <div className="flex flex-col gap-5">
       {places.map((place) => {
         const { isHere, name, view } = place
+        const updateStep = step(place)
         return (
           <Section
             key={placeKey(place)}
             icon={<ComputerIcon place={place} size={20} />}
             name={name}
-            note={isHere && "This computer"}
+            note={updateStep ? <UpdatePill place={place} step={updateStep} size="xs" /> : isHere && "This computer"}
             action={isPlaceHeld(place) && action && <div inert={view.status !== "online"}>{action(place)}</div>}
           >
             <Has place={place}>{children}</Has>
@@ -81,10 +86,25 @@ export function AddTo({ place, overlay, label }: { place: Place; overlay: "add-a
 
 function Away({ place }: { place: Place }) {
   const { view, reach } = place
+  const step = useUpdateStep(place)
+  const navigator = useAppNavigator()
   return (
     <Rows>
       {view.status === "connecting" || reach === "lapse" || reach === "reconnecting" ? (
         <Row icon={<Spinner />} name={view.status === "connecting" ? "Connecting" : "Reconnecting"} />
+      ) : step ? (
+        <Row icon={<UnplugIcon />} name="Not connected" detail={wordsOf(place, step)}>
+          <UpdateMark step={step} />
+          {!isUnderWay(step) && (
+            <Button
+              size="sm"
+              variant={canStart(step) ? "default" : "outline"}
+              onClick={() => navigator.openOverlay("update-computer", { param: placeKey(place) })}
+            >
+              {canStart(step) ? "Update" : "Show"}
+            </Button>
+          )}
+        </Row>
       ) : (
         <Row icon={<UnplugIcon />} name="Not connected" {...otherVersion(place)} />
       )}

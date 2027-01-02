@@ -1,8 +1,11 @@
 import type { OverlayComponent } from "@veynode/navigation/react"
 import { DialogTitle, Tabs, TabsContent, TabsList, TabsTrigger } from "@veynode/ui"
 
+import { usePlaces } from "../../data/node"
 import { computerOfParam, isSettingsPart, useAppNavigator } from "../../navigation"
+import { Dot } from "../../shell/Dot"
 import { BackButton, Empty } from "../../shell/Page"
+import { useUpdateSteps } from "../../shell/update-state"
 import { usePlaceOf } from "../../shell/use-place-of"
 import { ComputerActions, ComputerSettings } from "./ComputerSettings"
 import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
@@ -10,6 +13,9 @@ import { PartAction, PartIcon, partNames, parts, PartView } from "./parts"
 /** Settings on a wide screen: its parts at the start, the chosen one beside them. A phone has SettingsPage. */
 export const SettingsDialog: OverlayComponent = ({ overlay }) => {
   const navigator = useAppNavigator()
+  const places = usePlaces()
+  const step = useUpdateSteps()
+  const hasOutdated = places.some((one) => step(one) !== undefined)
   const key = computerOfParam(overlay.param)
   const part = key !== undefined ? "computers" : isSettingsPart(overlay.param) ? overlay.param : "appearance"
   const { place, missing } = usePlaceOf(key)
@@ -29,7 +35,8 @@ export const SettingsDialog: OverlayComponent = ({ overlay }) => {
                   className="flex-none justify-start gap-2.5 hover:bg-muted/60 data-active:bg-muted dark:data-active:bg-muted"
                 >
                   <PartIcon part={name} size={24} />
-                  {title}
+                  <span className="truncate">{title}</span>
+                  {name === "computers" && hasOutdated && <Dot look="asks" className="ml-auto" />}
                 </TabsTrigger>
               )
             })}

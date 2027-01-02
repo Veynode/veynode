@@ -3,6 +3,7 @@ import { Action, Actions, DialogSubject, PageRow } from "@veynode/ui"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ArrowUpCircleIcon,
   BotIcon,
   CopyIcon,
   AppWindowIcon,
@@ -18,8 +19,11 @@ import {
   Undo2Icon,
 } from "lucide-react"
 
-import { sessionPages } from "../../navigation"
+import { usePlace } from "../../data/node"
+import { placeKey } from "../../data/nodes"
+import { sessionPages, useAppNavigator } from "../../navigation"
 import { Missing } from "../../shell/Missing"
+import { useUpdateStep, wordsOf } from "../../shell/update-state"
 import { useSessionOf } from "../../shell/use-session-of"
 import { useWhere } from "./folder-name"
 import { NAMES, useSessionActions } from "./SessionActions"
@@ -35,6 +39,9 @@ import { usePin } from "./use-pin"
 /** What can be done with a session, as a dialog, for a phone. */
 export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
+  const place = usePlace(session?.id ?? "")
+  const updateStep = useUpdateStep(session ? place : undefined)
+  const navigator = useAppNavigator()
   const { rename, changeAgent, changeIcon, continueOn, copyPath, report, remove } = useSessionActions({ replace: true })
   const choice = useAgentChoice(session)
   const archive = useArchive(session)
@@ -53,6 +60,16 @@ export const SessionDialog: OverlayComponent = ({ overlay, close }) => {
     <>
       <DialogSubject icon={<SessionIcon session={session} size={28} />} name={session.title} place={where(session)} />
       <div className="flex flex-col gap-3">
+        {updateStep && (
+          <Actions>
+            <Action
+              icon={<ArrowUpCircleIcon className="text-(--waiting)" />}
+              name={`Update ${place.name}`}
+              detail={wordsOf(place, updateStep)}
+              onClick={() => navigator.openOverlay("update-computer", { param: placeKey(place), replace: true })}
+            />
+          </Actions>
+        )}
         <Actions>
           <Action icon={<PencilIcon />} name={NAMES.rename} onClick={() => rename(session)} />
           <Action icon={<PaletteIcon />} name={NAMES.icon} onClick={() => changeIcon(session)} />

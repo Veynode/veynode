@@ -1,6 +1,6 @@
 import { Progress, Spinner } from "@veynode/ui"
 
-import { isUnderWay, type Step } from "./updating"
+import { isUnderWay, type Step } from "./update-state"
 
 /** At the end of a computer's row, while its update is under way. */
 export function UpdateMark({ step }: { step: Step | undefined }) {

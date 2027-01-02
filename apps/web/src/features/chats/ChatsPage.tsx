@@ -18,7 +18,6 @@ import { newsOf } from "../../shell/reach"
 import { hasScheduled, useScheduledMark } from "../../shell/scheduled"
 import { StartVeynode, useNeverStarted } from "../../shell/never-started"
 import { SessionListSkeleton } from "../agents/SessionListSkeleton"
-import { Computers } from "../bench/Computers"
 import { GlobalRow } from "../bench/GlobalRow"
 import { MOVED_TO } from "../../data/hosted"
 import { movedSeen } from "./moved-seen"
@@ -44,6 +43,9 @@ const PhoneFirst = later(async () => (await import("./overview/PhoneFirst")).Pho
 const FirstComputer = later(async () => (await import("./overview/FirstComputer")).FirstComputer, CARD_COMES)
 const NoComputer = later(async () => (await import("./NoComputer")).NoComputer, CARD_COMES)
 
+/** Shown at the top of the list on a phone; wide screens show it in Overview. */
+const getComputers = async () => (await import("../bench/Computers")).Computers
+const Computers = later(getComputers, null)
 /** Seldom there. */
 const UsedComputers = later(async () => (await import("./UsedComputers")).UsedComputers, null)
 
@@ -74,7 +76,7 @@ export function ChatsPage() {
   const hasChats = useOfNodes(() => nodes.view().sessions.length > 0)
   const saysWhatRuns = useOfNodes(() => nodes.view().live.some(({ view }) => view.running !== undefined))
   const pageIsOld = usePageIsOld()
-  const hasUpdates = pageIsOld || places.some(hasUpdate)
+  const hasUpdates = pageIsOld || places.some((place) => hasUpdate(place, places))
   const wasOffered = useAtomValue(phoneOffered)
   const wasInstallOffered = useAtomValue(installOffered)
   const isMoved = !useAtomValue(movedSeen) && MOVED_TO !== undefined
@@ -82,7 +84,10 @@ export function ChatsPage() {
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
   // While the computers say what is in it, not after.
-  useEffect(() => void (phone ? getPhoneList() : getSessionList()).catch(() => {}), [phone])
+  useEffect(() => {
+    void (phone ? getPhoneList() : getSessionList()).catch(() => {})
+    if (phone) void getComputers().catch(() => {})
+  }, [phone])
   // There the page beside the list has the way to the first computer, and sees it to its end.
   const adds = phone ? first.adds : hasNone ? "waits" : undefined
   const [probe, deep] = useDeepFoot()

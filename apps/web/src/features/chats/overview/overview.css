@@ -42,8 +42,24 @@
       0 0 0 1px rgb(from var(--foreground) r g b / 0.08),
       0 10px 28px -12px rgb(0 0 0 / 0.28);
   }
+  [data-slot="computer"][data-outdated="outdated"] [data-part="screen"] {
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--waiting) 38%, transparent),
+      0 10px 28px -12px rgb(0 0 0 / 0.28);
+  }
+  [data-slot="computer"][data-outdated="failed"] [data-part="screen"] {
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--failed) 42%, transparent),
+      0 10px 28px -12px rgb(0 0 0 / 0.28);
+  }
+  [data-slot="computer"][data-outdated="busy"] [data-part="screen"] {
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--info) 34%, transparent),
+      0 10px 28px -12px rgb(0 0 0 / 0.28);
+  }
   [data-slot="computer"] :is([data-part="name"], [data-part="status"]) {
     justify-content: center;
+    justify-self: center;
     padding: 0;
     text-align: center;
   }

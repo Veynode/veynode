@@ -14,12 +14,15 @@ import {
 import { useEffect, useRef, useState } from "react"
 
 import { useAnySession, usePlace, usePlaces } from "../../data/node"
-import { type Place, placeKey } from "../../data/nodes"
+import { type Place, placeKey, tooOld } from "../../data/nodes"
 import { ComputerIcon } from "../../shell/ComputerIcon"
 import { useAppNavigator } from "../../navigation"
 import { FolderIcon } from "../../shell/FolderIcon"
 import { Missing } from "../../shell/Missing"
 import { tell } from "../../shell/tell"
+import { UpdateMark } from "../../shell/UpdateMark"
+import { UpdatePill } from "../../shell/UpdatePill"
+import { isUnderWay, useUpdateSteps } from "../../shell/update-state"
 import { useSessionOf } from "../../shell/use-session-of"
 import { computerName, folderName, ON_COMPUTERS } from "./folder-name"
 import { canSay, onComputersQuery } from "./project-query"
@@ -39,6 +42,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
   const { session, missing } = useSessionOf(overlay)
   const here = usePlace(session?.id ?? "")
   const places = usePlaces()
+  const updateStepOf = useUpdateSteps()
   const phone = useMode() === "stack"
   const path = session?.cwd
   const { data, error } = useQuery({
@@ -60,6 +64,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
   const waits = canSay(here) && data === undefined && !error
   const wordsFor = (place: Place): string => {
     const key = placeKey(place)
+    if (tooOld(place.view) === "computer") return "Too old for this page"
     if (place.view.status !== "online") return awayWords(data?.known[key])
     if (!canSay(place)) return "Cannot say: Veynode is older there"
     if (waits) return "Looking"
@@ -96,6 +101,7 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
           {places.map((place) => {
             const key = placeKey(place)
             const isNewest = key === newest && rivals.length === 0
+            const updateStep = updateStepOf(place)
             return (
               <div role="listitem" key={key}>
                 <Item size="sm">
@@ -109,6 +115,12 @@ export const OnComputersDialog: OverlayComponent = ({ overlay, close }) => {
                     </span>
                     {isNewest && <ChatName id={seen[key]!.state.chat} />}
                   </ItemContent>
+                  {updateStep &&
+                    (isUnderWay(updateStep) ? (
+                      <UpdateMark step={updateStep} />
+                    ) : (
+                      <UpdatePill place={place} step={updateStep} size="xs" />
+                    ))}
                   {isNewest && (
                     <MoveHere
                       id={seen[key]!.state.chat}

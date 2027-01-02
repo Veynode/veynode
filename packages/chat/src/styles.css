@@ -197,7 +197,9 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   }
   > div > div:last-child {
     grid-column: 3;
+    gap: 8px;
     justify-self: end;
+    min-width: 48px;
   }
   button {
     height: 48px;
@@ -215,6 +217,19 @@ html[data-keyboard-gliding] [data-slot="chat-compose"] [data-slot="composer-fram
   > div > div button {
     min-width: 48px;
     min-height: 48px;
+    /* As large and as strong as those of Safari's own bar. */
+    svg.lucide {
+      --icon-stroke: 2;
+      width: 24px;
+      height: 24px;
+    }
+    /* Its box is mostly empty. The point of an arrow weighs little: in the very middle it looks too far right. */
+    svg.lucide-chevron-left {
+      --icon-stroke: 1.8;
+      width: 32px;
+      height: 32px;
+      translate: -1px;
+    }
   }
   h1 > button {
     margin-inline-start: 0;
@@ -2651,8 +2666,8 @@ button[data-slot="workflow-agent"] {
   width: fit-content;
   margin-inline: auto;
   @variant max-md {
-    height: 40px;
-    padding-inline: 9px;
+    height: 44px; /* the least that iOS gives a finger */
+    padding-inline: 11px;
   }
   /* The reader is at the end: it goes where they went. */
   &[inert] {

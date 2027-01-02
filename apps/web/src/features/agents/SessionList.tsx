@@ -17,20 +17,13 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  Sticker,
   transitions,
   whenOf,
 } from "@veynode/ui"
 import { heightSample, VirtualList } from "@veynode/virtual-list"
 import { useAtom } from "jotai"
-import {
-  ArchiveIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  EllipsisIcon,
-  MousePointerClickIcon,
-  PinIcon,
-  PlusIcon,
-} from "lucide-react"
+import { ArchiveIcon, CheckIcon, ChevronDownIcon, EllipsisIcon, MousePointerClickIcon, PlusIcon } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -547,7 +540,7 @@ const FolderGroup = memo(function FolderGroup(props: FolderGroupProps) {
                       canPin={takesPins(at)}
                       isHeld={isPlaceHeld(at)}
                       isPlaced={saysWhere}
-                      computer={saysWhere ? at.name : undefined}
+                      computer={saysWhere ? at : undefined}
                       open={open}
                       folder={folder.key}
                       uses={open ? undefined : props.used.get(id)}
@@ -608,8 +601,8 @@ const SessionRow = memo(function SessionRow(props: {
   isHeld: boolean
   /** Nothing else says on which computer the chats of its folder are. */
   isPlaced: boolean
-  /** The name of the one it is on, then. */
-  computer: string | undefined
+  /** The one it is on, then. */
+  computer: Place | undefined
   open: boolean
   /** The computer that its agent uses, or has no permission for. */
   uses: Place | undefined
@@ -877,7 +870,7 @@ const SessionRow = memo(function SessionRow(props: {
 })
 
 /** What the row of a phone says besides the title: when its agent said something last, or what it does. */
-function Lines(props: { session: Session; mark: Mark | undefined; computer: string | undefined }) {
+function Lines(props: { session: Session; mark: Mark | undefined; computer: Place | undefined }) {
   const { session, mark, computer } = props
   const { updatedAt, busySince, unseen } = session
   const hasFailed = session.failed && doingOf(session) === "idle"
@@ -896,7 +889,12 @@ function Lines(props: { session: Session; mark: Mark | undefined; computer: stri
           )}
         </span>
       )}
-      {computer && <span data-part="computer">{computer}</span>}
+      {computer && (
+        <span data-part="computer">
+          <ComputerIcon place={computer} size={16} />
+          <span className="truncate">{computer.name}</span>
+        </span>
+      )}
     </>
   )
 }
@@ -940,7 +938,9 @@ function FolderRow(props: {
             )}
           </span>
         ) : (
-          <PinIcon data-takes="pinned" className="size-4 text-muted-foreground max-md:size-10 max-md:p-2" />
+          <span data-takes="pinned" className="grid max-md:*:size-10!">
+            <Sticker kind="pin" size={24} />
+          </span>
         )}
       </span>
       {/* Two lines in the height of one. */}

@@ -610,6 +610,7 @@ export const defaultColor: Record<StickerKind, StickerColor> = {
   flask: "teal",
   book: "blue",
   wrench: "slate",
+  pin: "slate",
   gauge: "orange",
   gamepad: "purple",
   chart: "green",

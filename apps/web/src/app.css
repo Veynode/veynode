@@ -775,6 +775,15 @@ html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
    laptop that is the middle of the upper half, below the title, or below `--middle-top`. */
 @utility flex-middle {
   flex: 1;
+  /* Like a book, where a page has both halves as they are too narrow for two: in the right one. */
+  @media (horizontal-viewport-segments: 2) and (width >= theme(--breakpoint-sm)) and (width < theme(--breakpoint-md)) {
+    width: calc(100% - var(--fold-left)) !important;
+    margin-inline: var(--fold-left) 0 !important;
+    :where(.flex-middle) & {
+      width: 100% !important;
+      margin-inline: 0 !important;
+    }
+  }
   @media (vertical-viewport-segments: 2) {
     flex: 0 1 calc(var(--fold-above) - var(--middle-top, var(--stack-inset-top, 0px) + var(--title-bar)));
     /* One in another one is in the middle already. */

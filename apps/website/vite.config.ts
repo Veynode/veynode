@@ -233,6 +233,7 @@ export default defineConfig({
         { path: "/react-virtual-list-chat", prerender: { outputPath: "/react-virtual-list-chat.html" } },
         { path: "/several-computers", prerender: { outputPath: "/several-computers.html" } },
         { path: "/files", prerender: { outputPath: "/files.html" } },
+        { path: "/foldable-phones", prerender: { outputPath: "/foldable-phones.html" } },
         { path: "/remote-desktop", prerender: { outputPath: "/remote-desktop.html" } },
         { path: "/privacy", prerender: { outputPath: "/privacy.html" } },
         { path: "/404", prerender: { outputPath: "/404.html" } },

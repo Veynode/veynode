@@ -23,6 +23,7 @@ import { Route as CmuxWindowsLinuxRouteImport } from "./routes/cmux-windows-linu
 import { Route as CodexFromPhoneRouteImport } from "./routes/codex-from-phone";
 import { Route as CompareRouteImport } from "./routes/compare";
 import { Route as FilesRouteImport } from "./routes/files";
+import { Route as FoldablePhonesRouteImport } from "./routes/foldable-phones";
 import { Route as HappyCoderAlternativeRouteImport } from "./routes/happy-coder-alternative";
 import { Route as InstallRouteImport } from "./routes/install";
 import { Route as IosSimulatorRemoteRouteImport } from "./routes/ios-simulator-remote";
@@ -109,6 +110,11 @@ const CompareRoute = CompareRouteImport.update({
 const FilesRoute = FilesRouteImport.update({
   id: "/files",
   path: "/files",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const FoldablePhonesRoute = FoldablePhonesRouteImport.update({
+  id: "/foldable-phones",
+  path: "/foldable-phones",
   getParentRoute: () => rootRouteImport,
 } as any);
 const HappyCoderAlternativeRoute = HappyCoderAlternativeRouteImport.update({
@@ -202,6 +208,7 @@ export interface FileRoutesByFullPath {
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/files": typeof FilesRoute;
+  "/foldable-phones": typeof FoldablePhonesRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
@@ -233,6 +240,7 @@ export interface FileRoutesByTo {
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/files": typeof FilesRoute;
+  "/foldable-phones": typeof FoldablePhonesRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
@@ -265,6 +273,7 @@ export interface FileRoutesById {
   "/codex-from-phone": typeof CodexFromPhoneRoute;
   "/compare": typeof CompareRoute;
   "/files": typeof FilesRoute;
+  "/foldable-phones": typeof FoldablePhonesRoute;
   "/happy-coder-alternative": typeof HappyCoderAlternativeRoute;
   "/install": typeof InstallRoute;
   "/ios-simulator-remote": typeof IosSimulatorRemoteRoute;
@@ -298,6 +307,7 @@ export interface FileRouteTypes {
     | "/codex-from-phone"
     | "/compare"
     | "/files"
+    | "/foldable-phones"
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
@@ -329,6 +339,7 @@ export interface FileRouteTypes {
     | "/codex-from-phone"
     | "/compare"
     | "/files"
+    | "/foldable-phones"
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
@@ -360,6 +371,7 @@ export interface FileRouteTypes {
     | "/codex-from-phone"
     | "/compare"
     | "/files"
+    | "/foldable-phones"
     | "/happy-coder-alternative"
     | "/install"
     | "/ios-simulator-remote"
@@ -392,6 +404,7 @@ export interface RootRouteChildren {
   CodexFromPhoneRoute: typeof CodexFromPhoneRoute;
   CompareRoute: typeof CompareRoute;
   FilesRoute: typeof FilesRoute;
+  FoldablePhonesRoute: typeof FoldablePhonesRoute;
   HappyCoderAlternativeRoute: typeof HappyCoderAlternativeRoute;
   InstallRoute: typeof InstallRoute;
   IosSimulatorRemoteRoute: typeof IosSimulatorRemoteRoute;
@@ -507,6 +520,13 @@ declare module "@tanstack/react-router" {
       path: "/files";
       fullPath: "/files";
       preLoaderRoute: typeof FilesRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/foldable-phones": {
+      id: "/foldable-phones";
+      path: "/foldable-phones";
+      fullPath: "/foldable-phones";
+      preLoaderRoute: typeof FoldablePhonesRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/happy-coder-alternative": {
@@ -633,6 +653,7 @@ const rootRouteChildren: RootRouteChildren = {
   CodexFromPhoneRoute: CodexFromPhoneRoute,
   CompareRoute: CompareRoute,
   FilesRoute: FilesRoute,
+  FoldablePhonesRoute: FoldablePhonesRoute,
   HappyCoderAlternativeRoute: HappyCoderAlternativeRoute,
   InstallRoute: InstallRoute,
   IosSimulatorRemoteRoute: IosSimulatorRemoteRoute,

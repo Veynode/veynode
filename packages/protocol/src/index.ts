@@ -189,6 +189,8 @@ export const SUBAGENT_TABS_SINCE = 160;
 export const TERMINAL_LOOKS_SINCE = 163;
 /** Since then a computer keeps which of its Apps are on the first page: `Config.pinnedApps`. */
 export const PINNED_APPS_SINCE = 164;
+/** Since then also which of its Files, Terminal and Browser are there: `Config.pinnedTools`. */
+export const PINNED_TOOLS_SINCE = 168;
 /** Since then agents on the person's other computers can run commands on one that they have opened to that, and give work to chats there: `command/start`, `chat/begin`. */
 export const COMMANDS_SINCE = 166;
 /** Since then a terminal or a web page of another computer can be beside a chat: `bench/open` with `far`. */

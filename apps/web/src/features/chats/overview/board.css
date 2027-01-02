@@ -1,0 +1,126 @@
+/* What is pinned on New: cards in the columns of the computers over them. */
+[data-slot="board"] {
+  position: relative; /* placeAt in Board.tsx measures from here. */
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: 10px var(--gap);
+  margin-top: 20px;
+
+  @container (max-width: 560px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  > li {
+    position: relative;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+
+    &[data-lifted] {
+      z-index: 1;
+    }
+  }
+  [data-part="card"] {
+    display: grid;
+    grid-template: "icon title" 20px "icon line" 16px / 34px minmax(0, 1fr);
+    align-content: center;
+    column-gap: 11px;
+    width: 100%;
+    height: 60px;
+    padding: 0 12px;
+    border-radius: var(--corner-card);
+    background: var(--surface);
+    text-align: left;
+    transition: background-color var(--dur-tint) var(--ease-out);
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    &:disabled > * {
+      opacity: 0.55;
+    }
+    @media (hover: hover) {
+      &:not(:disabled):hover {
+        background: var(--surface-2);
+      }
+    }
+  }
+  > [data-lifted] > [data-part="card"] {
+    background: var(--raised);
+    box-shadow:
+      0 0 0 1px rgb(from var(--foreground) r g b / 0.08),
+      0 12px 28px -10px rgb(0 0 0 / 0.3);
+  }
+  [data-part="icon"] {
+    display: grid;
+    grid-area: icon;
+    place-items: center;
+  }
+  [data-part="title"],
+  [data-part="line"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-part="title"] {
+    grid-area: title;
+    font-weight: 500;
+  }
+  [data-part="line"] {
+    grid-area: line;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  [data-close] {
+    position: absolute;
+    top: -7px;
+    right: -7px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--corner-round);
+    background: var(--raised);
+    box-shadow:
+      0 0 0 1px rgb(from var(--foreground) r g b / 0.1),
+      0 2px 6px rgb(0 0 0 / 0.14);
+    color: var(--muted-foreground);
+    transition: opacity var(--dur-tint) var(--ease-out);
+
+    > svg {
+      width: 12px;
+      height: 12px;
+    }
+    /* A finger has nothing to point with: there it is always seen. */
+    @media (hover: hover) {
+      opacity: 0;
+    }
+  }
+  > li:is(:hover, :focus-within) > [data-close] {
+    opacity: 1;
+  }
+  > [data-lifted] > [data-close] {
+    opacity: 0;
+  }
+  [data-part="pin"] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    height: 60px;
+    border: 1.5px dashed rgb(from var(--foreground) r g b / 0.16);
+    border-radius: var(--corner-card);
+    color: var(--muted-foreground);
+    transition: background-color var(--dur-tint) var(--ease-out);
+
+    > svg {
+      width: 16px;
+      height: 16px;
+    }
+    &:is(:hover, [data-popup-open]) {
+      background: var(--surface);
+    }
+  }
+}

@@ -5,7 +5,7 @@ import { MOST_APP_TOOLS, MOST_VIEW_STATE, OWN_APPS, viewStateSize } from "./apps
 import { LONGEST_COPY } from "./channels";
 import { commandKey } from "./command";
 import { COMPUTER_PERMISSIONS } from "./computer-use";
-import { type Config, PREVENT_SLEEP, SYNC_SINCE } from "./config";
+import { type Config, PINNED_TOOLS, PREVENT_SLEEP, SYNC_SINCE } from "./config";
 import { MOST_GIVEN, SAME_NAMES } from "./disk";
 import type { PushAddress } from "./notices";
 import { scheduledConfig } from "./scheduled";
@@ -196,6 +196,7 @@ export const settings = z.object({
   autoUpdate: z.boolean(),
   favorites: z.array(z.string().min(1).max(4000)).max(100),
   pinnedApps: z.array(z.object({ server: serverName, tool: z.string().min(1).max(200) })).max(100),
+  pinnedTools: z.array(z.enum(PINNED_TOOLS)).max(PINNED_TOOLS.length).optional(),
   preventSleep: z.enum(PREVENT_SLEEP),
   syncChats: z.boolean(),
   syncSince: z.enum(SYNC_SINCE),

@@ -33,6 +33,9 @@ const CARD_COMES = <i hidden {...COMES} />
 /** With what a long list needs, which the first script has no room for. */
 const getSessionList = async () => (await import("../agents/SessionList")).SessionList
 const SessionList = later(getSessionList, <SessionListSkeleton />)
+/** The same with what else is pinned. */
+const getPhoneList = async () => (await import("./overview/PhoneList")).PhoneList
+const PhoneList = later(getPhoneList, <SessionListSkeleton />)
 
 const PhoneWaiting = later(async () => (await import("./overview/PhoneWaiting")).PhoneWaiting, null)
 
@@ -76,10 +79,10 @@ export function ChatsPage() {
   const wasInstallOffered = useAtomValue(installOffered)
   const isMoved = !useAtomValue(movedSeen) && MOVED_TO !== undefined
   const isUnsaved = useAtomValue(unsavedCode) !== undefined
-  // While the computers say what is in it, not after.
-  useEffect(() => void getSessionList().catch(() => {}), [])
   // On a wide screen the page beside the list says it.
   const phone = useMode() === "stack"
+  // While the computers say what is in it, not after.
+  useEffect(() => void (phone ? getPhoneList() : getSessionList()).catch(() => {}), [phone])
   // There the page beside the list has the way to the first computer, and sees it to its end.
   const adds = phone ? first.adds : hasNone ? "waits" : undefined
   const [probe, deep] = useDeepFoot()
@@ -183,7 +186,11 @@ export function ChatsPage() {
           </div>
         )}
         {adds === "waits" ? null : hasChats ? (
-          <SessionList />
+          phone ? (
+            <PhoneList />
+          ) : (
+            <SessionList />
+          )
         ) : start ? (
           <StartVeynode />
         ) : coming && !knowsNone ? (

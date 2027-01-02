@@ -676,9 +676,11 @@ function roomUnder(
   end: HTMLElement | null,
 ) {
   const said = (row.querySelector('[data-slot="message-content"]') ?? row).getBoundingClientRect()
+  // After a pause its time stands over it, and is a part of it: what was before is seen over that.
+  const time = row.querySelector('[data-slot="time-mark"]')?.getBoundingClientRect().height ?? 0
   const covered = start?.offsetHeight ?? 0
   const free = tall - covered - (end?.offsetHeight ?? 0)
-  const top = covered + Math.min(BEFORE, BEFORE + free * MOST - said.height)
+  const top = covered + Math.min(BEFORE + time, BEFORE + free * MOST - said.height)
   // One that waited may be on its way from there (`FromWaiting`).
   giveScreenful(content, said.top - leftOf(row) - content.getBoundingClientRect().top - top)
   return top

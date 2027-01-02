@@ -2477,6 +2477,10 @@ button[data-slot="workflow-agent"] {
 [data-slot="waiting-prompts"] {
   /* Under the line that says what goes on, however large the text of the phone makes that. */
   margin-top: 12px;
+  /* No such line: it is where it will be as it begins. */
+  &[data-first] {
+    margin-top: 0;
+  }
   /* So the talk is as high as when they are in it, and nothing moves as they are read. */
   &:last-child {
     margin-bottom: -8px;

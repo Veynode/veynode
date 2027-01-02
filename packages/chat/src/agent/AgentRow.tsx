@@ -54,7 +54,7 @@ export type AgentRowProps = Pick<Row, "item" | "nested" | "live" | "running"> & 
   fails?: Row["fails"]
   pictures?: Row["pictures"]
   time?: string | undefined
-  /** A message that the agent has not read yet: it has no time and no place in the log, so nothing is under it. */
+  /** A message that the agent has not read yet: it has no place in the log, so nothing is under it. */
   unsent?: boolean | undefined
   cwd: string
   onAnswer: OnAnswer

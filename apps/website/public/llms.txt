@@ -43,7 +43,7 @@ Step by step, for people who have never used a terminal: https://veynode.com/ins
 - [Claude Code Remote Control not working or disconnecting: fixes by error message](https://veynode.com/claude-code-remote-control-not-working)
 - [Auto-resume after a usage limit in Claude Code, Codex and Veynode, and why it sometimes does not](https://veynode.com/claude-code-auto-resume-after-limit)
 - [Does Claude Code keep running with the laptop closed? Terminal, lid, shutdown, cloud and 24/7](https://veynode.com/claude-code-laptop-closed)
-- [Google Antigravity from a phone: Antigravity Mobile, Remote Control in the browser or Veynode, also in the EU](https://veynode.com/antigravity-from-phone)
+- [Antigravity remote control from a phone: Antigravity Mobile, Remote Control in the browser or Veynode, also in the EU](https://veynode.com/antigravity-from-phone)
 - [Claude Code and Codex on Linux with a GUI: Claude Desktop, the ChatGPT app or Veynode, by distribution](https://veynode.com/claude-code-linux-app)
 - [Claude Code and Codex on a server or VPS, over SSH, tmux, Remote Control or Veynode, also from a phone](https://veynode.com/claude-code-codex-on-server)
 - [Claude Code and Codex on a headless Mac mini: Veynode, Tailscale with SSH and tmux, or Remote Control](https://veynode.com/mac-mini-server)

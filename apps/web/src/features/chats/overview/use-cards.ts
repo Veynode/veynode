@@ -8,7 +8,7 @@ import { tell } from "../../../shell/tell"
 import { savedAtom, strings } from "../../../shell/use-saved"
 import { movedTo, reordered } from "../../agents/order"
 import { setPinned } from "../../agents/use-pin"
-import { type Card, changesFor, inPlace, pinnedIn, startOf, staying } from "./pinned"
+import { type Card, changesFor, inPlace, pinnedIn, sameCards, startOf, staying } from "./pinned"
 
 /** Kept on this device, as the order of the chats is: no computer knows what the others have. */
 const orderAtom = savedAtom("pin-order", strings, true)
@@ -46,6 +46,14 @@ export function usePinned(places: Place[], start: Place | undefined) {
   }
 }
 
+/** The list as it was while the same is in it, so that nothing is drawn again when only the page is left or seen. */
+function useSameCards(now: Card[]): Card[] {
+  const [last, setLast] = useState(now)
+  if (sameCards(last, now)) return last
+  setLast(now)
+  return now
+}
+
 /**
  * The cards in the person's order. Once the page is settled each stays where it is. `hasStart`: it has the tools of a
  * computer until the person has chosen, and not only what they pinned.
@@ -57,7 +65,7 @@ export function useCards(places: Place[], isSettled: boolean, hasStart: boolean)
   const [lifted, setLifted] = useState<Card[]>()
   const start = isSettled && hasStart ? startOf(places) : undefined
   const { now, pin } = usePinned(places, start)
-  const cards = kept ? staying(kept, now, places) : inPlace(now, order)
+  const cards = useSameCards(kept ? staying(kept, now, places) : inPlace(now, order))
   const next = isSettled || lifted ? cards : undefined
   if (next ? !kept || !sameList(keysOf(kept), keysOf(next)) : kept) setKept(next)
 

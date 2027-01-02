@@ -25,6 +25,16 @@ export const chatCard = (id: string): Chat => ({ kind: "chat", key: `chat ${id}`
 
 const isTool = (kind: string): kind is PinnedTool => (PINNED_TOOLS as readonly string[]).includes(kind)
 
+/** Whether they show the same. Not by the cards themselves: some are made anew each time, such as those of `staying`. */
+export const sameCards = (a: Card[], b: Card[]): boolean =>
+  a.length === b.length &&
+  a.every((one, i) => {
+    const other = b[i]!
+    if (one.key !== other.key) return false
+    if (one.kind === "chat" || other.kind === "chat") return true
+    return one.place === other.place && one.title === other.title && one.detail === other.detail
+  })
+
 /** What a computer has besides its Apps, whether pinned or not. */
 export function toolsOf(place: Place): Tool[] {
   const { status, protocol, global, webEngines } = place.view

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { type McpServerInfo, PINNED_TOOLS_SINCE, PROTOCOL_VERSION, type PinnedTool } from "@veynode/protocol"
 
 import type { Place } from "../../../data/nodes"
-import { appsOf, type Card, changesFor, inPlace, pinnedIn, startOf, staying } from "./pinned"
+import { appsOf, type Card, changesFor, inPlace, pinnedIn, sameCards, startOf, staying } from "./pinned"
 
 const server = (name: string, title: string, more: Partial<McpServerInfo> = {}): McpServerInfo => ({
   name,
@@ -86,5 +86,10 @@ test("cards are where the person put them, and then only what was taken away goe
   const now = [place("Mac", { tools: ["disk"] }), away]
   const after = staying(before, pinnedIn(now, ["y", "x"], undefined), now)
   expect(keys(after)).toEqual(["tool Mini terminal", "chat x", "tool Mac disk", "chat y"])
+  // Asked again it is the same, though the card of the one that is away is made anew. Else the page would draw without end.
+  const again = staying(before, pinnedIn(now, ["y", "x"], undefined), now)
+  expect(again[0]).not.toBe(after[0])
+  expect(sameCards(after, again)).toBe(true)
+  expect(sameCards(after, staying(before, pinnedIn([mac], ["x"], undefined), [mac]))).toBe(false)
   expect(keys(staying(before, pinnedIn([mac], ["x"], undefined), [mac]))).not.toContain("tool Mini terminal")
 })

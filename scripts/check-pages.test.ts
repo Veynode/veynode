@@ -27,3 +27,12 @@ test("comments do not count, and an address is none", () => {
   expect(inCode('/* position: fixed\n 100vh */ // "fixed"\n"fixed"')).toEqual(["fixed 3"]);
   expect(inCode('"https://a.example", "fixed"')).toEqual(["fixed 1"]);
 });
+
+test("what is in the middle of a page, but not a row that only takes the rest", () => {
+  expect(inCode('"grid flex-1 place-items-center", "flex flex-1 flex-col justify-center"')).toEqual(
+    Array(2).fill("middle 1"),
+  );
+  expect(inCode('"flex flex-1 flex-col", "flex flex-middle justify-center", "flex-1 group-x:justify-center"')).toEqual(
+    [],
+  );
+});

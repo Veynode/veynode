@@ -25,7 +25,7 @@ import { TerminalTab } from "./terminal/TerminalTab"
 
 const WebTab = later(
   async () => (await import("./web/WebTab")).WebTab,
-  <div className="grid flex-1 place-items-center">
+  <div className="grid flex-middle place-items-center">
     <Spinner />
   </div>,
 )

@@ -729,7 +729,6 @@ export function Desktop({
       <div
         ref={frame}
         data-takes={placeKey(place)}
-        data-over-pad={looksActive && !isTablet ? "" : undefined}
         className={`relative min-h-0 flex-1 overflow-clip [-webkit-touch-callout:none] select-none pointer-coarse:m-0 portrait:max-md:pointer-coarse:mr-[var(--stack-inset-right,0px)] portrait:max-md:pointer-coarse:ml-[var(--stack-inset-left,0px)] ${full.on ? "" : "mx-3 my-2"} ${
           // The trackpad gets the rest.
           looksActive && !isTablet

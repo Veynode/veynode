@@ -7,16 +7,17 @@ import { join } from "node:path";
 
 import { type Allowed, isChecked, report, ROOT } from "./check-rules";
 
-type Rule = "safe-area" | "fixed" | "height";
+type Rule = "safe-area" | "fixed" | "height" | "middle";
 const INSTEAD: Record<Rule, string> = {
   "safe-area": "keep clear with --stack-inset-*, not env(safe-area-inset-*) (E1)",
   fixed: "nothing in a page is fixed to the window: use sticky, or absolute in the page (E2)",
   height: "use height: 100%, or var(--stack-window) for a view, not the height of the window (E3)",
+  middle: "what is in the middle of a page is `flex-middle`, not `flex-1`, so that it keeps off the fold of a screen",
 };
 
 /** Dialogs, drawers and toasts are the design system's: these are fixed, and as high as the window lets them. */
 const CHECKED: Record<string, Rule[]> = {
-  "apps/web/src": ["safe-area", "fixed", "height"],
+  "apps/web/src": ["safe-area", "fixed", "height", "middle"],
   "packages/chat/src": ["safe-area", "fixed", "height"],
   "packages/ui/src": ["safe-area"],
 };
@@ -50,6 +51,9 @@ const HEIGHT_CLASS = /(?<=^|[\s:!])(?:min-|max-)?h-(?:screen|[dsl]vh)(?=[\s!]|$)
 const FIXED = /(?<=position:\s*)fixed\b/g;
 /** As a class, or as what a style says. */
 const FIXED_WORD = /(?<=^|[\s:!])fixed(?=[\s;!]|$)/g;
+/** `flex-1`, in the same classes as what centers. */
+const MIDDLE = /(?<=^|\s)flex-1(?=\s|$)/g;
+const CENTERS = /(?:^|\s)(?:justify-center|place-items-center)(?=\s|$)/;
 const STRING = /"[^"\n]*"|`[^`]*`/g;
 
 /** Where a file breaks which rule. */
@@ -62,6 +66,7 @@ export function broken(file: string, source: string): { rule: Rule; line: number
   const strings = [...code.matchAll(STRING)].flatMap(({ 0: string, index }) => [
     ...found("fixed", FIXED_WORD, string.slice(1, -1), index + 1),
     ...found("height", HEIGHT_CLASS, string.slice(1, -1), index + 1),
+    ...(CENTERS.test(string.slice(1, -1)) ? found("middle", MIDDLE, string.slice(1, -1), index + 1) : []),
   ]);
   return [...everywhere, ...strings];
 }

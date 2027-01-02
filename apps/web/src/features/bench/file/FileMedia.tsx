@@ -77,7 +77,7 @@ export function GoesOn({ at, ...media }: ComponentProps<typeof MediaPlayer> & { 
 export function FileMedia({ sessionId, path, file }: { sessionId: string; path: string; file: MediaFile }) {
   const at = `${sessionId}:${path}:${file.version}`
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="flex min-h-0 flex-middle flex-col items-center justify-center gap-4 p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       <GoesOn key={at} at={at} {...useMedia(sessionId, path, file)} />
     </div>
   )

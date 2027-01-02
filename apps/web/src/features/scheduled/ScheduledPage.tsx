@@ -93,7 +93,7 @@ function NoTasks({ onAdd }: { onAdd: () => void }) {
   const setDrafts = useSetAtom(draftsAtom)
   const [first] = useState(() => draftFrom(undefined, Date.now()))
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-6 px-4 py-6 pb-[calc(1.5rem+var(--stack-inset-bottom,0px))]">
+    <div className="mx-auto flex w-full max-w-md flex-middle flex-col items-center justify-center gap-6 px-4 py-6 pb-[calc(1.5rem+var(--stack-inset-bottom,0px))]">
       <Sticker kind="calendar" size={88} />
       <h2 className="text-center text-xl font-semibold text-balance">Let an agent work while you are away</h2>
       <div className="w-full">

@@ -161,7 +161,6 @@ export function RemotePage({
       >
         <div
           ref={frame}
-          data-over-pad={pads ? "" : undefined}
           className={
             pads
               ? "relative min-h-0 flex-[0_1_var(--over-pad)] overflow-clip [-webkit-touch-callout:none] select-none sideways:flex-1"

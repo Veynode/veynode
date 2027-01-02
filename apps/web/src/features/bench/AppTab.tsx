@@ -57,7 +57,7 @@ export function AppTab({ session, tab }: { session: Session; tab: Extract<BenchT
       />
     )
   return (
-    <div className="grid flex-1 place-items-center">
+    <div className="grid flex-middle place-items-center">
       <Spinner />
     </div>
   )

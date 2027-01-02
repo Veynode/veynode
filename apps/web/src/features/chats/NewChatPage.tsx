@@ -541,10 +541,7 @@ function StartOn(props: StartOnProps) {
           data-settings={floats && agent ? "inside" : undefined}
           className="flex w-full flex-1 flex-col px-[max(1rem,calc(50%-24rem))]"
         >
-          <div
-            data-in-middle=""
-            className="flex flex-1 flex-col items-start justify-center gap-4 py-4 in-data-keyboard-tight:not-focus-within:hidden"
-          >
+          <div className="flex flex-middle flex-col items-start justify-center gap-4 py-4 in-data-keyboard-tight:not-focus-within:hidden">
             {sentence}
             {/* Right after the sentence: there is nothing to write, which the foot of the page is for. */}
             {space && <div className="mt-2 flex flex-col gap-3 self-stretch">{space}</div>}

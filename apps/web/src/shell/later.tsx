@@ -89,7 +89,7 @@ export function WaitingPage() {
   return (
     <div data-slot="waiting-page" className="flex h-full min-w-0 flex-1 flex-col bg-background">
       <TitleBar title={entry.title} onBack={backTo && goBack} />
-      <div className="grid flex-1 place-items-center">
+      <div className="grid flex-middle place-items-center">
         <Spinner />
       </div>
     </div>

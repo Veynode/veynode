@@ -190,7 +190,7 @@ function InTab({ sessionId, tab, fromAbove }: GlobalTab & { fromAbove: FromAbove
 }
 
 const Waiting = () => (
-  <div className="grid flex-1 place-items-center">
+  <div className="grid flex-middle place-items-center">
     <Spinner />
   </div>
 )

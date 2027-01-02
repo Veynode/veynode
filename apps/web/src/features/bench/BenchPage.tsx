@@ -288,7 +288,7 @@ export function BenchPage(fromAbove: FromAbove) {
           ) : status !== "online" ? (
             <NotConnected place={place} />
           ) : (
-            <div className="grid flex-1 place-items-center">
+            <div className="grid flex-middle place-items-center">
               <Spinner />
             </div>
           )}

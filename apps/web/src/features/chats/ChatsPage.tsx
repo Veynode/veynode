@@ -191,7 +191,7 @@ export function ChatsPage() {
         ) : phone ? (
           <PhoneFirst places={places} lost={lost} isOffline={offline} />
         ) : (
-          <p className="grid flex-1 place-items-center text-sm whitespace-nowrap text-muted-foreground">
+          <p className="grid flex-middle place-items-center text-sm whitespace-nowrap text-muted-foreground">
             {offline ? ((lost && newsOf(lost, true)) ?? "Not connected") : "No chats yet"}
           </p>
         )}

@@ -137,7 +137,7 @@ Streamdown is pinned: `code-stretches.tsx` gives it an element as the content of
 
 ## A screen folded halfway
 
-`styles/fold.css`: nothing that is pressed or read lies on the fold of an iPhone Duo. Like a book, what has two parts is divided there, and a dialog is in the right half; like a laptop, pictures are above and what is pressed below. It goes by the viewport segments, not `device-posture`, which goes back and forth while the screen is moved. Flat, and where a browser does not tell the segments (Safari 27 only with its two feature flags), none of it counts. Menus go to the half that was pressed (`InHalf`). A page centred on the screen sets `data-in-middle`, and what goes beside its picture is moved in `app.css` of the web app.
+`styles/fold.css`: nothing that is pressed or read lies on the fold of an iPhone Duo. Like a book, what has two parts is divided there, and a dialog is in the right half; like a laptop, pictures are above and what is pressed below. It goes by the viewport segments, not `device-posture`, which goes back and forth while the screen is moved. Flat, and where a browser does not tell the segments (Safari 27 only with its two feature flags), none of it counts. Menus go to the half that was pressed (`InHalf`). What has its content in the middle of a page is `flex-middle` instead of `flex-1` (`app.css` of the web app), and `scripts/check-pages.ts` finds what is not.
 
 ## Adding a component
 

@@ -766,8 +766,23 @@ html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
    screen, which has a shorter side than any tablet's: on Android the keyboard makes the page of those as low. */
 @custom-variant sideways (@media (pointer: coarse) and (min-width: 560px) and (max-height: 500px) and ((max-device-width: 599px) or (max-device-height: 599px)));
 
-/* A screen folded like a book, where a dialog has the right half (ui fold.css). */
-@custom-variant book (@media (horizontal-viewport-segments: 2) and (width >= theme(--breakpoint-md)));
+/* Two beside each other where each has room, by the width of the list itself. */
+@utility grid-two {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15rem, 34%)), 1fr));
+}
+
+/* What takes the rest of a page and has its content in the middle of it: what is loading, what is not there. Like a
+   laptop that is the middle of the upper half, below the title, or below `--middle-top`. */
+@utility flex-middle {
+  flex: 1;
+  @media (vertical-viewport-segments: 2) {
+    flex: 0 1 calc(var(--fold-above) - var(--middle-top, var(--stack-inset-top, 0px) + var(--title-bar)));
+    /* One in another one is in the middle already. */
+    :where(.flex-middle) & {
+      flex: 0 1 auto;
+    }
+  }
+}
 
 /* A tablet with its keyboard over the lower half: on its side little is left above it. The height is that of the page
    without the keyboard on an iPad, and of what is left on Android. An unfolded iPhone tells the size of its outer screen,
@@ -969,20 +984,7 @@ html:has(:is([role="tab"], [role="separator"]):active) [data-own-page] {
     padding-left: calc(100vw - var(--fold-right));
   }
 }
-/* Like a laptop: what stands in the middle of a page is in the middle of the upper half, below the line of the title. */
 @media (vertical-viewport-segments: 2) {
-  @variant max-md {
-    :is([data-page-scroll], [data-slot="bench"]) [data-in-middle] {
-      flex: 0 1 calc(var(--fold-above) - var(--stack-inset-top, 0px) - var(--title-bar));
-    }
-  }
-  /* It may be all there is, without a page around it. */
-  [data-in-middle="scene"] {
-    max-height: calc(var(--fold-above) - var(--stack-inset-top, 0px));
-  }
-  [data-slot="lone-page"] [data-in-middle="alone"] {
-    min-height: var(--fold-above);
-  }
   /* A computer's picture with a trackpad under it ends at the fold (shell/pad/use-above-fold.ts). */
   [data-over-pad] {
     flex: 0 1 var(--above-fold, auto);

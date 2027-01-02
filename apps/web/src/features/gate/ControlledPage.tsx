@@ -34,11 +34,8 @@ export function ControlledPage({ reached, onOpen }: ControlledPageProps) {
         : [`${name} is not connected`, "Your other devices may not reach this computer now. It keeps trying."]
   return (
     <LonePage role="main" data-slot="lone-page">
-      <div className="h-full overflow-y-auto overscroll-contain">
-        <div
-          data-in-middle="alone"
-          className="mx-auto flex min-h-full w-full max-w-md flex-col justify-center px-4 pt-[calc(var(--stack-inset-top,0px)+24px)] pb-[calc(var(--stack-inset-bottom,0px)+24px)] md:px-0"
-        >
+      <div className="flex h-full flex-col overflow-y-auto overscroll-contain">
+        <div className="mx-auto flex flex-middle w-full max-w-md flex-col justify-center px-4 [--middle-top:0px] pt-[calc(var(--stack-inset-top,0px)+24px)] pb-[calc(var(--stack-inset-bottom,0px)+24px)] md:px-0">
           <div data-slot="lone-sheet" className="flex w-full flex-col items-center gap-6 md:p-8">
             <div className={status === "online" && reached ? "" : "opacity-50 grayscale"}>
               <Sticker kind="laptop" size={88} />

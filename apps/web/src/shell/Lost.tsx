@@ -72,10 +72,7 @@ type SceneProps = { title: string; detail?: string | undefined; action: ReactNod
 function Scene({ title, detail, action, children }: SceneProps) {
   return (
     // A little over the middle, where the eye looks for it.
-    <div
-      data-in-middle="scene"
-      className="flex flex-1 flex-col items-center justify-center gap-7 px-6 pb-[10vh] text-center"
-    >
+    <div className="flex flex-middle flex-col items-center justify-center gap-7 px-6 pb-[10vh] text-center">
       <div className="flex items-center">{children}</div>
       <div className="flex max-w-sm flex-col gap-2">
         <h2 className="text-2xl font-semibold tracking-tight text-balance">{title}</h2>

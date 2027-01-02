@@ -20,15 +20,13 @@
     width: calc(100% - var(--safe-left) - var(--safe-right) - 1.5rem);
   }
   /* One with a list beside its pages has both halves, as far from either side, and the list ends at the fold. */
-  [data-slot="dialog-content"]:has(> [data-has-list]) {
+  [data-slot="dialog-content"]:has(> [data-slot="dialog-pages"] > [data-slot="tabs"][data-orientation="vertical"]) {
     --list-side: 16px;
     left: 50%;
     width: calc(100% - 2 * max(var(--list-side), var(--safe-right)));
     max-width: none;
-    [data-dialog-list] {
-      /* Less what the dialog has before it, and half of the gap after it. */
-      width: calc(var(--fold-left) - max(var(--list-side), var(--safe-right)) - 24px);
-    }
+    /* Less what the dialog has before it, and half of the gap after it. */
+    --dialog-list: calc(var(--fold-left) - max(var(--list-side), var(--safe-right)) - 24px);
   }
   /* A picture has both halves, as it is one thing. What is pressed and read over it has not. */
   [data-slot="picture-bar"] {
@@ -46,15 +44,18 @@
        scrolls. */
     --sheet-room: calc(var(--fold-below) - 1rem);
   }
-  /* In the lower half, near the thumbs. The keyboard that comes there takes it up to the other one with it, a little
-     faster than itself. */
+  /* In the lower half, near the thumbs. The keyboard that comes there pushes it up as it meets it, so that it
+     stands right above. */
   [data-slot="dialog-content"] {
-    top: max(
-      (var(--fold-above) + var(--stack-safe-top, env(safe-area-inset-top, 0px))) / 2,
-      100% - var(--fold-below) / 2 - 1.4 * var(--keyboard-inset, 0px)
-    );
+    top: calc(100% - var(--fold-below) / 2);
+    translate: -50% min(-50%, var(--fold-below) / 2 - var(--keyboard-inset, 0px) - 1rem - 100%);
     max-height: calc(
-      min(var(--fold-above) - var(--stack-safe-top, env(safe-area-inset-top, 0px)), var(--fold-below)) - 2rem
+      min(
+          var(--fold-above) - var(--stack-safe-top, env(safe-area-inset-top, 0px)),
+          var(--fold-below),
+          100vh - var(--stack-safe-top, env(safe-area-inset-top, 0px)) - var(--keyboard-inset, 0px)
+        ) -
+        2rem
     );
   }
   /* A picture or a film stands in the upper half, and what is pressed lies in the lower one. */

@@ -32,17 +32,13 @@ export function NotConnected({ place, main = false }: NotConnectedProps) {
   if (main && neverStarted) return <StartVeynode />
   if (status === "connecting")
     return (
-      <div data-in-middle="" className="grid flex-1 place-items-center">
+      <div className="grid flex-middle place-items-center">
         <Spinner />
       </div>
     )
   if (reach === "lapse" || reach === "reconnecting")
     return (
-      <div
-        role="status"
-        data-in-middle=""
-        className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
-      >
+      <div role="status" className="flex flex-middle items-center justify-center gap-2 text-sm text-muted-foreground">
         <Spinner />
         {newsOf(at)}
       </div>
@@ -98,7 +94,7 @@ export function NoChat({ main = false }: { main?: boolean }) {
       <Empty title={missing} sticker="newChat" state="gone" />
     )
   return (
-    <div data-in-middle="" className="grid flex-1 place-items-center">
+    <div className="grid flex-middle place-items-center">
       <Spinner />
     </div>
   )

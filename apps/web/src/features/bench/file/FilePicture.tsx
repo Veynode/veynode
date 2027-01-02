@@ -49,7 +49,7 @@ export function FilePicture({ sessionId, path, src, isDraft = false }: FilePictu
   const [size, setSize] = useState<Size>()
   if (broken === src) return <Empty title="This picture cannot be shown" sticker={fileSticker(path)} state="failed" />
   return (
-    <div className="[container-type:size] grid min-h-0 flex-1 place-items-center overflow-hidden p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
+    <div className="[container-type:size] grid min-h-0 flex-middle place-items-center overflow-hidden p-4 pb-[calc(var(--stack-inset-bottom,0px)+16px)]">
       <button type="button" className="block rounded-lg outline-none" disabled={isDraft} {...open}>
         <img
           src={src}

@@ -65,6 +65,13 @@
   [data-status="running"] > & > span {
     animation: spark 0.72s linear infinite alternate;
   }
+  &[data-calm] {
+    width: 14px;
+
+    > span {
+      animation-duration: 1.2s;
+    }
+  }
 }
 @keyframes spark {
   0%,

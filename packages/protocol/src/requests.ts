@@ -1308,7 +1308,7 @@ const requestSchemas = {
   }),
   /**
    * Puts a text in the place of all that is in such a file, if that still is the `version` the person began with; "missing"
-   * for one that is gone. Only one in the session's folders, or that its agent wrote. Lines end with `\n`, and in the
+   * for one that is gone. Any that `file/read` reads there. Lines end with `\n`, and in the
    * file as they did there. Since 101.
    */
   "file/write": z.object({ sessionId, path: z.string().min(1), text: z.string(), version: z.string() }),

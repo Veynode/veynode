@@ -420,16 +420,13 @@ export abstract class BaseSession {
     const at = resolve(this.session.cwd, path);
     if (within && isElsewhere(at)) throw new Error("This is on another computer");
     if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
-    const found = await readFile(at, known, within);
-    if (!found || !("edit" in found) || (await this.#mayWrite(at))) return found;
-    const { edit: _, ...shown } = found;
-    return shown;
+    return readFile(at, known, within);
   }
 
-  /** Changes a file for the person, unless somebody else has done so since they read that `version`. */
+  /** Changes a file for the person, any they may read here, unless somebody else has done so since they read that `version`. */
   async writeFile({ path, text, version }: Omit<Params<"file/write">, "sessionId">): Promise<WrittenFile> {
     const at = resolve(this.session.cwd, path);
-    if (!(await this.#mayWrite(at))) throw new Error("This file is outside the chat's folder");
+    if (!(await this.mayRead(at))) throw new Error("This file is outside the chat's folder");
     return writeFile(at, text, version);
   }
 
@@ -470,7 +467,7 @@ export abstract class BaseSession {
     return true;
   }
 
-  /** Fewer than are read: one in its folders, wherever a link on the way leads, or one that its agent wrote. */
+  /** What an App may save, fewer than the person may: one in its folders, wherever a link on the way leads, or one that its agent wrote. */
   async #mayWrite(path: string): Promise<boolean> {
     const { cwd, folders = [] } = this.session;
     for (const folder of [cwd, ...folders]) if (await isInside(path, folder)) return true;

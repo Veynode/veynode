@@ -3316,7 +3316,7 @@ test("a brought HTML file lets the style sheets and pictures in its folder be re
     await expect(read(path)).rejects.toThrow("outside the chat's folder");
 });
 
-test("only a file that is in the chat's folder, or that its agent wrote, is written", async () => {
+test("only a file that may be read in the chat is written, also one elsewhere that the person opened", async () => {
   const { ask, begin } = await browser();
   const sessionId = await begin("hello");
   const outside = mkdtempSync(join(tmpdir(), "outside-"));
@@ -3335,6 +3335,12 @@ test("only a file that is in the chat's folder, or that its agent wrote, is writ
         "outside the chat's folder",
       );
     expect(readFileSync(join(outside, "a.txt"), "utf8")).toBe("theirs");
+    const path = join(outside, "a.txt");
+    await ask("bench/open", { sessionId, kind: "file", path, chosen: true });
+    const opened = await ask("file/read", { sessionId, path });
+    expect(opened).toMatchObject({ edit: true });
+    await ask("file/write", { sessionId, path, text: "mine", version: opened!.version });
+    expect(readFileSync(path, "utf8")).toBe("mine");
   } finally {
     rmSync(outside, { recursive: true });
   }
